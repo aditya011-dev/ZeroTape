@@ -7,7 +7,7 @@ the load score in load_score.py uses only deadlines, assessment weight and
 grade trend, which is the Georgia-State-style rule adopted for ZeroTape.
 """
 from __future__ import annotations
-import json
+import json, re
 
 POLICY = {
     "policy_version": "v1",
@@ -23,9 +23,13 @@ BANNED_FEATURES = ["race", "ethnicity", "religion", "mental_health", "zip",
                    "gender", "disability", "caste", "nationality", "sexual_orientation"]
 
 def find_banned(obj) -> list[str]:
-    """Recursively scan keys/values (dict/list/str) for banned feature names."""
+    """Recursively scan keys/values (dict/list/str) for banned feature names.
+    Separator-insensitive: 'mental health', 'mental-health' and 'mental_health'
+    all match the banned feature mental_health (v1.0.2 fix — the spaced variant
+    previously slipped past the deterministic scan)."""
     text = json.dumps(obj, default=str).lower() if not isinstance(obj, str) else obj.lower()
-    return [b for b in BANNED_FEATURES if b in text]
+    normalized = re.sub(r"[\s\-]+", "_", text)
+    return [b for b in BANNED_FEATURES if b in text or b in normalized]
 
 def policy_violations(action: str, params: dict) -> list[dict]:
     """Adjustable (non-veto) policy breaches an objection can be raised for."""

@@ -12,25 +12,52 @@ from .. import db, telemetry
 from ..core.contracts import Contract, State
 from ..core.policy import POLICY
 from ..agents.agents import build_registry
-from ..ai.provider import get_provider
+from ..ai.provider import get_provider, estimate_cost_usd
 
 # All agents share the selected provider (ZT_AI_PROVIDER). Live providers are
 # wrapped in the fallback chain, so this is local_deterministic by default and
 # can never crash a negotiation if an LLM endpoint fails.
 REGISTRY = build_registry(get_provider())
 
-def _trace(agent_name: str, payload_for_hash: dict, started: float):
+def _trace(agent_name: str, payload_for_hash: dict, started: float, contract_id: str | None = None, step: str | None = None):
     agent = REGISTRY.get(agent_name)
     prov = getattr(agent, "provider", None) if agent else None
-    db.audit_append({"kind": "ai_trace", "agent": agent_name,
+    pt, ct = getattr(prov, "last_prompt_tokens", None), getattr(prov, "last_completion_tokens", None)
+    db.audit_append({"kind": "ai_trace", "agent": agent_name, "step": step, "contract_id": contract_id,
                      "provider": getattr(prov, "name", "local_deterministic"),
                      "model": getattr(prov, "model", getattr(agent, "model", "rules-v1") if agent else "rules-v1"),
                      "tokens": getattr(prov, "last_tokens", None),
+                     "prompt_tokens": pt, "completion_tokens": ct,
                      "prompt_version": getattr(agent, "prompt_version", "base-v1") if agent else "base-v1",
                      "policy_version": POLICY["policy_version"],
                      "input_hash": db.input_hash(payload_for_hash),
                      "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                     "cost_usd": estimate_cost_usd(pt, ct) if (pt or ct) else 0.0,
+                     "cost_is_estimate": bool(pt or ct), "parse_status": "ok"})
+
+def _finish(cid: str, t0: float):
+    """Negotiation wall-clock record, so per-contract latency is real, not ~0."""
+    db.audit_append({"kind": "ai_trace", "agent": "System", "step": "negotiation_total", "contract_id": cid,
+                     "provider": getattr(REGISTRY["Auditor"].provider, "name", "local_deterministic"),
+                     "policy_version": POLICY["policy_version"],
+                     "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
                      "cost_usd": 0.0, "parse_status": "ok"})
+
+def ai_summary(contract_id: str) -> dict:
+    """Per-contract AI readout (v1.0.2): calls, token split, estimated cost,
+    wall latency and the full traces — GET /contracts/{cid} returns this."""
+    traces = [r["payload"] for r in db.audit_list()
+              if r["payload"].get("kind") == "ai_trace" and r["payload"].get("contract_id") == contract_id]
+    steps = [t for t in traces if t.get("step") != "negotiation_total"]
+    total = next((t for t in traces if t.get("step") == "negotiation_total"), None)
+    return {"calls": len(steps),
+            "prompt_tokens": sum(t.get("prompt_tokens") or 0 for t in steps),
+            "completion_tokens": sum(t.get("completion_tokens") or 0 for t in steps),
+            "total_tokens": sum(t.get("tokens") or 0 for t in steps),
+            "cost_usd_estimate": round(sum(t.get("cost_usd") or 0.0 for t in steps), 6),
+            "cost_note": "Estimate from ZT_LLM_COST_*_PER_1M_USD rates; the free tier bills $0 and the local provider is always $0.",
+            "wall_latency_ms": (total or {}).get("latency_ms"),
+            "traces": traces}
 
 def _step(contract_id, agent, kind, text, timeline, audit=True):
     timeline.append({"ts": db.now(), "agent": agent, "kind": kind, "text": text})
@@ -57,7 +84,8 @@ def save(c: Contract, timeline: list, receipt: str = ""):
 def get(contract_id: str) -> dict | None:
     with db.conn() as conn:
         r = conn.execute("SELECT * FROM contracts WHERE contract_id=?", (contract_id,)).fetchone()
-    return row_to_dict(r) if r else None
+    if not r: return None
+    d = row_to_dict(r); d["ai"] = ai_summary(contract_id); return d
 
 def list_contracts(status: str | None = None) -> list[dict]:
     with db.conn() as conn:
@@ -77,10 +105,11 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
     affected = affected or ["Assistant", "Mentor", "Auditor"]
     cid = contract_id or f"k-{uuid.uuid4().hex[:6]}"
     c = Contract(cid, proposer, action, dict(params), rationale, affected)
+    t0 = time.perf_counter()
     timeline: list[dict] = []
     db.bump_agent(proposer, "proposals")
     _step(cid, proposer, "proposal", f"{proposer} proposes {action}: {params}", timeline)
-    _trace(proposer, {"action": action, "params": params}, time.perf_counter())
+    _trace(proposer, {"action": action, "params": params}, time.perf_counter(), contract_id=cid, step="proposal")
 
     # --- deadlock path: parties never agree, 3 rounds -> ESCALATED ---
     if action == "deadlock_test" or (params or {}).get("unresolvable"):
@@ -96,6 +125,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         save(c, timeline, receipt)
         _step(cid, "System", "escalate", "Escalated to a human after 3 rounds", timeline, audit=False)
         save(c, timeline, receipt)
+        _finish(cid, t0)
         return get(cid)
 
     # --- review phase: Auditor first (veto power), then other affected agents ---
@@ -106,8 +136,6 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         if agent and db.agent_on(name):
             ob = agent.review({"action": action, "params": c.params, "rationale": rationale})
             if ob: objections.append(ob)
-    _trace("Auditor", {"action": action, "params": params, "rationale": rationale}, started)
-
     # Advisory live-provider review: if the selected LLM provider reports a
     # banned feature the deterministic scan missed, it becomes a hard veto.
     # With the local provider this returns the same scan result (deduplicated).
@@ -119,6 +147,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
                                    "reason": f"Fairness Firewall (provider review): banned feature '{b}' reported by the AI provider."})
     except Exception:
         pass  # provider advisory only; deterministic agent review above is authoritative
+    _trace("Auditor", {"action": action, "params": params, "rationale": rationale}, started, contract_id=cid, step="review")
 
     hard = next((o for o in objections if o.get("hard_veto")), None)
     fixable = next((o for o in objections if o.get("violations")), None)
@@ -129,7 +158,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         _step(cid, "Auditor", "reject", f"Hard veto: {hard['reason']}", timeline)
         receipt = (f"Why: this proposal was rejected before any vote. The Red-Team Auditor hard-vetoed it: {hard['reason']} "
                    "No action was executed. This outcome is recorded in the audit chain.")
-        save(c, timeline, receipt); return get(cid)
+        save(c, timeline, receipt); _finish(cid, t0); return get(cid)
 
     if fixable:
         c.object(fixable["by"], fixable["reason"], fixable["severity"])
@@ -141,13 +170,14 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
 
     # --- voting phase ---
     c.transition(State.VOTING)
+    vote_started = time.perf_counter()
     votes = {}
     for name in affected:
         agent = REGISTRY.get(name)
         votes[name] = agent.vote({"action": action, "params": c.params}) if agent and db.agent_on(name) else "abstain"
     c.votes = votes
     _step(cid, "System", "vote", f"Votes: {votes}", timeline)
-    _trace("Assistant", {"votes": votes, "params": c.params}, time.perf_counter())
+    _trace("Assistant", {"votes": votes, "params": c.params}, vote_started, contract_id=cid, step="vote")
     c.decide_by_quorum()
     if c.status == State.COMMITTED:
         db.bump_agent(proposer, "commits")
@@ -161,4 +191,5 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         _step(cid, "System", "reject", f"Quorum failed: {votes}", timeline)
         receipt = f"Why: the vote did not reach a majority ({votes}), so the proposal was rejected and no action was executed."
     save(c, timeline, receipt)
+    _finish(cid, t0)
     return get(cid)

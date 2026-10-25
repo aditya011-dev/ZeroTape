@@ -34,11 +34,24 @@ class ReviewOut(BaseModel):
 class VoteOut(BaseModel):
     vote: str
 
+def estimate_cost_usd(prompt_tokens, completion_tokens) -> float:
+    """Estimated USD cost of one LLM call from env-configured per-1M-token rates
+    (defaults are the commonly quoted llama-3.3-70b-versatile rates). Traces label
+    this as an estimate; on Groq's free tier the billed cost is $0, and the local
+    deterministic provider never has token counts, so its cost stays exactly 0.0."""
+    try: rin = float(os.environ.get("ZT_LLM_COST_PROMPT_PER_1M_USD", "0.59"))
+    except ValueError: rin = 0.59
+    try: rout = float(os.environ.get("ZT_LLM_COST_COMPLETION_PER_1M_USD", "0.79"))
+    except ValueError: rout = 0.79
+    return round(((prompt_tokens or 0) * rin + (completion_tokens or 0) * rout) / 1_000_000, 6)
+
 class AIProvider(ABC):
     name = "abstract"
     model = "rules-v1"
     last_latency_ms: float | None = None
     last_tokens: int | None = None
+    last_prompt_tokens: int | None = None
+    last_completion_tokens: int | None = None
     @abstractmethod
     def review(self, action: str, params: dict, rationale: str) -> dict: ...
     @abstractmethod
@@ -153,7 +166,10 @@ class OpenAICompatibleProvider(_LLMProvider):
             raise ProviderError(f"{self.name}: HTTP {r.status_code}: {r.text[:200]}")
         try:
             data = r.json()
-            self.last_tokens = (data.get("usage") or {}).get("total_tokens")
+            usage = data.get("usage") or {}
+            self.last_prompt_tokens = usage.get("prompt_tokens")
+            self.last_completion_tokens = usage.get("completion_tokens")
+            self.last_tokens = usage.get("total_tokens")
             return data["choices"][0]["message"]["content"]
         except Exception as e:
             raise ProviderError(f"{self.name}: unexpected response shape: {e}")
@@ -184,7 +200,10 @@ class GeminiProvider(_LLMProvider):
             raise ProviderError(f"gemini: HTTP {r.status_code}: {r.text[:200]}")
         try:
             data = r.json()
-            self.last_tokens = (data.get("usageMetadata") or {}).get("totalTokenCount")
+            usage = data.get("usageMetadata") or {}
+            self.last_prompt_tokens = usage.get("promptTokenCount")
+            self.last_completion_tokens = usage.get("candidatesTokenCount")
+            self.last_tokens = usage.get("totalTokenCount")
             return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
         except Exception as e:
             raise ProviderError(f"gemini: unexpected response shape: {e}")
@@ -229,12 +248,16 @@ class FallbackProvider(AIProvider):
     def _call(self, method, fn_primary, fn_fallback):
         try:
             out = fn_primary()
-            self.last_latency_ms = getattr(self.primary, "last_latency_ms", None)
-            self.last_tokens = getattr(self.primary, "last_tokens", None)
-            return out
+            src = self.primary
         except Exception as e:
             self._log_fallback(method, e)
-            return fn_fallback()
+            out = fn_fallback()
+            src = self.fallback
+        self.last_latency_ms = getattr(src, "last_latency_ms", None)
+        self.last_tokens = getattr(src, "last_tokens", None)
+        self.last_prompt_tokens = getattr(src, "last_prompt_tokens", None)
+        self.last_completion_tokens = getattr(src, "last_completion_tokens", None)
+        return out
     def review(self, action, params, rationale):
         return self._call("review", lambda: self.primary.review(action, params, rationale),
                           lambda: self.fallback.review(action, params, rationale))

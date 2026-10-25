@@ -21,7 +21,7 @@ ROLES = {"student", "teacher", "mentor", "assistant", "dean", "developer"}
 ROLE_TO_AGENT = {"dean": "Dean", "student": "Student", "mentor": "Mentor",
                  "assistant": "Assistant", "developer": "Developer", "teacher": "Mentor"}
 
-app = FastAPI(title="ZeroTape.ai V1 — AI Core", version="1.0.0",
+app = FastAPI(title="ZeroTape.ai V1 — AI Core", version="1.0.2",
               description="Autonomous University OS: multi-agent contract negotiation with a hash-chained audit log. Local, deterministic, synthetic data only.")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://localhost:3000",
                    "http://127.0.0.1:5173", "http://127.0.0.1:3000"], allow_methods=["*"], allow_headers=["*"])
