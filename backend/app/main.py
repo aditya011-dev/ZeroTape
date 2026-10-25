@@ -9,6 +9,8 @@ from datetime import date, timedelta
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from . import envload as _envload
+_envload.load_env_files()
 from . import db, seed, telemetry
 from .core.policy import POLICY, BANNED_FEATURES, find_banned
 from .core.load_score import cognitive_load
