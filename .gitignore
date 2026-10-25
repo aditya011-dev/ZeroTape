@@ -1,7 +1,40 @@
+# --- ZeroTape .gitignore (hardened 2026-10-25) ---
+# Rule: if it contains a secret, real data, or is generated on a machine, it never reaches GitHub.
+
+# Python / Node environments & build output
 .venv/
+venv/
 node_modules/
-*.db
+dist/
+build/
 __pycache__/
 .pytest_cache/
+*.pyc
+
+# Secrets — keys live ONLY in a local .env, never in git
 .env
-dist/
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+
+# Databases & local data (recreated locally; real data never goes to GitHub)
+*.db
+*.sqlite
+*.sqlite3
+data/private/
+data/raw/
+data/exports/
+uploads/
+**/quarantine/
+
+# Logs & backups
+*.log
+*.bak
+backups/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.idea/
