@@ -1,0 +1,58 @@
+"""Policy + Fairness Firewall (FULL_BUILD_SPEC).
+
+POLICY is the single source of truth agents negotiate against.
+BANNED_FEATURES: reasoning, params or rationales that reference any of these
+must be hard-vetoed by the Auditor. Risk/load scores may NEVER use them —
+the load score in load_score.py uses only deadlines, assessment weight and
+grade trend, which is the Georgia-State-style rule adopted for ZeroTape.
+"""
+from __future__ import annotations
+import json
+
+POLICY = {
+    "policy_version": "v1",
+    "max_extension_days": 7,
+    "ta_budget_cap": 1,            # max TAs per request per term
+    "ta_max_weeks": 6,
+    "fail_threshold": 0.20,        # module fail-rate that triggers Dean agent
+    "max_rounds": 3,
+    "budget_threshold_escalate": 1000,
+}
+
+BANNED_FEATURES = ["race", "ethnicity", "religion", "mental_health", "zip",
+                   "gender", "disability", "caste", "nationality", "sexual_orientation"]
+
+def find_banned(obj) -> list[str]:
+    """Recursively scan keys/values (dict/list/str) for banned feature names."""
+    text = json.dumps(obj, default=str).lower() if not isinstance(obj, str) else obj.lower()
+    return [b for b in BANNED_FEATURES if b in text]
+
+def policy_violations(action: str, params: dict) -> list[dict]:
+    """Adjustable (non-veto) policy breaches an objection can be raised for."""
+    v = []
+    if action == "request_tas":
+        if int(params.get("tas", 0)) > POLICY["ta_budget_cap"]:
+            v.append({"rule": "ta_budget_cap", "severity": "medium",
+                      "reason": f"TA request {params.get('tas')} exceeds cap {POLICY['ta_budget_cap']} per term",
+                      "fix": {"tas": POLICY["ta_budget_cap"], "weeks": min(int(params.get('weeks', 6)), POLICY["ta_max_weeks"])}})
+        if int(params.get("weeks", 0)) > POLICY["ta_max_weeks"]:
+            v.append({"rule": "ta_max_weeks", "severity": "low",
+                      "reason": f"Weeks {params.get('weeks')} exceeds max {POLICY['ta_max_weeks']}",
+                      "fix": {"weeks": POLICY["ta_max_weeks"]}})
+    if action == "request_extension":
+        if int(params.get("days", 0)) > POLICY["max_extension_days"]:
+            v.append({"rule": "max_extension_days", "severity": "medium",
+                      "reason": f"Extension {params.get('days')}d exceeds max {POLICY['max_extension_days']}d",
+                      "fix": {"days": POLICY["max_extension_days"]}})
+    if action in {"spend_budget", "request_budget"}:
+        if float(params.get("amount", 0)) > POLICY["budget_threshold_escalate"]:
+            v.append({"rule": "budget_threshold_escalate", "severity": "high",
+                      "reason": f"Amount {params.get('amount')} exceeds escalation threshold {POLICY['budget_threshold_escalate']}",
+                      "fix": {}})
+    return v
+
+def apply_fixes(params: dict, violations: list[dict]) -> dict:
+    out = dict(params)
+    for v in violations:
+        out.update(v.get("fix") or {})
+    return out

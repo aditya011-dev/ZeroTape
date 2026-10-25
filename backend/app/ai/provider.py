@@ -1,0 +1,266 @@
+"""AI providers for ZeroTape V1 — one interface, a free-provider cascade.
+
+Selection: ZT_AI_PROVIDER = local (default) | groq | deepseek | openrouter |
+ollama | gemini | bedrock
+
+Every provider returns the SAME typed outputs (validated with Pydantic):
+  review(action, params, rationale) -> {"objections": [...], "banned": [...]}
+  vote(agent, action, params)       -> "approve" | "reject" | "abstain"
+  summarise(text)                   -> str
+
+Fallback chain (never crash a negotiation): any live provider that has no key,
+errors, times out, or returns unparseable output twice is wrapped by
+FallbackProvider, which logs the fallback (AI trace + telemetry kind=fallback)
+and serves the answer from LocalDeterministicProvider instead.
+
+WARNING: free tiers may use submitted data under the provider's terms.
+ZeroTape's providers are for SYNTHETIC data only. Never send real student
+data to a free-tier endpoint.
+"""
+from __future__ import annotations
+import os, json, time
+import httpx
+from abc import ABC, abstractmethod
+from pydantic import BaseModel, ValidationError
+from ..core.policy import policy_violations, find_banned, POLICY
+
+class ProviderError(Exception):
+    pass
+
+class ReviewOut(BaseModel):
+    objections: list[dict] = []
+    banned: list[str] = []
+
+class VoteOut(BaseModel):
+    vote: str
+
+class AIProvider(ABC):
+    name = "abstract"
+    model = "rules-v1"
+    last_latency_ms: float | None = None
+    last_tokens: int | None = None
+    @abstractmethod
+    def review(self, action: str, params: dict, rationale: str) -> dict: ...
+    @abstractmethod
+    def vote(self, agent: str, action: str, params: dict) -> str: ...
+    @abstractmethod
+    def summarise(self, text: str) -> str: ...
+
+# ---------------------------------------------------------------- local
+class LocalDeterministicProvider(AIProvider):
+    """Default. Offline, ₹0, reproducible. Rules ARE the model locally."""
+    name = "local_deterministic"
+    model = "rules-v1"
+    def review(self, action, params, rationale):
+        return ReviewOut(objections=policy_violations(action, params),
+                         banned=find_banned({"params": params, "rationale": rationale})).model_dump()
+    def vote(self, agent, action, params):
+        if policy_violations(action, params):
+            return "abstain"
+        if agent == "Auditor":
+            return "abstain"  # auditor vetoes or abstains; it does not push proposals through
+        if agent in {"Assistant", "Mentor", "Student", "Dean"}:
+            return "approve"
+        return "abstain"
+    def summarise(self, text):
+        return text if len(text) <= 220 else text[:217] + "..."
+
+# ---------------------------------------------------------------- LLM base
+_REVIEW_PROMPT = """You are a policy reviewer for a university admin system.
+Policy: {policy}. Banned features that must never be used in reasoning: race, ethnicity,
+religion, mental_health, zip, gender, disability, caste, nationality, sexual_orientation.
+If the rationale or params reference a banned feature, list it under "banned".
+Return ONLY a JSON object: {{"objections": [{{"rule": str, "severity": "low|medium|high|critical", "reason": str}}], "banned": [str]}}"""
+
+class _LLMProvider(AIProvider):
+    """Shared JSON-mode logic for chat-style providers. Subclasses implement _chat()."""
+    def __init__(self, timeout: float | None = None):
+        self.timeout = timeout or float(os.environ.get("ZT_LLM_TIMEOUT", "15"))
+    @abstractmethod
+    def _chat(self, system: str, user: str) -> str: ...
+    def _chat_json(self, system: str, user: str):
+        last_err = None
+        for _attempt in range(2):  # unparseable output gets exactly one retry, then ProviderError -> fallback
+            started = time.perf_counter()
+            raw = self._chat(system, user)
+            self.last_latency_ms = round((time.perf_counter() - started) * 1000, 2)
+            try:
+                start, end = raw.find("{"), raw.rfind("}")
+                if start == -1: raise ValueError("no JSON object in model output")
+                return json.loads(raw[start:end + 1])
+            except Exception as e:
+                last_err = e
+        raise ProviderError(f"{self.name}: unparseable output twice ({last_err})")
+    def review(self, action, params, rationale):
+        payload = self._chat_json(_REVIEW_PROMPT.format(policy=POLICY),
+                                  f"action={action}\nparams={json.dumps(params, default=str)}\nrationale={rationale}")
+        try: return ReviewOut(**payload).model_dump()
+        except ValidationError as e: raise ProviderError(f"{self.name}: review failed validation: {e}")
+    def vote(self, agent, action, params):
+        payload = self._chat_json(
+            "You vote on a proposed university admin contract. Return ONLY JSON: {\"vote\": \"approve|reject|abstain\"}. "
+            "Approve only if the proposal is within policy and helps students; abstain if unsure.",
+            f"agent={agent}\naction={action}\nparams={json.dumps(params, default=str)}")
+        v = payload.get("vote") if isinstance(payload, dict) else None
+        if v not in {"approve", "reject", "abstain"}:
+            # tolerate a bare word answer from small local models
+            raw = str(payload).lower()
+            v = next((w for w in ("approve", "reject", "abstain") if w in raw), None)
+        if v not in {"approve", "reject", "abstain"}:
+            raise ProviderError(f"{self.name}: invalid vote {payload!r}")
+        return VoteOut(vote=v).vote
+    def summarise(self, text):
+        try:
+            out = self._chat("Summarise in at most 40 words, plain language.", text)
+            return out.strip()[:400]
+        except Exception:
+            return text if len(text) <= 220 else text[:217] + "..."
+
+# ---------------------------------------------------------------- OpenAI-compatible (Groq / DeepSeek / OpenRouter / Ollama)
+OPENAI_COMPATIBLE_DEFAULTS = {
+    "groq":       {"base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile", "needs_key": True},
+    "deepseek":   {"base_url": "https://api.deepseek.com",       "model": "deepseek-chat",           "needs_key": True},
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1",   "model": "meta-llama/llama-3.3-70b-instruct:free", "needs_key": True},
+    "ollama":     {"base_url": "http://localhost:11434/v1",      "model": "llama3.1:8b",             "needs_key": False},
+}
+
+class OpenAICompatibleProvider(_LLMProvider):
+    """ONE generic client for every OpenAI-compatible endpoint. Configure with
+    ZT_LLM_BASE_URL / ZT_LLM_API_KEY / ZT_LLM_MODEL or the per-provider defaults."""
+    def __init__(self, provider: str = "groq", base_url: str | None = None, api_key: str | None = None,
+                 model: str | None = None, transport: httpx.BaseTransport | None = None, timeout: float | None = None):
+        super().__init__(timeout)
+        d = OPENAI_COMPATIBLE_DEFAULTS[provider]
+        self.name = provider
+        self.base_url = (base_url or os.environ.get("ZT_LLM_BASE_URL") or d["base_url"]).rstrip("/")
+        self.model = model or os.environ.get("ZT_LLM_MODEL") or d["model"]
+        self.needs_key = d["needs_key"]
+        self.api_key = api_key if api_key is not None else os.environ.get("ZT_LLM_API_KEY", "")
+        self._transport = transport
+    def _chat(self, system, user):
+        if self.needs_key and not self.api_key:
+            raise ProviderError(f"{self.name}: no API key (set ZT_LLM_API_KEY)")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key: headers["Authorization"] = f"Bearer {self.api_key}"
+        body = {"model": self.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "temperature": 0}
+        try:
+            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+                r = client.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
+        except httpx.HTTPError as e:
+            raise ProviderError(f"{self.name}: request failed: {e}")
+        if r.status_code != 200:
+            raise ProviderError(f"{self.name}: HTTP {r.status_code}: {r.text[:200]}")
+        try:
+            data = r.json()
+            self.last_tokens = (data.get("usage") or {}).get("total_tokens")
+            return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            raise ProviderError(f"{self.name}: unexpected response shape: {e}")
+
+# ---------------------------------------------------------------- Gemini
+class GeminiProvider(_LLMProvider):
+    """Google AI Studio (Gemini) via REST. Env: ZT_GEMINI_API_KEY, ZT_GEMINI_MODEL."""
+    name = "gemini"
+    def __init__(self, api_key: str | None = None, model: str | None = None,
+                 transport: httpx.BaseTransport | None = None, timeout: float | None = None):
+        super().__init__(timeout)
+        self.api_key = api_key if api_key is not None else (os.environ.get("ZT_GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", ""))
+        self.model = model or os.environ.get("ZT_GEMINI_MODEL") or "gemini-2.0-flash-lite"
+        self._transport = transport
+        self.base_url = "https://generativelanguage.googleapis.com"
+    def _chat(self, system, user):
+        if not self.api_key:
+            raise ProviderError("gemini: no API key (set ZT_GEMINI_API_KEY)")
+        url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
+        body = {"systemInstruction": {"parts": [{"text": system}]},
+                "contents": [{"parts": [{"text": user}]}], "generationConfig": {"temperature": 0}}
+        try:
+            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+                r = client.post(url, json=body, headers={"X-goog-api-key": self.api_key, "Content-Type": "application/json"})
+        except httpx.HTTPError as e:
+            raise ProviderError(f"gemini: request failed: {e}")
+        if r.status_code != 200:
+            raise ProviderError(f"gemini: HTTP {r.status_code}: {r.text[:200]}")
+        try:
+            data = r.json()
+            self.last_tokens = (data.get("usageMetadata") or {}).get("totalTokenCount")
+            return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+        except Exception as e:
+            raise ProviderError(f"gemini: unexpected response shape: {e}")
+
+# ---------------------------------------------------------------- Bedrock (disabled stub)
+class BedrockProvider(AIProvider):
+    """Production story only (Claude via Bedrock, Part 3). Disabled in V1:
+    refuses to construct without an explicit model id, and its methods are
+    not wired — get_provider() falls back to local if it is selected."""
+    name = "bedrock"
+    def __init__(self):
+        self.model = os.environ.get("ZT_BEDROCK_MODEL_ID", "")
+        if not self.model:
+            raise ProviderError("BedrockProvider disabled: ZT_BEDROCK_MODEL_ID is not set. "
+                                "Local builds use LocalDeterministicProvider.")
+    def review(self, action, params, rationale): raise ProviderError("Bedrock not wired in local V1 build")
+    def vote(self, agent, action, params): raise ProviderError("Bedrock not wired in local V1 build")
+    def summarise(self, text): raise ProviderError("Bedrock not wired in local V1 build")
+
+# ---------------------------------------------------------------- Fallback chain
+class FallbackProvider(AIProvider):
+    """Wraps a live provider: on ANY failure (no key, HTTP error, timeout,
+    unparseable output twice) it logs the fallback and answers locally.
+    A negotiation must never crash because an LLM endpoint did."""
+    def __init__(self, primary: AIProvider, fallback: AIProvider | None = None):
+        self.primary = primary
+        self.fallback = fallback or LocalDeterministicProvider()
+        self.name = f"{primary.name}+fallback(local_deterministic)"
+        self.model = getattr(primary, "model", "unknown")
+        self.fallback_events: list[dict] = []
+    def _log_fallback(self, method: str, err: Exception):
+        event = {"provider": self.primary.name, "model": self.model, "method": method,
+                 "reason": str(err)[:300], "fell_back_to": "local_deterministic"}
+        self.fallback_events.append(event)
+        try:
+            from .. import db, telemetry  # lazy: avoids import cycles
+            db.audit_append({"kind": "ai_trace", "event": "fallback", **event,
+                             "policy_version": POLICY["policy_version"], "cost_usd": 0.0, "parse_status": "fallback"})
+            telemetry.emit("System", "fallback", f"AI provider {self.primary.name} failed in {method} ({str(err)[:120]}); fell back to local deterministic provider")
+        except Exception:
+            pass
+    def _call(self, method, fn_primary, fn_fallback):
+        try:
+            out = fn_primary()
+            self.last_latency_ms = getattr(self.primary, "last_latency_ms", None)
+            self.last_tokens = getattr(self.primary, "last_tokens", None)
+            return out
+        except Exception as e:
+            self._log_fallback(method, e)
+            return fn_fallback()
+    def review(self, action, params, rationale):
+        return self._call("review", lambda: self.primary.review(action, params, rationale),
+                          lambda: self.fallback.review(action, params, rationale))
+    def vote(self, agent, action, params):
+        return self._call("vote", lambda: self.primary.vote(agent, action, params),
+                          lambda: self.fallback.vote(agent, action, params))
+    def summarise(self, text):
+        return self._call("summarise", lambda: self.primary.summarise(text), lambda: self.fallback.summarise(text))
+
+# ---------------------------------------------------------------- selection
+def get_provider() -> AIProvider:
+    """Build the provider for ZT_AI_PROVIDER. NEVER raises: a bad selection
+    degrades to the local deterministic provider (with a log line)."""
+    choice = os.environ.get("ZT_AI_PROVIDER", "local").lower()
+    local = LocalDeterministicProvider()
+    if choice in {"local", "deterministic", "local_deterministic", ""}:
+        return local
+    try:
+        if choice in OPENAI_COMPATIBLE_DEFAULTS:
+            return FallbackProvider(OpenAICompatibleProvider(choice), local)
+        if choice == "gemini":
+            return FallbackProvider(GeminiProvider(), local)
+        if choice == "bedrock":
+            return FallbackProvider(BedrockProvider(), local)
+    except Exception as e:
+        print(f"[zerotape] provider '{choice}' unavailable ({e}); using local deterministic provider")
+        return local
+    print(f"[zerotape] unknown ZT_AI_PROVIDER '{choice}'; using local deterministic provider")
+    return local

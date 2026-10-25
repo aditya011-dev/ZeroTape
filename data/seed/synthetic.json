@@ -1,0 +1,4 @@
+{"modules":[{"id":"CS201","name":"Data Structures","fail_rate":0.34,"threshold":0.20,"students":180}],
+ "students":[{"id":"s-001","alias":"Student A","module":"CS201","deadlines_7d":5,"next_assessment_weight_pct":60,"grade_drop_pct":12},
+             {"id":"s-002","alias":"Student B","module":"CS201","deadlines_7d":2,"next_assessment_weight_pct":40,"grade_drop_pct":3}],
+ "policy":{"max_extension_days":7,"ta_budget_cap_per_term":1,"source":"SYNTHETIC — for demo only, replace with handbook sample in Policy Compiler milestone"}}
