@@ -36,13 +36,13 @@ class VoteOut(BaseModel):
 
 def estimate_cost_usd(prompt_tokens, completion_tokens) -> float:
     """Estimated USD cost of one LLM call from env-configured per-1M-token rates
-    (defaults are the commonly quoted llama-3.3-70b-versatile rates). Traces label
+    (defaults are the published openai/gpt-oss-120b rates on Groq). Traces label
     this as an estimate; on Groq's free tier the billed cost is $0, and the local
     deterministic provider never has token counts, so its cost stays exactly 0.0."""
-    try: rin = float(os.environ.get("ZT_LLM_COST_PROMPT_PER_1M_USD", "0.59"))
-    except ValueError: rin = 0.59
-    try: rout = float(os.environ.get("ZT_LLM_COST_COMPLETION_PER_1M_USD", "0.79"))
-    except ValueError: rout = 0.79
+    try: rin = float(os.environ.get("ZT_LLM_COST_PROMPT_PER_1M_USD", "0.15"))
+    except ValueError: rin = 0.15
+    try: rout = float(os.environ.get("ZT_LLM_COST_COMPLETION_PER_1M_USD", "0.60"))
+    except ValueError: rout = 0.60
     return round(((prompt_tokens or 0) * rin + (completion_tokens or 0) * rout) / 1_000_000, 6)
 
 class AIProvider(ABC):
@@ -131,7 +131,7 @@ class _LLMProvider(AIProvider):
 
 # ---------------------------------------------------------------- OpenAI-compatible (Groq / DeepSeek / OpenRouter / Ollama)
 OPENAI_COMPATIBLE_DEFAULTS = {
-    "groq":       {"base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile", "needs_key": True},
+    "groq":       {"base_url": "https://api.groq.com/openai/v1", "model": "openai/gpt-oss-120b", "needs_key": True},  # v1.0.3: Groq made its Llama models Enterprise-only (Aug 2026) — free/Developer keys get HTTP 404 on them; gpt-oss-120b is the self-serve flagship
     "deepseek":   {"base_url": "https://api.deepseek.com",       "model": "deepseek-chat",           "needs_key": True},
     "openrouter": {"base_url": "https://openrouter.ai/api/v1",   "model": "meta-llama/llama-3.3-70b-instruct:free", "needs_key": True},
     "ollama":     {"base_url": "http://localhost:11434/v1",      "model": "llama3.1:8b",             "needs_key": False},

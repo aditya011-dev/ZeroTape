@@ -23,9 +23,12 @@
 3. **Copy the key immediately** — it is shown only once. Lost it? Just create a new one and delete the old.
 4. In the local repo: `backend/.env` (create from `.env.example`) →
    `ZT_AI_PROVIDER=groq` and `ZT_LLM_API_KEY=<paste key>`. Never paste the key in chat, never commit it (.gitignore already blocks `.env`).
-5. Best free model (already the default): `llama-3.3-70b-versatile`.
-   Free limits: ~1,000 req/day, 100k tokens/day on the 70B — enough for dev + demos.
-   `llama-3.1-8b-instant` (14,400 req/day) is the high-volume option: set `ZT_LLM_MODEL=llama-3.1-8b-instant` if we ever hit caps.
+5. Best free model (default since v1.0.3): `openai/gpt-oss-120b`.
+   ⚠️ Groq made its Llama models (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) **Enterprise-only in Aug 2026** —
+   a free key asking for them gets HTTP 404 "model does not exist or you do not have access" (this is exactly what
+   happened on the first live attempt, 25 Oct night — the key was fine, the model name was retired).
+   Free limits on gpt-oss-120b: ~1,000 req/day, 200k tokens/day — enough for dev + demos.
+   `openai/gpt-oss-20b` is the faster high-volume sibling: set `ZT_LLM_MODEL=openai/gpt-oss-20b` if we ever need speed over size.
 6. The paid **Developer tier** is the SAME account + SAME key with billing added — higher limits, pay-per-token.
    Do NOT pay yet: free covers us until demo rehearsals. Upgrade only if 429s appear in rehearsal.
 

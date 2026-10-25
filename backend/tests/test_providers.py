@@ -40,7 +40,7 @@ def test_selection_by_env(monkeypatch):
 def test_openai_compatible_defaults_and_override(monkeypatch):
     monkeypatch.delenv("ZT_LLM_BASE_URL", raising=False); monkeypatch.delenv("ZT_LLM_MODEL", raising=False)
     g = OpenAICompatibleProvider("groq", api_key="k")
-    assert g.base_url == "https://api.groq.com/openai/v1" and g.model == "llama-3.3-70b-versatile"
+    assert g.base_url == "https://api.groq.com/openai/v1" and g.model == "openai/gpt-oss-120b"
     o = OpenAICompatibleProvider("ollama")
     assert o.base_url == "http://localhost:11434/v1" and o.needs_key is False
     monkeypatch.setenv("ZT_LLM_MODEL", "custom-model")
