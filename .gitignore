@@ -41,6 +41,7 @@ uploads/
 backups/
 
 # OS / editor junk
+.vscode/
 .DS_Store
 Thumbs.db
 .idea/

@@ -1,1 +1,28 @@
-Hi Pranjay here !
+============================================================
+PRANJAY GURUNG
+Frontend - Graphics - 3D | ZeroTape
+============================================================
+
+Pranjay here!
+
+I'm the visual and experience side of ZeroTape - a frontend
+developer, graphics designer and 3D modeller. The backend
+agents can negotiate all day, but if the result doesn't look
+clean and feel effortless, nobody's using it. That's my job.
+
+On ZeroTape, I own the face of the product:
+
+  - The React frontend - fast, clean and built with Vite
+    and Tailwind
+  - The six role dashboards - System Controller, Dean,
+    Student, Teacher, Dean's Assistant and Developer
+    Telemetry - each designed around how that person
+    actually works
+  - UI/UX flow, visual identity and the graphics that make
+    a dense, data-heavy system feel simple
+  - 3D modelling and visual assets wherever the product
+    needs to show, not just tell
+
+My philosophy on this build: powerful systems deserve
+beautiful interfaces. If a Dean can't understand it in five
+seconds, we redesign it.

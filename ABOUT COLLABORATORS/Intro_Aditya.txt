@@ -1,0 +1,31 @@
+============================================================
+ADITYA SHARMA
+Backend - APIs - AI Core | ZeroTape
+============================================================
+
+Aditya here guys, what's good!
+
+I'm a Computer Science student at Chitkara University, on the
+2+2 pathway with York University mentorship - first two years at
+Chitkara, next two at York. Outside the classroom I'm a Data
+Science and Data Analytics aspirant, and I'm deep into LLMs and
+automation - if a boring, repetitive process exists, my first
+instinct is to build a system that does it better.
+
+On ZeroTape, I own the brain of the product:
+
+  - The FastAPI backend and every API the system runs on
+  - The multi-agent swarm - six AI agents (Dean, Student,
+    Mentor, Assistant, Auditor, Developer) that detect
+    university admin problems early and negotiate solutions
+    through a formal contract protocol
+  - The tamper-proof, hash-chained audit log that records
+    every decision the system makes
+  - AI provider integration (Groq) and the local-first
+    architecture that lets the whole thing run on a laptop
+
+My philosophy on this build: agents propose, negotiate and
+prove - humans stay in charge of anything that truly matters.
+No decision without a receipt.
+
+GitHub: @aditya011-dev
