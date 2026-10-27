@@ -11,6 +11,7 @@ for suffix in ("", "-wal", "-shm"):
     try: os.remove(_TMP + suffix)
     except FileNotFoundError: pass
 os.environ["ZT_DB_PATH"] = _TMP
+os.environ["ZT_AI_PROVIDER"] = "local"  # hermetic: a developer .env (e.g. groq) must never leak into tests
 
 import httpx, pytest
 from fastapi.testclient import TestClient
