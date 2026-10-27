@@ -62,6 +62,32 @@ def seed_if_empty():
             ("coh-2", "CS102", "Q3 — loop bounds", "Off-by-one errors in loop bounds",
              db.jdump(["s-002", "s-005", "s-007"]), "open", None, None),
         ])
+        # Misconception Miner 2.0: synthetic per-question results (aliases only).
+        # (student, module, question, topic, correct) — clusters form on the wrong answers.
+        qresults = [
+            ("s-001", "CS201", "Q7 — recursion base case", "recursion base case", 0),
+            ("s-003", "CS201", "Q7 — recursion base case", "recursion base case", 0),
+            ("s-004", "CS201", "Q7 — recursion base case", "recursion base case", 0),
+            ("s-006", "CS201", "Q7 — recursion base case", "recursion base case", 0),
+            ("s-002", "CS201", "Q7 — recursion base case", "recursion base case", 1),
+            ("s-005", "CS201", "Q7 — recursion base case", "recursion base case", 1),
+            ("s-007", "CS201", "Q7 — recursion base case", "recursion base case", 1),
+            ("s-008", "CS201", "Q7 — recursion base case", "recursion base case", 1),
+            ("s-002", "CS102", "Q3 — loop bounds", "loop bounds", 0),
+            ("s-005", "CS102", "Q3 — loop bounds", "loop bounds", 0),
+            ("s-007", "CS102", "Q3 — loop bounds", "loop bounds", 0),
+            ("s-001", "CS102", "Q3 — loop bounds", "loop bounds", 1),
+            ("s-003", "CS102", "Q3 — loop bounds", "loop bounds", 1),
+            ("s-004", "CS205", "Q5 — SQL joins", "sql join types", 0),
+            ("s-003", "CS205", "Q5 — SQL joins", "sql join types", 0),
+            ("s-006", "CS205", "Q5 — SQL joins", "sql join types", 0),
+            ("s-008", "CS205", "Q5 — SQL joins", "sql join types", 0),
+            ("s-001", "CS205", "Q5 — SQL joins", "sql join types", 1),
+            ("s-002", "CS205", "Q5 — SQL joins", "sql join types", 1),
+        ]
+        for i, (sid, mod, q, topic, correct) in enumerate(qresults, 1):
+            c.execute("INSERT INTO question_results VALUES(?,?,?,?,?,?,?)",
+                      (f"qr-{i:03d}", sid, mod, q, topic, correct, db.now()))
         for tid, title, typ, owner, status in [
             ("t-001", "Review CS201 fail-rate spike", "admin", "assistant", "InProgress"),
             ("t-002", "Book mentor session for at-risk cohort", "support", "mentor", "Triaged"),

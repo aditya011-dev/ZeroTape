@@ -1,14 +1,31 @@
-"""Evidence Engine slice — similarity is EVIDENCE for human review.
-Methods are reported SEPARATELY (text shingles vs code tokens). Starter /
-template submissions are excluded. No blended score is ever produced, and
-no determination about any student is ever made by this module."""
+"""Evidence Engine (full) — similarity is EVIDENCE for human review.
+
+Four methods are computed and reported SEPARATELY, never blended:
+  * text_similarity      — 3-token shingles over prose tokens
+  * code_similarity      — 5-token shingles over code tokens
+  * ast_similarity       — shingles over the Python AST node-type sequence
+                           (structure survives variable renaming)
+  * notebook_similarity  — 3-token shingles over concatenated .ipynb cell sources
+
+Starter/boilerplate submissions are excluded from comparison (and the
+exclusion is reported). ZIP intake is defensive: path traversal and zip
+bombs are rejected, size/ratio caps are enforced, and submitted code is
+NEVER executed (ast.parse only builds a tree; nothing is imported or run).
+No blended score is ever produced and no determination about any student
+is ever made by this module — the suggested next step is a conversation
+(a short viva / spot-check), not an accusation.
+"""
 from __future__ import annotations
-import re
+import ast, io, json, re, zipfile
 
 DISCLAIMER = ("Similarity is evidence for human review only. It is not a determination "
               "about any student's work, and these separate method scores must never be "
               "combined into a single percentage.")
+SUGGESTED_NEXT_STEP = ("Suggested next step: hold a short viva / spot-check conversation with the "
+                       "student(s) involved and ask them to explain their work before drawing any "
+                       "conclusion. Similarity alone does not establish how the work was produced.")
 
+# ---------------- tokenisers ----------------
 def _tokens_text(content: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", content.lower())
 
@@ -16,6 +33,29 @@ def _tokens_code(content: str) -> list[str]:
     # strip comments, normalise whitespace; token-level (renames still share structure partially)
     lines = [re.sub(r"#.*|//.*", "", ln) for ln in content.splitlines()]
     return re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+|==|!=|<=|>=|\+=|-=|[(){}[\]:;,.+\-*/%=<>]", " ".join(lines))
+
+def _ast_tokens(content: str) -> list[str] | None:
+    """AST node-type sequence for Python source; None when it does not parse."""
+    try:
+        tree = ast.parse(content)
+    except (SyntaxError, ValueError):
+        return None
+    return [type(n).__name__ for n in ast.walk(tree)]
+
+def _notebook_text(content: str) -> str | None:
+    """Concatenated cell sources of a .ipynb JSON document; None if invalid."""
+    try:
+        nb = json.loads(content)
+        cells = nb.get("cells")
+        if not isinstance(cells, list):
+            return None
+        parts = []
+        for cell in cells:
+            src = cell.get("source", [])
+            parts.append("".join(src) if isinstance(src, list) else str(src))
+        return "\n".join(parts)
+    except Exception:
+        return None
 
 def _shingles(tokens: list[str], k: int) -> set[tuple]:
     return {tuple(tokens[i:i+k]) for i in range(max(0, len(tokens)-k+1))}
@@ -33,25 +73,102 @@ def _excerpt(a_content: str, b_content: str, kind: str) -> str:
     shingle = sorted(shared)[0]
     return " ".join(shingle)
 
-def compare(submissions: list[dict], threshold: float = 0.30) -> list[dict]:
-    """submissions: [{student_alias, kind, content, is_starter}] -> pairs above threshold, per kind."""
+def _parse_status(s: dict) -> str:
+    kind = s.get("kind", "text")
+    if kind == "notebook":
+        return "ok" if _notebook_text(s.get("content", "")) is not None else "error: invalid notebook JSON"
+    if kind == "code":
+        return "ok" if _ast_tokens(s.get("content", "")) is not None else "ok (AST unavailable: not parseable Python)"
+    return "ok"
+
+def compare(submissions: list[dict], threshold: float = 0.30) -> dict:
+    """submissions: [{student_alias, kind, content, is_starter}] -> per-method
+    pair scores above threshold. Methods stay separate in every pair."""
     active = [s for s in submissions if not s.get("is_starter")]
     excluded = [s.get("student_alias") for s in submissions if s.get("is_starter")]
+    inventory = [{"student_alias": s.get("student_alias"), "kind": s.get("kind", "text"),
+                  "is_starter": bool(s.get("is_starter")), "parse_status": _parse_status(s)} for s in submissions]
     pairs = []
     for i in range(len(active)):
         for j in range(i+1, len(active)):
             a, b = active[i], active[j]
             if a.get("kind") != b.get("kind"): continue
             kind = a.get("kind", "text")
-            toks = _tokens_text if kind == "text" else _tokens_code
-            k = 3 if kind == "text" else 5
-            sim = _jaccard(_shingles(toks(a.get("content", "")), k), _shingles(toks(b.get("content", "")), k))
-            if sim >= threshold:
-                pair = {"a": a.get("student_alias"), "b": b.get("student_alias"), "kind": kind,
-                        "matched_excerpt": _excerpt(a.get("content", ""), b.get("content", ""), kind),
-                        "review_priority": "high" if sim >= 0.6 else "medium"}
-                if kind == "text": pair["text_similarity"] = sim
-                else: pair["code_similarity"] = sim
-                pairs.append(pair)
-    return {"pairs": sorted(pairs, key=lambda p: -(p.get("text_similarity") or p.get("code_similarity") or 0)),
-            "excluded_starter": excluded, "threshold": threshold, "disclaimer": DISCLAIMER}
+            scores: dict[str, float] = {}
+            if kind == "text":
+                scores["text_similarity"] = _jaccard(_shingles(_tokens_text(a.get("content", "")), 3),
+                                                     _shingles(_tokens_text(b.get("content", "")), 3))
+            elif kind == "notebook":
+                ta, tb = _notebook_text(a.get("content", "")), _notebook_text(b.get("content", ""))
+                if ta is not None and tb is not None:
+                    scores["notebook_similarity"] = _jaccard(_shingles(_tokens_text(ta), 3),
+                                                             _shingles(_tokens_text(tb), 3))
+            else:  # code
+                scores["code_similarity"] = _jaccard(_shingles(_tokens_code(a.get("content", "")), 5),
+                                                     _shingles(_tokens_code(b.get("content", "")), 5))
+                aa, ab = _ast_tokens(a.get("content", "")), _ast_tokens(b.get("content", ""))
+                if aa is not None and ab is not None:
+                    scores["ast_similarity"] = _jaccard(_shingles(aa, 4), _shingles(ab, 4))
+            if not scores or max(scores.values()) < threshold:
+                continue
+            best = max(scores.values())
+            pair = {"a": a.get("student_alias"), "b": b.get("student_alias"), "kind": kind,
+                    **scores,
+                    "matched_excerpt": _excerpt(a.get("content", ""), b.get("content", ""), kind) if kind in {"text", "code"} else "",
+                    "review_priority": "high" if best >= 0.6 else "medium",
+                    "methods_note": "Scores are per-method and must not be combined into a single figure."}
+            pairs.append(pair)
+    pairs.sort(key=lambda p: -max(v for k, v in p.items() if k.endswith("_similarity")))
+    return {"pairs": pairs, "excluded_starter": excluded,
+            "excluded_boilerplate_note": (f"{len(excluded)} starter/boilerplate submission(s) were excluded from comparison: {excluded}. "
+                                          "Shared starter code would otherwise make every pair look similar.") if excluded else
+                                         "No starter/boilerplate submissions were supplied with this job.",
+            "inventory": inventory,
+            "methods_available": ["text_similarity", "code_similarity", "ast_similarity", "notebook_similarity"],
+            "suggested_next_step": SUGGESTED_NEXT_STEP,
+            "threshold": threshold, "disclaimer": DISCLAIMER}
+
+# ---------------- safe ZIP intake ----------------
+ZIP_MAX_ENTRIES = 50
+ZIP_MAX_TOTAL_BYTES = 5_000_000
+ZIP_MAX_FILE_BYTES = 512_000
+ZIP_MAX_RATIO = 100  # uncompressed / compressed per file
+_EXT_KIND = {".py": "code", ".txt": "text", ".md": "text", ".ipynb": "notebook"}
+
+def intake_zip(data: bytes) -> dict:
+    """Defensively unpack a submissions ZIP -> {submissions, skipped}.
+    Raises ValueError with a human reason on any safety violation.
+    Submitted code is only ever read as text — never executed."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError("not a valid ZIP archive")
+    infos = [i for i in zf.infolist() if not i.is_dir()]
+    if len(infos) > ZIP_MAX_ENTRIES:
+        raise ValueError(f"too many files in ZIP ({len(infos)} > {ZIP_MAX_ENTRIES})")
+    total = 0
+    submissions, skipped = [], []
+    for info in infos:
+        name = info.filename.replace("\\", "/")
+        parts = [p for p in name.split("/") if p not in {"", "."}]
+        if name.startswith("/") or ".." in parts:
+            raise ValueError(f"path traversal entry rejected: {info.filename}")
+        total += info.file_size
+        if info.file_size > ZIP_MAX_FILE_BYTES:
+            raise ValueError(f"file too large: {info.filename} ({info.file_size} bytes > {ZIP_MAX_FILE_BYTES})")
+        if total > ZIP_MAX_TOTAL_BYTES:
+            raise ValueError(f"ZIP expands beyond the {ZIP_MAX_TOTAL_BYTES}-byte safety cap")
+        if info.compress_size > 0 and info.file_size / info.compress_size > ZIP_MAX_RATIO:
+            raise ValueError(f"suspicious compression ratio (possible zip bomb): {info.filename}")
+        base = parts[-1] if parts else name
+        ext = "." + base.rsplit(".", 1)[-1].lower() if "." in base else ""
+        kind = _EXT_KIND.get(ext)
+        if kind is None:
+            skipped.append(base)
+            continue
+        raw = zf.read(info)
+        low = base.lower()
+        is_starter = low.startswith(("starter", "template", "boilerplate")) or "starter" in [p.lower() for p in parts[:-1]]
+        submissions.append({"student_alias": base.rsplit(".", 1)[0], "kind": kind,
+                            "content": raw.decode("utf-8", errors="replace"), "is_starter": is_starter})
+    return {"submissions": submissions, "skipped": skipped}

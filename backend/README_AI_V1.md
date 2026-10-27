@@ -2,6 +2,8 @@
 
 **V1 is the AI core only.** It runs and demos entirely on its own: FastAPI docs at `/docs`, curl, the five demo scenarios, and a CLI demo (`run_demo.py`). There is **no frontend in V1** — the frontend is the last job, later, and will only consume this API.
 
+**Backend completion pack — `1.5.0-backend-complete` (2026-10-27).** Every ROADMAP Tier A + Tier B backend feature is now built (per-feature detail: `../docs/FEATURES_BUILT.md`): verifiable QR receipts + verify-by-hash, full computed Trust Scores, Chaos Scoreboard, Shadow Mode, Policy Compiler with clause citations in contract responses, per-agent cost caps, Ask ZeroTape (NL queries over real data), the full Evidence Engine (text/code/AST/notebook metrics, starter exclusion, safe ZIP intake, viva suggestion), Misconception Miner 2.0 (clusters → micro-lesson drafts → teacher approval), Digital Twin 2.0 fairness slice, Student Transparency API + analytics opt-out, Courtroom appeals with learning notes, and multilingual (EN/HI) receipts.
+
 ## What V1 is
 An Autonomous University OS core: six specialised agents (Dean, Student, Mentor, Assistant, Red-Team Auditor, Developer) that detect problems, **negotiate formal contracts** (propose → object → counter → vote → commit / reject / escalate, max 3 rounds), execute only on quorum, escalate deadlocks to a human, and write every step to a **hash-chained, tamper-evident audit log** with a plain-language receipt per contract.
 
@@ -25,9 +27,17 @@ backend/
       agents.py          Dean, Student, Mentor, Assistant, Auditor, Developer classes
     services/
       negotiation.py     Negotiation engine: agents + state machine + persistence + telemetry + AI traces
-      evidence.py        Evidence Engine slice (separate text/code similarity, starter exclusion)
-      twin.py            Digital Twin lite (seeded Monte Carlo, labelled simplified simulation)
-  tests/                 test_core.py (5) + test_api.py (18)
+      evidence.py        Evidence Engine full (text/code/AST/notebook metrics, starter exclusion, safe ZIP intake)
+      twin.py            Digital Twin 2.0 (seeded Monte Carlo + fairness slice, labelled simplified simulation)
+      receipts.py        Verifiable receipts (EN/HI templated text), QR SVG, verify-one-record
+      trust.py           Full agent trust calibration computed from contracts/audit/traces
+      caps.py            Per-agent daily cost caps (ZT_AGENT_CAP_<AGENT>_USD) + spend from AI traces
+      shadow.py          Shadow Mode (env ZT_SHADOW_AGENTS + API toggle, would-have-done records)
+      policy_compiler.py Handbook text -> JSON rules, contradiction detection, contract citations
+      chaos.py           Chaos Scoreboard checks (run in a throwaway DB)
+      ask.py             Ask ZeroTape: deterministic intents over real data, templated summaries
+      misconceptions.py  Misconception Miner 2.0: clusters, question bank, micro-lesson drafts/review
+  tests/                 test_core.py + test_api.py + test_providers.py + test_envload.py + test_v11_fixes.py + test_backend_complete.py
 ```
 
 ## Agents
@@ -60,7 +70,7 @@ uvicorn app.main:app --port 8000
 #    docs: http://localhost:8000/docs   ·   DB file: backend/zerotape.db (override with ZT_DB_PATH)
 
 # 3) Tests (uses its own temp DB, never touches your dev DB)
-python -m pytest -q        # 31 passed at V1 freeze (5 core + 18 API + 8 provider, all HTTP mocked)
+python -m pytest -q        # 54 passed (38 V1 + 16 backend-completion pack, all HTTP mocked/local)
 ```
 Auth locally: header `X-ZT-Role: student|teacher|mentor|assistant|dean|developer` (no header = developer, local demo convenience). RBAC violations return 403 and are written to the audit log as security events.
 
@@ -85,8 +95,17 @@ Cohorts: `GET /cohorts` · `POST /cohorts/{id}/launch` (teacher only; channel + 
 Evidence: `POST /evidence/jobs` · `GET /evidence/jobs` · `GET /evidence/jobs/{id}/report` · `POST /evidence/jobs/{id}/disposition`
 Feedback: `POST /feedback` · `GET /feedback` · `POST /feedback/{id}/review` — unreviewed *and* reviewed feedback never changes agents automatically; it only becomes eligible input for a future versioned change
 Incidents/audit: `GET /incidents` · `POST /incidents/{id}/resolve` · `GET /audit` · `GET /audit/verify` · `POST /audit/tamper-test` (developer only, tampers a copy, real chain untouched)
-Demo/twin/telemetry: `POST /demo/reset` · `POST /demo/trigger/{scenario}` (5 scenarios) · `POST /digital-twin/simulate` · `GET /telemetry/recent` · `WS /ws/telemetry`
+Demo/twin/telemetry: `POST /demo/reset` · `POST /demo/trigger/{scenario}` (5 scenarios) · `POST /digital-twin/simulate` (now with fairness slice + optional `disparity_threshold`) · `GET /telemetry/recent` · `WS /ws/telemetry`
 Dashboards (data aggregates for the future frontend): `GET /dashboard/{dean|assistant|teacher|mentor|student|developer|controller}`
+
+**Backend completion pack (v1.5.0):**
+Receipts: `GET /contracts/{id}/receipt?lang=en|hi` (what/why/votes/hash/verify URL + templated text) · `GET /contracts/{id}/receipt/qr` (SVG QR, COMMITTED only) · `GET /audit/verify/{record_hash}` (verify one record)
+Trust & chaos: `GET /agents/trust` (full computed calibration + cost caps + learning notes) · `POST /chaos/run` · `GET /chaos/last` (throwaway-DB resilience checklist)
+Shadow & policy: `POST /agents/{name}/shadow` · `GET /shadow/report` · `POST /policy/compile` · `GET /policy/versions` — contracts carry `policy_citations`
+Ask: `POST /ask` (vetoes, by-agent, counts, at-risk, collisions, trust ranking, cost, audit verify — unknown intents answered honestly)
+Evidence full: `POST /evidence/jobs/zip` (safe intake) — reports add AST + notebook metrics, boilerplate-exclusion note, viva next-step
+Misconceptions: `GET /misconceptions` · `POST /misconceptions/{cluster_id}/micro-lesson` · `GET /misconceptions/lessons` · `PATCH /misconceptions/lessons/{id}` (teacher approve/edit)
+Students: `GET /students/{sid}/transparency` · `POST /students/{sid}/opt-out` · `GET /appeals` (Courtroom outcomes + learning notes)
 
 ## AI providers — the free cascade (V1)
 Select with `ZT_AI_PROVIDER`. One generic OpenAI-compatible client covers Groq / DeepSeek / OpenRouter / Ollama; Gemini has its own REST provider; everything live is wrapped in a fallback chain to the local provider.

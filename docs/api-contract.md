@@ -21,6 +21,32 @@ Prod (Part 3): replace with Cognito/JWT role claim. Frontend is NEVER the auth s
 | POST /feedback, POST /feedback/{id}/review | Reviewed feedback only — no auto-retraining | teacher, dean |
 | WS /ws/telemetry | thought, proposal, objection, vote, commit, fallback, error | developer, dean |
 
+## Backend-completion pack (v1.5.0-backend-complete, 2026-10-27)
+| Method & path | Purpose | Roles |
+|---|---|---|
+| GET /contracts/{id}/receipt?lang=en\|hi | Verifiable receipt: what/why/votes/audit hash/verify URL + templated receipt text (EN/HI) | all |
+| GET /contracts/{id}/receipt/qr | SVG QR encoding the receipt verify URL (COMMITTED contracts only, else 409) | all |
+| GET /audit/verify/{record_hash} | Verify ONE audit record against the chain (scanned-receipt flow) | staff |
+| GET /agents/trust | Full trust calibration per agent, computed from contracts/audit/traces (+ cost caps, learning notes) | staff |
+| POST /agents/{name}/shadow {on} | Toggle Shadow Mode for one agent (env ZT_SHADOW_AGENTS sets the default) | developer |
+| GET /shadow/report | Shadow (would-have-done) contracts vs comparable live outcomes | staff |
+| POST /policy/compile {text, compiled_by} | Handbook text → JSON rules + contradiction report; becomes the active cited policy version | dean, developer |
+| GET /policy/versions | Compiled policy versions (active marked) | all |
+| POST /chaos/run · GET /chaos/last | Resilience checklist in a THROWAWAY DB (negotiation, outage, provider fallback, tamper, pause) + score; last run summary | developer · staff |
+| POST /ask {question} | Ask ZeroTape — deterministic intent parsing over real contracts/audit/trust/deadline data; templated summaries only | all |
+| POST /evidence/jobs/zip {zip_base64, created_by} | Safe ZIP intake (traversal/bomb rejected, code never executed) → evidence job | teacher |
+| GET /misconceptions | Misconception clusters by exact failed question/topic, ranked | staff |
+| POST /misconceptions/{cluster_id}/micro-lesson | Auto-draft 5-min micro-lesson (DRAFT) from the question bank | teacher, mentor, dean |
+| GET /misconceptions/lessons · PATCH /misconceptions/lessons/{id} | List drafts · teacher approve/edit/reject (feedback-review pattern) | staff · teacher |
+| POST /digital-twin/simulate (+ disparity_threshold) | Now includes fairness_slice: per-cohort negative-impact rates + disparity flag; cohorts only, never protected attributes | dean, assistant, teacher, developer |
+| GET /students/{sid}/transparency | What data is held/used, actions + receipts affecting the student, appeals, opt-out state | all (student = own record only) |
+| POST /students/{sid}/opt-out {on} | Toggle non-essential analytics opt-out; respected by /students/at-risk and transparency | all (student = own record only) |
+| GET /appeals | All Courtroom appeals with outcome + learning note (informational only) | staff |
+
+Contract objects now also carry `policy_citations` (matched rule key/value/source from the
+active compiled policy, falling back to built-in policy v1) and, for shadow proposers,
+`status: "SHADOW"` with `would_status` + `executed: false`.
+
 ## Contract object
 ```json
 {"contract_id":"k-1042","proposer":"Dean","action":"request_tas",

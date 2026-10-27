@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-zt-yellow: #ffd21f;
+  --color-zt-cyan: #22d3ee;
+  --color-zt-teal: #2dd4bf;
+  --color-zt-ink: #0b1220;
+  --color-zt-panel: #111a2e;
+  --color-zt-panel2: #16223c;
+  --color-zt-line: #243354;
+  --color-zt-muted: #8fa3c8;
+  --color-zt-danger: #fb7185;
+  --color-zt-ok: #34d399;
+  --font-sans: "Inter", ui-sans-system, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+html, body { background: var(--color-zt-ink); color: #e6edf9; }
+* { scrollbar-width: thin; scrollbar-color: #243354 transparent; }
+::selection { background: #ffd21f; color: #0b1220; }
+
+@keyframes zt-pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.zt-live-dot { animation: zt-pulse-dot 1.6s ease-in-out infinite; }
+@keyframes zt-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.zt-in { animation: zt-in .25s ease both; }

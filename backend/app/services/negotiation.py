@@ -13,6 +13,7 @@ from ..core.contracts import Contract, State
 from ..core.policy import POLICY
 from ..agents.agents import build_registry
 from ..ai.provider import get_provider, estimate_cost_usd
+from . import shadow, caps, policy_compiler
 
 # All agents share the selected provider (ZT_AI_PROVIDER). Live providers are
 # wrapped in the fallback chain, so this is local_deterministic by default and
@@ -85,13 +86,43 @@ def get(contract_id: str) -> dict | None:
     with db.conn() as conn:
         r = conn.execute("SELECT * FROM contracts WHERE contract_id=?", (contract_id,)).fetchone()
     if not r: return None
-    d = row_to_dict(r); d["ai"] = ai_summary(contract_id); return d
+    d = row_to_dict(r); d["ai"] = ai_summary(contract_id)
+    d["policy_citations"] = policy_compiler.citations_for(d["action"], d["params"])
+    return d
 
 def list_contracts(status: str | None = None) -> list[dict]:
     with db.conn() as conn:
         rows = conn.execute("SELECT * FROM contracts ORDER BY created_at").fetchall() if not status else \
                conn.execute("SELECT * FROM contracts WHERE status=? ORDER BY created_at", (status,)).fetchall()
-    return [row_to_dict(r) for r in rows]
+    out = []
+    for r in rows:
+        d = row_to_dict(r)
+        d["policy_citations"] = policy_compiler.citations_for(d["action"], d["params"])
+        out.append(d)
+    return out
+
+def _maybe_shadow(cid: str, c: Contract, proposer: str) -> dict:
+    """Shadow Mode: a shadow proposer's outcome is RECORDED, never executed.
+    The persisted contract becomes status SHADOW (would-be outcome kept in the
+    shadow_contracts table + receipt), and any commit counter movement from
+    the would-be commit is rolled back."""
+    out = get(cid)
+    if not shadow.is_shadow(proposer):
+        return out
+    would = c.status.value
+    if would == "COMMITTED":
+        db.bump_agent(proposer, "commits", -1)
+    srec = shadow.record(out, would)
+    with db.conn() as conn:
+        conn.execute("UPDATE contracts SET status='SHADOW', receipt=?, updated_at=? WHERE contract_id=?",
+                     (f"SHADOW MODE — this outcome was recorded but NOT executed. Would-have-done outcome: {would}. "
+                      + (out.get("receipt") or ""), db.now(), cid))
+    db.audit_append({"kind": "shadow_outcome", "contract_id": cid, "proposer": proposer,
+                     "would_status": would, "executed": False, **srec})
+    telemetry.emit(proposer, "shadow", f"Shadow outcome recorded for {cid}: would have been {would}; nothing executed", contract_id=cid)
+    out = get(cid)
+    out.update({"shadow": True, "would_status": would, "executed": False, "shadow_id": srec["shadow_id"]})
+    return out
 
 def update_status(contract_id: str, status: str, receipt: str | None = None) -> dict | None:
     with db.conn() as conn:
@@ -126,7 +157,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         _step(cid, "System", "escalate", "Escalated to a human after 3 rounds", timeline, audit=False)
         save(c, timeline, receipt)
         _finish(cid, t0)
-        return get(cid)
+        return _maybe_shadow(cid, c, proposer)
 
     # --- review phase: Auditor first (veto power), then other affected agents ---
     started = time.perf_counter()
@@ -139,14 +170,23 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
     # Advisory live-provider review: if the selected LLM provider reports a
     # banned feature the deterministic scan missed, it becomes a hard veto.
     # With the local provider this returns the same scan result (deduplicated).
-    try:
-        prov_review = REGISTRY["Auditor"].provider.review(action, c.params, rationale)
-        for b in (prov_review.get("banned") or []):
-            if not any(o.get("hard_veto") for o in objections):
-                objections.append({"by": "Auditor", "severity": "critical", "hard_veto": True,
-                                   "reason": f"Fairness Firewall (provider review): banned feature '{b}' reported by the AI provider."})
-    except Exception:
-        pass  # provider advisory only; deterministic agent review above is authoritative
+    # Per-agent cost cap: an agent at/over its daily cap short-circuits to the
+    # local deterministic path (which has already run above via agent.review).
+    if caps.is_capped("Auditor"):
+        telemetry.emit("Auditor", "agent_cap",
+                       "Auditor daily cost cap reached — provider review short-circuited to local deterministic",
+                       contract_id=cid)
+        db.audit_append({"kind": "agent_cap", "agent": "Auditor", "contract_id": cid,
+                         "cap": caps.summary().get("Auditor")})
+    else:
+        try:
+            prov_review = REGISTRY["Auditor"].provider.review(action, c.params, rationale)
+            for b in (prov_review.get("banned") or []):
+                if not any(o.get("hard_veto") for o in objections):
+                    objections.append({"by": "Auditor", "severity": "critical", "hard_veto": True,
+                                       "reason": f"Fairness Firewall (provider review): banned feature '{b}' reported by the AI provider."})
+        except Exception:
+            pass  # provider advisory only; deterministic agent review above is authoritative
     _trace("Auditor", {"action": action, "params": params, "rationale": rationale}, started, contract_id=cid, step="review")
 
     hard = next((o for o in objections if o.get("hard_veto")), None)
@@ -158,7 +198,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         _step(cid, "Auditor", "reject", f"Hard veto: {hard['reason']}", timeline)
         receipt = (f"Why: this proposal was rejected before any vote. The Red-Team Auditor hard-vetoed it: {hard['reason']} "
                    "No action was executed. This outcome is recorded in the audit chain.")
-        save(c, timeline, receipt); _finish(cid, t0); return get(cid)
+        save(c, timeline, receipt); _finish(cid, t0); return _maybe_shadow(cid, c, proposer)
 
     if fixable:
         c.object(fixable["by"], fixable["reason"], fixable["severity"])
@@ -192,4 +232,4 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         receipt = f"Why: the vote did not reach a majority ({votes}), so the proposal was rejected and no action was executed."
     save(c, timeline, receipt)
     _finish(cid, t0)
-    return get(cid)
+    return _maybe_shadow(cid, c, proposer)

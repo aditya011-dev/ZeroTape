@@ -49,6 +49,22 @@ CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY, contract_id TEXT, submi
   category TEXT, status TEXT, review TEXT, affects_agents INTEGER NOT NULL DEFAULT 0, created_at TEXT);
 CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY, kind TEXT, message TEXT, status TEXT, created_at TEXT, resolved_at TEXT);
 CREATE TABLE IF NOT EXISTS telemetry(id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, agent TEXT, kind TEXT, contract_id TEXT, text TEXT, data TEXT);
+-- Backend-completion pack (v1.5.0) tables — all additive, CREATE IF NOT EXISTS.
+CREATE TABLE IF NOT EXISTS policy_versions(version TEXT PRIMARY KEY, rules TEXT, raw_text TEXT,
+  contradictions TEXT, created_at TEXT, active INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS shadow_contracts(id TEXT PRIMARY KEY, contract_id TEXT, proposer TEXT,
+  action TEXT, would_status TEXT, votes TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS chaos_runs(id TEXT PRIMARY KEY, ts TEXT, score REAL, passed INTEGER,
+  total INTEGER, checks TEXT);
+CREATE TABLE IF NOT EXISTS appeals(id TEXT PRIMARY KEY, contract_id TEXT, by TEXT, reason TEXT,
+  outcome TEXT, new_status TEXT, reasoning TEXT, learning_note TEXT, attached_to TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS question_results(id TEXT PRIMARY KEY, student_id TEXT, module TEXT,
+  question TEXT, topic TEXT, correct INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS micro_lessons(id TEXT PRIMARY KEY, cluster_id TEXT, module TEXT, question TEXT,
+  title TEXT, key_points TEXT, worked_example TEXT, check_questions TEXT, status TEXT,
+  created_by TEXT, review TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS student_prefs(student_id TEXT PRIMARY KEY,
+  analytics_opt_out INTEGER NOT NULL DEFAULT 0, updated_at TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -63,7 +79,8 @@ def init_db():
 
 def reset_db():
     with conn() as c:
-        for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry"]:
+        for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
+                  "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
 

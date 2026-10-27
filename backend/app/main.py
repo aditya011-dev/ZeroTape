@@ -4,9 +4,9 @@ Persistence: SQLite (ZT_DB_PATH). AI: LocalDeterministicProvider (Bedrock stub d
 Students are email-only: there is deliberately no call/SMS/WhatsApp code in V1.
 """
 from __future__ import annotations
-import uuid, asyncio
+import base64, os, tempfile, uuid, asyncio
 from datetime import date, timedelta
-from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from . import envload as _envload
@@ -15,13 +15,17 @@ from . import db, seed, telemetry
 from .core.policy import POLICY, BANNED_FEATURES, find_banned
 from .core.load_score import cognitive_load
 from .services import negotiation, evidence as ev_service
+from .services import receipts as receipt_service, trust as trust_service, caps, shadow as shadow_service
+from .services import policy_compiler, chaos as chaos_service, ask as ask_service, misconceptions as mc_service
 from .services.twin import simulate as twin_simulate
+
+APP_VERSION = "1.5.0-backend-complete"
 
 ROLES = {"student", "teacher", "mentor", "assistant", "dean", "developer"}
 ROLE_TO_AGENT = {"dean": "Dean", "student": "Student", "mentor": "Mentor",
                  "assistant": "Assistant", "developer": "Developer", "teacher": "Mentor"}
 
-app = FastAPI(title="ZeroTape.ai V1 — AI Core", version="1.0.3",
+app = FastAPI(title="ZeroTape.ai V1 — AI Core", version=APP_VERSION,
               description="Autonomous University OS: multi-agent contract negotiation with a hash-chained audit log. Local, deterministic, synthetic data only.")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://localhost:3000",
                    "http://127.0.0.1:5173", "http://127.0.0.1:3000"], allow_methods=["*"], allow_headers=["*"])
@@ -67,7 +71,11 @@ class EvidenceIn(BaseModel): submissions: list[Submission]; created_by: str = "t
 class Disposition(BaseModel): reviewer: str; disposition: str; note: str = ""
 class FeedbackIn(BaseModel): text: str; submitter: str = "user"; role: str = "teacher"; category: str = "general"; contract_id: str | None = None
 class ReviewIn(BaseModel): reviewer: str; disposition: str
-class TwinIn(BaseModel): deadline_shift_days: int = 3; module: str = "CS201"
+class TwinIn(BaseModel): deadline_shift_days: int = 3; module: str = "CS201"; disparity_threshold: float | None = None
+class PolicyCompileIn(BaseModel): text: str; compiled_by: str = "dean"
+class AskIn(BaseModel): question: str
+class ZipIn(BaseModel): zip_base64: str; created_by: str = "teacher-1"
+class LessonReview(BaseModel): reviewer: str; disposition: str; edits: dict | None = None
 
 # ---------------- health / controls / agents ----------------
 @app.get("/system/health")
@@ -75,10 +83,12 @@ def health(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "health")
     with db.conn() as c:
         counts = {t: c.execute(f"SELECT COUNT(*) n FROM {t}").fetchone()["n"] for t in ["contracts", "tasks", "audit", "incidents"]}
-    return {"status": "ok", "version": "1.0.0",
+    return {"status": "ok", "version": APP_VERSION,
             "services": {"switchboard": "up", "ai_provider": getattr(negotiation.REGISTRY["Dean"].provider, "name", "local_deterministic"), "bedrock": "disabled (stub)",
                          "db": "sqlite", "university_api": "cached" if db.get_control("safe_mode") else "up"},
             "controls": db.controls_dict(), "counts": counts,
+            "agent_caps": caps.summary(),
+            "shadow_agents": sorted(n for n, on in shadow_service.shadow_map().items() if on),
             "disabled_in_v1": ["frontend", "calling", "sms_whatsapp_to_students (prohibited)", "real_student_data"]}
 
 @app.post("/system/pause")
@@ -102,9 +112,26 @@ def agents(x_zt_role: str | None = Header(default=None)):
     out = []
     for name, agent in reg.items():
         r = rows.get(name, {"name": name, "on": True, "proposals": 0, "commits": 0, "vetoes": 0, "overturns": 0, "fallbacks": 0, "trust_score": None})
-        r.update({"wakes_on": agent.wakes_on, "tools": agent.tools, "prompt_version": agent.prompt_version, "model": agent.model})
+        r.update({"wakes_on": agent.wakes_on, "tools": agent.tools, "prompt_version": agent.prompt_version, "model": agent.model,
+                  "shadow": shadow_service.is_shadow(name)})
         out.append(r)
     return out
+
+@app.get("/agents/trust")
+def agents_trust(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "agent trust scores")
+    return trust_service.agent_trust()
+
+@app.post("/agents/{name}/shadow")
+def shadow_toggle(name: str, body: Toggle, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"developer"}, "toggle shadow mode for an agent")
+    name = name.capitalize()
+    if name not in negotiation.REGISTRY: raise HTTPException(404, f"unknown agent {name}")
+    shadow_service.set_shadow(name, body.on)
+    db.audit_append({"kind": "agent_shadow_toggle", "agent": name, "on": body.on})
+    telemetry.emit("Developer", "thought", f"Shadow mode for {name} = {body.on}")
+    return {"agent": name, "shadow": body.on,
+            "note": "Shadow outcomes are recorded as would-have-done contracts and never executed."}
 
 @app.post("/agents/{name}/toggle")
 def toggle(name: str, body: Toggle, x_zt_role: str | None = Header(default=None)):
@@ -130,8 +157,22 @@ def agent_state(role: str, x_zt_role: str | None = Header(default=None)):
 @app.get("/policy")
 def policy(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "policy")
-    return {"policy": POLICY, "banned_features": BANNED_FEATURES,
+    version, _rules = policy_compiler.active_rules()
+    return {"policy": POLICY, "banned_features": BANNED_FEATURES, "active_compiled_version": version,
             "fairness_firewall": "Any contract/task whose reasoning or params reference a banned feature is hard-vetoed by the Auditor. Load/at-risk scores use only deadlines, assessment weight and grade trend."}
+
+@app.post("/policy/compile")
+def policy_compile(body: PolicyCompileIn, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean", "developer"}, "compile policy from handbook text")
+    if not body.text.strip(): raise HTTPException(400, "no policy text supplied")
+    out = policy_compiler.compile_policy(body.text, body.compiled_by)
+    telemetry.emit("Dean", "thought", f"Policy compiled: {out['version']} ({len(out['rules'])} rules, {len(out['contradictions'])} contradictions)")
+    return out
+
+@app.get("/policy/versions")
+def policy_versions(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, ALL, "policy versions")
+    return policy_compiler.versions()
 
 # ---------------- contracts ----------------
 @app.get("/contracts")
@@ -198,22 +239,52 @@ def appeal(cid: str, body: Appeal, x_zt_role: str | None = Header(default=None))
               "learning_note": "Overturns and upheld appeals are stored as reviewed feedback for a future versioned rule change; agents do not change automatically."}
     if new_status != c["status"]:
         negotiation.update_status(cid, new_status, (c.get("receipt") or "") + f" Appeal by {body.by}: {outcome}.")
-    db.audit_append({"kind": "appeal", "contract_id": cid, **review})
+    # Courtroom/Appeals upgrade: every appeal is stored, and an OVERTURN creates
+    # a reviewed learning note attached to the proposer agent. Notes are
+    # informational only — visible in GET /appeals and GET /agents/trust, and
+    # NEVER auto-applied to agent behaviour.
+    learning_note = None
+    if outcome == "overturned":
+        learning_note = (f"Learning note for {c['proposer']} (reviewed, informational only): your proposal "
+                         f"'{c['action']}' on contract {cid} was overturned on appeal. Courtroom reasoning: {why} "
+                         "A human should confirm any similar future proposal addresses this first.")
+    appeal_id = f"ap-{uuid.uuid4().hex[:6]}"
+    with db.conn() as conn:
+        conn.execute("INSERT INTO appeals VALUES(?,?,?,?,?,?,?,?,?,?)",
+                     (appeal_id, cid, body.by, body.reason, outcome, new_status, why, learning_note, c["proposer"], db.now()))
+    db.audit_append({"kind": "appeal", "contract_id": cid, "appeal_id": appeal_id, **review})
     telemetry.emit("Auditor", "thought", f"Courtroom appeal on {cid}: {outcome}", contract_id=cid)
-    return {"contract_id": cid, "courtroom_review": review, "status": new_status}
+    return {"contract_id": cid, "courtroom_review": review, "status": new_status,
+            "appeal_id": appeal_id, "learning_note": learning_note, "learning_note_attached_to": c["proposer"] if learning_note else None}
+
+@app.get("/appeals")
+def list_appeals(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "appeals")
+    with db.conn() as conn:
+        rows = conn.execute("SELECT * FROM appeals ORDER BY created_at").fetchall()
+    return [{"appeal_id": r["id"], "contract_id": r["contract_id"], "by": r["by"], "reason": r["reason"],
+             "status": r["outcome"], "outcome": r["outcome"], "new_status": r["new_status"],
+             "reasoning": r["reasoning"], "learning_note": r["learning_note"],
+             "learning_note_attached_to": r["attached_to"], "created_at": r["created_at"],
+             "learning_notes_policy": "Informational only — never auto-applied to agent behaviour."} for r in rows]
 
 @app.get("/contracts/{cid}/receipt")
-def receipt(cid: str, x_zt_role: str | None = Header(default=None)):
+def receipt(cid: str, lang: str = "en", x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "contract receipt")
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
-    records = [r for r in db.audit_list() if r["payload"].get("contract_id") == cid]
-    ok, broken = db.audit_verify()
-    return {"contract_id": cid, "status": c["status"], "plain_language_receipt": c.get("receipt") or "",
-            "audit_hash": records[-1]["hash"] if records else None,
-            "audit_records": len(records), "chain_ok": ok, "chain_first_broken_seq": broken,
-            "verify_with": "GET /audit/verify",
-            "qr_payload": f"zerotape://verify/{cid}/{(records[-1]['hash'][:12] if records else 'none')}"}
+    if lang not in receipt_service.SUPPORTED_LANGS:
+        raise HTTPException(400, f"unsupported lang '{lang}'. Supported: {list(receipt_service.SUPPORTED_LANGS)}")
+    return receipt_service.build_receipt(c, lang)
+
+@app.get("/contracts/{cid}/receipt/qr")
+def receipt_qr(cid: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, ALL, "contract receipt QR")
+    c = negotiation.get(cid)
+    if not c: raise HTTPException(404, "contract not found")
+    if c["status"] != "COMMITTED":
+        raise HTTPException(409, "Verifiable QR receipts are issued for COMMITTED contracts only")
+    return Response(content=receipt_service.qr_svg(c), media_type="image/svg+xml")
 
 # ---------------- students / modules / radar ----------------
 def _student_loads() -> list[dict]:
@@ -239,13 +310,88 @@ def students(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "students")
     return _student_loads()
 
+def _opted_out_ids() -> set[str]:
+    with db.conn() as c:
+        return {r["student_id"] for r in c.execute("SELECT student_id FROM student_prefs WHERE analytics_opt_out=1")}
+
 @app.get("/students/at-risk")
 def at_risk(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, STAFF, "the at-risk list")
-    rows = [s for s in _student_loads() if s["load"]["score"] >= 30 or s["grade_drop_pct"] >= 10]
+    opted = _opted_out_ids()
+    rows = [s for s in _student_loads() if (s["load"]["score"] >= 30 or s["grade_drop_pct"] >= 10) and s["id"] not in opted]
     rows.sort(key=lambda s: -s["load"]["score"])
     return {"at_risk": rows, "method": "Explainable load score only: deadlines in 7 days, assessment weight, grade trend. Banned features (see /policy) are never used.",
-            "formula": "0.4*deadlines + 0.35*assessment_weight + 0.5*grade_drop, capped 100"}
+            "formula": "0.4*deadlines + 0.35*assessment_weight + 0.5*grade_drop, capped 100",
+            "opted_out_excluded": len(opted),
+            "opt_out_note": "Students who opted out of non-essential analytics are excluded from this list."}
+
+# ---------------- student transparency centre ----------------
+def _check_own_record(role: str, sid: str, student_header: str | None):
+    """RBAC for student self-reads. Simplification (see docs/decisions.md):
+    local V1 has no login, so a student caller identifies via the optional
+    X-ZT-Student-Id header; without it, the demo identity is the first
+    seeded student (same convention as the student dashboard)."""
+    if role != "student":
+        return
+    effective = student_header
+    if effective is None:
+        loads = _student_loads()
+        effective = loads[0]["id"] if loads else None
+    if effective != sid:
+        db.audit_append({"kind": "security", "text": f"Denied: student '{effective}' attempted to read transparency record of '{sid}'"})
+        raise HTTPException(403, "Students may only read their own transparency record")
+
+@app.get("/students/{sid}/transparency")
+def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
+                         x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "student transparency")
+    _check_own_record(role, sid, x_zt_student_id)
+    loads = {s["id"]: s for s in _student_loads()}
+    me = loads.get(sid)
+    if not me: raise HTTPException(404, "student not found")
+    opted = sid in _opted_out_ids()
+    def _mentions(params) -> bool:
+        if isinstance(params, dict):
+            return any(_mentions(v) for v in params.values())
+        if isinstance(params, list):
+            return any(_mentions(v) for v in params)
+        return params == sid
+    affecting = [c for c in negotiation.list_contracts() if _mentions(c.get("params") or {})]
+    with db.conn() as conn:
+        appeal_rows = [dict(r) for r in conn.execute("SELECT * FROM appeals ORDER BY created_at").fetchall()]
+    my_appeals = [a for a in appeal_rows if a["contract_id"] in {c["contract_id"] for c in affecting}]
+    return {"student_id": sid, "alias": me["alias"], "cohort": me["cohort"],
+            "data_held": ["student alias", "cohort", "enrolled modules", "grade trend (grade_drop_pct)",
+                          "assessment deadlines for the next 21 days"],
+            "data_used_for_you": (["your deadlines in the next 21 days", "assessment weights", "grade trend"]
+                                  if not opted else
+                                  ["essential records only — you opted out of non-essential analytics, so load scoring and at-risk listing skip you"]),
+            "never_used": BANNED_FEATURES,
+            "load": me["load"], "deadlines": me["deadlines"],
+            "actions_affecting_you": [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],
+                                       "status": c["status"], "receipt": c.get("receipt")} for c in affecting],
+            "receipts": [{"contract_id": c["contract_id"], "status": c["status"],
+                          "plain_language_receipt": c.get("receipt"),
+                          "get_full_receipt": f"GET /contracts/{c['contract_id']}/receipt"} for c in affecting],
+            "appeals": [{"appeal_id": a["id"], "contract_id": a["contract_id"], "outcome": a["outcome"],
+                         "reasoning": a["reasoning"]} for a in my_appeals],
+            "opt_out": {"analytics_opt_out": opted,
+                        "change_with": f"POST /students/{sid}/opt-out with {{\"on\": true|false}}",
+                        "effect": "Opting out removes you from non-essential analytics (at-risk list, load-based outreach). Essential records (your own deadlines, receipts, appeals) remain available to you."},
+            "contact_rule": "Students are contacted by email only. ZeroTape never calls or messages students by phone/SMS/WhatsApp."}
+
+@app.post("/students/{sid}/opt-out")
+def student_opt_out(sid: str, body: Toggle, x_zt_role: str | None = Header(default=None),
+                    x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "student opt-out")
+    _check_own_record(role, sid, x_zt_student_id)
+    with db.conn() as c:
+        if not c.execute("SELECT id FROM students WHERE id=?", (sid,)).fetchone():
+            raise HTTPException(404, "student not found")
+        c.execute("INSERT INTO student_prefs VALUES(?,?,?) ON CONFLICT(student_id) DO UPDATE SET analytics_opt_out=excluded.analytics_opt_out, updated_at=excluded.updated_at",
+                  (sid, 1 if body.on else 0, db.now()))
+    db.audit_append({"kind": "student_opt_out", "student_id": sid, "opt_out": body.on, "by_role": role})
+    return {"student_id": sid, "analytics_opt_out": body.on}
 
 @app.get("/modules")
 def modules(x_zt_role: str | None = Header(default=None)):
@@ -364,16 +510,36 @@ def launch_cohort(cid: str, x_zt_role: str | None = Header(default=None)):
     return {"cohort_id": cid, "channel": channel, "micro_syllabus": syllabus, "status": "launched"}
 
 # ---------------- evidence ----------------
+def _store_evidence_job(subs: list[dict], created_by: str) -> dict:
+    jid = f"ev-{uuid.uuid4().hex[:6]}"
+    result = ev_service.compare(subs)
+    with db.conn() as c:
+        c.execute("INSERT INTO evidence_jobs VALUES(?,?,?,?,?,?,?)", (jid, created_by, db.jdump(subs), db.jdump(result), "open", None, db.now()))
+    db.audit_append({"kind": "evidence_job", "job_id": jid, "pairs": len(result["pairs"])})
+    return {"job_id": jid, "status": "open", **result}
+
 @app.post("/evidence/jobs")
 def create_evidence(body: EvidenceIn, x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"teacher"}, "create an evidence job")
-    jid = f"ev-{uuid.uuid4().hex[:6]}"
-    subs = [s.model_dump() for s in body.submissions]
-    result = ev_service.compare(subs)
-    with db.conn() as c:
-        c.execute("INSERT INTO evidence_jobs VALUES(?,?,?,?,?,?,?)", (jid, body.created_by, db.jdump(subs), db.jdump(result), "open", None, db.now()))
-    db.audit_append({"kind": "evidence_job", "job_id": jid, "pairs": len(result["pairs"])})
-    return {"job_id": jid, "status": "open", **result}
+    return _store_evidence_job([s.model_dump() for s in body.submissions], body.created_by)
+
+@app.post("/evidence/jobs/zip")
+def create_evidence_zip(body: ZipIn, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"teacher"}, "create an evidence job from a ZIP")
+    try:
+        raw = base64.b64decode(body.zip_base64, validate=True)
+    except Exception:
+        raise HTTPException(400, "zip_base64 is not valid base64")
+    try:
+        intake = ev_service.intake_zip(raw)
+    except ValueError as e:
+        raise HTTPException(400, f"ZIP rejected by safe intake: {e}")
+    if not intake["submissions"]:
+        raise HTTPException(400, "ZIP contained no usable submissions (.py/.txt/.md/.ipynb)")
+    out = _store_evidence_job(intake["submissions"], body.created_by)
+    out["zip_intake"] = {"files_accepted": len(intake["submissions"]), "files_skipped_unsupported": intake["skipped"],
+                         "safety": "Path traversal and zip bombs rejected; size/ratio caps enforced; submitted code is never executed."}
+    return out
 
 @app.get("/evidence/jobs")
 def list_evidence(x_zt_role: str | None = Header(default=None)):
@@ -390,10 +556,13 @@ def evidence_report(jid: str, x_zt_role: str | None = Header(default=None)):
     if not r: raise HTTPException(404, "evidence job not found")
     subs = db.jload(r["submissions"], []); result = db.jload(r["pairs"], {})
     return {"job_id": jid, "status": r["status"],
-            "inventory": [{"student_alias": s["student_alias"], "kind": s["kind"], "is_starter": s.get("is_starter", False), "parse_status": "ok"} for s in subs],
-            "methods_reported_separately": ["text_similarity (3-token shingles)", "code_similarity (5-token shingles)"],
+            "inventory": result.get("inventory") or [{"student_alias": s["student_alias"], "kind": s["kind"], "is_starter": s.get("is_starter", False), "parse_status": "ok"} for s in subs],
+            "methods_reported_separately": ["text_similarity (3-token shingles)", "code_similarity (5-token shingles)",
+                                             "ast_similarity (Python AST node sequence)", "notebook_similarity (ipynb cell sources)"],
             "pairs": result.get("pairs", []), "excluded_starter": result.get("excluded_starter", []),
+            "excluded_boilerplate_note": result.get("excluded_boilerplate_note"),
             "disclaimer": ev_service.DISCLAIMER,
+            "suggested_next_step": result.get("suggested_next_step", ev_service.SUGGESTED_NEXT_STEP),
             "human_review_required": True, "disposition": db.jload(r["disposition"], None)}
 
 @app.post("/evidence/jobs/{jid}/disposition")
@@ -406,6 +575,72 @@ def evidence_disposition(jid: str, body: Disposition, x_zt_role: str | None = He
         if cur.rowcount == 0: raise HTTPException(404, "evidence job not found")
     db.audit_append({"kind": "evidence_disposition", "job_id": jid, **disp})
     return {"job_id": jid, "disposition": disp}
+
+# ---------------- misconception miner 2.0 ----------------
+@app.get("/misconceptions")
+def misconceptions(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "misconception clusters")
+    return {"clusters": mc_service.clusters(),
+            "method": "Students clustered by the exact question/topic they failed (synthetic per-question results), ranked by cluster size.",
+            "next_step": "POST /misconceptions/{cluster_id}/micro-lesson drafts a 5-minute micro-lesson for teacher approval."}
+
+@app.post("/misconceptions/{cluster_id}/micro-lesson")
+def misconception_lesson(cluster_id: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"teacher", "mentor", "dean"}, "draft a micro-lesson")
+    cluster = mc_service.get_cluster(cluster_id)
+    if not cluster: raise HTTPException(404, "misconception cluster not found")
+    lesson = mc_service.draft_lesson(cluster)
+    telemetry.emit("Mentor", "proposal", f"Micro-lesson drafted for cluster {cluster_id}: {lesson['title']}")
+    return lesson
+
+@app.get("/misconceptions/lessons")
+def misconception_lessons(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "micro-lessons")
+    return mc_service.list_lessons()
+
+@app.patch("/misconceptions/lessons/{lesson_id}")
+def misconception_lesson_review(lesson_id: str, body: LessonReview, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"teacher"}, "review a micro-lesson")
+    out = mc_service.review_lesson(lesson_id, body.reviewer, body.disposition, body.edits)
+    if out is None: raise HTTPException(404, "micro-lesson not found")
+    return out
+
+# ---------------- chaos scoreboard / shadow report / ask ----------------
+@app.post("/chaos/run")
+def chaos_run(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"developer"}, "run the chaos scoreboard")
+    old = os.environ.get("ZT_DB_PATH")
+    fd, tmp = tempfile.mkstemp(prefix="zerotape-chaos-", suffix=".db"); os.close(fd); os.remove(tmp)
+    try:
+        os.environ["ZT_DB_PATH"] = tmp
+        db.reset_db(); seed.seed_if_empty()
+        summary = chaos_service.run_checks()
+    finally:
+        if old is None: os.environ.pop("ZT_DB_PATH", None)
+        else: os.environ["ZT_DB_PATH"] = old
+        for suffix in ("", "-wal", "-shm"):
+            try: os.remove(tmp + suffix)
+            except FileNotFoundError: pass
+    stored = chaos_service.store_run(summary)
+    db.audit_append({"kind": "chaos_run", "run_id": stored["run_id"], "score": stored["score"],
+                     "passed": stored["passed"], "total": stored["total"]})
+    telemetry.emit("Developer", "chaos", f"Chaos scoreboard: {stored['passed']}/{stored['total']} checks passed (score {stored['score']})")
+    return {**stored, "ran_in": "throwaway database — the live database was not touched by the checks"}
+
+@app.get("/chaos/last")
+def chaos_last(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "the last chaos run")
+    return chaos_service.last_run()
+
+@app.get("/shadow/report")
+def shadow_report(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "the shadow report")
+    return shadow_service.report()
+
+@app.post("/ask")
+def ask(body: AskIn, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, ALL, "ask ZeroTape")
+    return ask_service.answer(body.question)
 
 # ---------------- feedback ----------------
 @app.post("/feedback")
@@ -465,6 +700,13 @@ def audit_verify_ep(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, STAFF, "audit verify")
     ok, broken = db.audit_verify()
     return {"ok": ok, "first_broken_seq": broken, "records": len(db.audit_list())}
+
+@app.get("/audit/verify/{record_hash}")
+def audit_verify_record(record_hash: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "verify a single audit record")
+    out = receipt_service.verify_record(record_hash)
+    if out is None: raise HTTPException(404, "no audit record with that hash")
+    return out
 
 @app.post("/audit/tamper-test")
 def tamper_test(x_zt_role: str | None = Header(default=None)):
@@ -540,7 +782,7 @@ def demo_trigger(scenario: str, x_zt_role: str | None = Header(default=None)):
 @app.post("/digital-twin/simulate")
 def digital_twin(body: TwinIn, x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"dean", "assistant", "teacher", "developer"}, "the digital twin")
-    try: return twin_simulate(body.deadline_shift_days, body.module)
+    try: return twin_simulate(body.deadline_shift_days, body.module, disparity_threshold=body.disparity_threshold)
     except ValueError as e: raise HTTPException(404, str(e))
 
 @app.get("/telemetry/recent")
