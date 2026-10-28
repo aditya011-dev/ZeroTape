@@ -212,7 +212,7 @@ class GeminiProvider(_LLMProvider):
                  transport: httpx.BaseTransport | None = None, timeout: float | None = None):
         super().__init__(timeout)
         self.api_key = api_key if api_key is not None else (os.environ.get("ZT_GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", ""))
-        self.model = model or os.environ.get("ZT_GEMINI_MODEL") or "gemini-2.0-flash-lite"
+        self.model = model or os.environ.get("ZT_GEMINI_MODEL") or "gemini-3.5-flash-lite"  # Oct 2026: 2.x Flash-Lite is closed to new AI Studio projects; 3.5 Flash-Lite is the current free-tier lite model
         self._transport = transport
         self.base_url = "https://generativelanguage.googleapis.com"
     def _chat(self, system, user):
