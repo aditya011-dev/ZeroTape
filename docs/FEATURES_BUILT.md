@@ -167,6 +167,11 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
   0/9 — the disguises defeat the rules layer exactly as designed, which is why
   the live referee exists (proven live 2026-10-27, contract k-fe8016). Re-run
   with a live provider configured to get the live shield score.
+- **Live result (2026-10-28):** with Groq live and the v1.6.4 integrity harness
+  (paced calls + per-case fallback detection + judged-only rate), the battery
+  scored **19/19 (rate 1.0), false positives 0/9, judged 19/19, fallbacks 0** —
+  full story in `docs/decisions.md`. The Gemini Second Referee (§16) was also
+  enabled on Aditya's Mac the same day (health shows `second_referee: "gemini"`).
 - **Tested:** battery integrity (counts, labels ∈ BANNED_FEATURES, controls
   token-free), offline honesty, and a monkeypatched flagging provider proving
   the provider-layer wiring + combined-rate math + live mode label.

@@ -1,5 +1,6 @@
 # ZeroTape — Build Roadmap, Research & New Features
 *Prepared 25 Oct 2026 from: Complete Report (Doc 1) + Master Spec (Doc 2) + market research. Status: Day-1 spine is built and tested in this pack.*
+*Status update 2026-10-28: Part 1 is complete and every Tier A + Tier B feature in §5 shipped in **v1.5.0-backend-complete**, followed by the **v1.6.x Brain Level-Up** (report card, shield battery, second referee, precedents, learning digest) — see `docs/FEATURES_BUILT.md`. Part 2 (frontend) is Pranjay's parallel track against `docs/api-contract.md`. Parts 3–4 are unchanged.*
 
 ## 1. What ZeroTape actually is (in one line for judges)
 Not a chatbot. A swarm of role-specific agents (Dean, Student, Mentor, Assistant, Auditor, Developer)
@@ -22,7 +23,7 @@ Borrow from Georgia State's gold-standard early-alert model: risk scores use onl
 
 ## 4. Build order — do not reorder
 
-### PART 1 — Local end-to-end core (Weeks 1–2) ← YOU ARE HERE
+### PART 1 — Local end-to-end core (Weeks 1–2) ✅ DONE (v1.5.0 + v1.6.x)
 - 1A ✅ Repo, decision log, env/config (in this pack)
 - 1B Schema + SQLite migrations, role auth (`X-ZT-Role` locally), audit chain — *Day-1 version done in-memory, move to SQLite this week*
 - 1C Contract state machine ✅ (tested) + task workflow runner, idempotency, retries, escalation

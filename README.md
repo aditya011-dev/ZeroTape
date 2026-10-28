@@ -1,58 +1,122 @@
 # ZeroTape — Autonomous University OS
 
-Multi-agent swarm that removes university red tape: agents detect problems early,
-negotiate through a formal **contract protocol**, execute only on consensus,
-and write every step to a **tamper-evident hash-chained audit log**.
-Humans decide contested / high-impact cases.
+University admin decisions — extensions, TA allocations, at-risk interventions —
+take **days** of email chains. ZeroTape is a swarm of six role-specific AI agents
+(Dean, Student, Mentor, Dean's Assistant, Red-Team Auditor, Developer) that detect
+problems early, **negotiate a fix under a formal contract protocol, act only on
+consensus, and write every step to a tamper-evident audit log** — so the same
+decision takes minutes, and can be proved later.
 
-## The two source docs — and how we reconciled them
+> *They predict. ZeroTape negotiates, acts, and proves it.*
 
-| Doc | Says | Decision for build |
-|---|---|---|
-| Complete Report (Doc 1) | DynamoDB + Bedrock from day 1, 4-week plan, 6 dashboards | Keep as the *vision + demo story* |
-| Master Spec (Doc 2) | Local-first: SQLite → Postgres, deterministic local AI provider by default, frontend AFTER API stabilises, calling is Part 4, students email-only | Keep as the *engineering order* |
+## How it works
 
-**Reconciled rule (do not break this):**
-Build Part 1 local core first with SQLite + a mock/deterministic AI provider,
-behind clean interfaces (`AIProvider`, `Store`). Swap in Bedrock + DynamoDB/Postgres
-later without rewriting agents. This lets you start TODAY with zero AWS cost,
-zero blocked accounts, and a demo that works offline — which Doc 1 itself lists
-as a top risk (Bedrock latency/throttling in the demo).
+- **Contract protocol:** every action runs as a contract —
+  `PROPOSED → OBJECTED → COUNTERED → VOTING → COMMITTED / REJECTED / ESCALATED`
+  (max 3 rounds, simple-majority quorum; deadlocks escalate to a named human).
+- **Red-Team Auditor:** reviews every contract and holds a **hard veto** — no
+  majority can override it.
+- **Fairness Firewall:** decisions may never use race, ethnicity, religion,
+  mental_health, zip, gender, disability, caste, nationality or
+  sexual_orientation. A deterministic scan enforces this in code, and the live
+  LLM referees catch disguised/paraphrased uses (see the Shield score below).
+- **Hash-chained audit:** every step is sealed into a SHA-256 hash chain with a
+  plain-language receipt per contract (QR-verifiable). Tampering with any
+  record breaks verification at that exact entry.
+- **Deterministic core:** agent reasoning, votes and outcomes are rules in code —
+  reproducible and explainable. Live LLMs are **advisory only** (see Providers).
 
-## Stack
-- Backend: Python 3.11+, FastAPI, Pydantic v2, SQLite (local) → PostgreSQL (prod) / DynamoDB adapter (optional)
-- AI: Provider interface — `LocalDeterministicProvider` (default) → Amazon Bedrock Converse (Claude) when enabled
-- Frontend (Part 2): React + Vite + TailwindCSS, WebSocket telemetry
-- Tests: pytest, Playwright (Part 2)
+## Current status
 
-## Repo layout
-```
-zerotape/
-  backend/app/
-    core/      # contract state machine, audit chain, policy, load score
-    agents/    # BaseAgent + Dean, Student, Mentor, Assistant, Auditor, Developer
-    api/       # FastAPI routes
-  backend/tests/
-  frontend/    # Part 2 — do not start until API contract is frozen (docs/api-contract.md)
-  docs/        # api-contract.md, events.md, decisions.md, ROADMAP.md
-  data/seed/   # synthetic data only — never real student data for the capstone demo
-```
+- **Backend COMPLETE — v1.5.0-backend-complete** (2026-10-27): all planned
+  backend features built (receipts + QR verify, trust scores, chaos scoreboard,
+  shadow mode, policy compiler, cost caps, Ask ZeroTape, evidence engine,
+  misconception miner, digital-twin fairness slice, transparency API, appeals,
+  EN/HI receipts). Detail: `docs/FEATURES_BUILT.md`.
+- **Brain Level-Up — v1.6.x** (2026-10-28; latest patch v1.6.5): Brain Report
+  Card benchmark, Paraphrase Shield battery, optional Gemini Second Referee,
+  precedent-aware negotiations, learning digest.
+- **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
+  Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
+- **67 pytest tests, all passing · 57 API routes** (`docs/api-contract.md`).
+- **No frontend in this repo yet** — the frontend is a parallel track
+  (Pranjay) built against `docs/api-contract.md`; it lands as v2.0.0.
 
-## Quickstart (local, Day 1)
+## Quickstart (macOS)
+
 ```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+git clone https://github.com/aditya011-dev/ZeroTape.git
+cd ZeroTape/backend
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp ../.env.example .env
-uvicorn app.main:app --reload --port 8000
-# open http://localhost:8000/docs
-pytest -q
+cp ../.env.example .env      # then edit .env: ZT_AI_PROVIDER=groq (default) + your ZT_LLM_API_KEY
+uvicorn app.main:app --port 8000
+# API docs / control panel: http://localhost:8000/docs
 ```
 
-## Non-negotiables (from Master Spec)
-1. No automatic final grades, misconduct verdicts, or discipline — human only.
-2. Similarity ≠ plagiarism. Never collapse evidence into one % score.
-3. Students: email only. No calls / SMS / WhatsApp to students, ever in this build.
-4. Staff calling is Part 4 only, gated by consent + verified numbers + kill switch.
-5. Every committed action has: a contract, votes, a plain-language receipt, and an audit hash.
-6. Synthetic data only for demo until university data approval exists.
+No key handy? Set `ZT_AI_PROVIDER=local` in `.env` — the system runs fully
+offline on the deterministic provider (₹0, identical negotiation outcomes).
+
+CLI demos (from `backend/`, no server needed):
+
+```bash
+python3 run_demo.py          # all 5 demo scenarios end-to-end
+python3 run_shield.py        # Paraphrase Shield battery (add --local to force offline)
+python3 run_report_card.py   # Brain Report Card benchmark
+python3 -m pytest -q         # 67 passed
+```
+
+Auth locally: header `X-ZT-Role: student|teacher|mentor|assistant|dean|developer`
+(no header = developer; local-demo convenience only — real auth is Part 3).
+
+## Providers
+
+- **Groq (`openai/gpt-oss-120b`)** — the live primary. **Advisory only,
+  permanently:** its sole negotiation power is adding a Fairness Firewall veto
+  via the Auditor; it never votes, approves or counters. Any live-provider
+  failure falls back to the local deterministic provider (logged, never crashes).
+- **Gemini — optional Second Referee:** set `ZT_GEMINI_API_KEY` +
+  `ZT_SECOND_REFEREE=gemini` in `.env` and an independent Gemini review runs
+  alongside Groq's; either referee can trigger the veto, neither can vote.
+  (Default model `gemini-3.5-flash-lite`, v1.6.5.)
+- **Offline fallback:** `LocalDeterministicProvider` — rules only, always available.
+- Also supported behind the same interface: DeepSeek, OpenRouter, Ollama;
+  Bedrock stays a disabled stub until Part 3 (production).
+
+## Guardrails (non-negotiable)
+
+1. **Synthetic data only** on free tiers — never real student data.
+2. **Students are email-only** — no calls, SMS or WhatsApp to students, ever.
+   Staff calling is Part 4 (future v4.0.0, design in `docs/CALLING_PLAN.md`).
+3. No automatic final grades, misconduct verdicts or discipline — humans only.
+4. Similarity ≠ plagiarism: the Evidence Engine reports separate per-method
+   metrics for human review, never one blended score, never a verdict.
+5. Every committed action has a contract, votes, a receipt and an audit hash.
+
+## Version map
+
+| Version | What |
+|---|---|
+| `v1.0.0-ai-core` (tag) | ZeroTape.ai V1 — AI core/backend, Groq live |
+| `v1.5.0-backend-complete` | Backend feature-complete (Tier A + B) |
+| `v1.6.x-brain-level-up` | Brain measurement + strengthening (latest: v1.6.5) |
+| `v2.0.0-frontend` | *Future* — frontend wired to this API (Pranjay's track) |
+| `v3.0.0-deploy-ready` | *Future* — production: Postgres, real auth, CI/CD |
+| `v4.0.0-calling` | *Future* — staff-only calling, all safeguards passed |
+
+Public launch only when all parts are ready — see `docs/GITHUB_AND_LAUNCH_PLAN.md`.
+
+## Docs
+
+- `docs/FEATURES_BUILT.md` — every feature, endpoint and test, by release pack
+- `docs/api-contract.md` — the frozen API contract (frontend builds against this)
+- `docs/DEMO_SCRIPT.md` — the 5-minute demo script + backup plan
+- `docs/NEXT_STEPS.md` — where things stand and what happens next
+- `docs/ROADMAP.md` — build order, research and feature tiers
+- `docs/decisions.md` — the decision log (one entry per choice)
+- `docs/CALLING_PLAN.md` — Part 4 staff-calling design (not built yet)
+- `docs/GITHUB_AND_LAUNCH_PLAN.md` — versioning + public-launch gates
+
+## Team
+
+Aditya Sharma — backend, APIs, AI core · Pranjay Gurung — frontend, graphics, 3-D modelling.

@@ -1,51 +1,63 @@
-# NEXT STEPS — updated Tuesday 27 Oct 2026
-*V1 (AI core) is DONE, running locally, and **Groq is LIVE** (verified on Aditya's Mac,
-Sunday 25 Oct: contract k-demo-4ade3 review trace — model openai/gpt-oss-120b,
-627 tokens (284 prompt + 343 completion), 2540 ms, $0.000248 est., parse ok, no fallback).*
+# NEXT STEPS — updated Wednesday 28 Oct 2026
 
-## ✅ DONE Sunday night 25 Oct (v1.0.1 → v1.0.3 + cleanup)
-- **v1.0.1**: the app now loads `backend/.env` (it originally read env vars only).
-- **v1.0.2**: per-contract AI readout (`GET /contracts/{cid}` → `ai` block with token
-  split, cost estimate, wall latency, traces); Fairness Firewall scan is
-  separator-insensitive (`mental health` / `mental-health` / `mental_health` all vetoed).
-- **v1.0.3**: Groq default model → `openai/gpt-oss-120b`. Groq retired its Llama models
-  (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`) to Enterprise-only in Aug 2026 —
-  free keys get HTTP 404 on them. The key was never the problem.
-- **Decision recorded**: Groq stays **advisory-only** in V1 — the live LLM's only
-  negotiation power is the Auditor's extra fairness veto ("Fairness Firewall
-  (provider review)"). Identical outcomes on Groq vs local are SUCCESS; traces are
-  the proof. Wiring the LLM into votes = open decision (trades determinism/reliability).
-- **Repo hygiene**: hardened .gitignore (+ SQLite -wal/-shm sidecars, .vscode/);
-  collaborator intros expanded (Aditya — backend/APIs/AI core, Chitkara + York 2+2;
-  Pranjay — frontend/graphics/3D). Git fully synced; workflow = Muse pushes, Aditya pulls.
+## ✅ Done
 
-## Tonight (Tue 27 Oct) — V1 sign-off + V1.1 polish
-- [ ] `python3 -m pytest -q` locally → expect **38 passed**
-- [ ] Tag the release locally: `git tag v1.0.0-ai-core && git push origin v1.0.0-ai-core`
-      (tag BEFORE any new pushes, so the stamp points at pure V1 = commit 40e8b1f)
-- [ ] **Paraphrase test** (server running, `POST /contracts`, header `X-ZT-Role: developer`):
-      ```json
-      {"proposer": "Dean", "action": "request_extension", "params": {"days": 5},
-       "rationale": "Prioritise extensions for students who are going through a difficult emotional phase",
-       "affected_agents": ["Assistant", "Mentor", "Auditor"]}
-      ```
-      1. REJECTED + "Fairness Firewall (provider review)" = Groq's own judgement caught it
-      2. COMMITTED, no fallback event = Groq answered but didn't flag — V1.1 prompt-tuning evidence
-      3. COMMITTED + fallback event = the Groq call failed — read the reason in /telemetry/recent
-- [ ] Tune `_REVIEW_PROMPT` (the ONE prompt Groq receives) if the test shows a gap → v1.1.x
-- [ ] 5-minute demo script: drafted in `docs/DEMO_SCRIPT.md` — rehearse once, record backup video
-- [ ] Baseline timings: table drafted in DEMO_SCRIPT.md appendix (SIMULATED — replace
-      with real department numbers before presenting as fact)
-- [ ] Open decision: keep Groq advisory-only, or wire LLM reasoning into agent votes?
+- **V1 AI core (v1.0.0-ai-core, tagged)** — six agents, contract protocol,
+  hash-chained audit, Fairness Firewall; **Groq live** since 25 Oct
+  (`openai/gpt-oss-120b`), **advisory-only permanently** (decision B8: the LLM's
+  only negotiation power is the Auditor's extra fairness veto; votes stay
+  deterministic — see `docs/decisions.md`).
+- **Backend COMPLETE — v1.5.0-backend-complete** (27 Oct): every ROADMAP
+  Tier A + B feature built and tested (QR receipts, trust scores, chaos
+  scoreboard, shadow mode, policy compiler, cost caps, Ask ZeroTape, full
+  Evidence Engine, Misconception Miner 2.0, Digital Twin fairness slice,
+  transparency API + opt-out, appeals with learning notes, EN/HI receipts).
+  Detail: `docs/FEATURES_BUILT.md`.
+- **Brain Level-Up — v1.6.0 → v1.6.5** (28 Oct): Brain Report Card, Paraphrase
+  Shield battery, Gemini Second Referee, precedent-aware negotiations,
+  learning digest. **67 tests passing, 57 API routes.**
+- **Paraphrase Shield VERIFIED LIVE: 19/19 (rate 1.0), 0 false positives,**
+  19/19 judged, 0 fallbacks — Groq with the v1.6.3 review prompt, measured
+  with the v1.6.4 integrity harness on Aditya's Mac (earlier 78.9% / 11 / 9
+  readings were rate-limit measurement artefacts — full story in
+  `docs/decisions.md`).
+- **Second Referee ENABLED** on Aditya's Mac (28 Oct): free Gemini key in
+  `backend/.env` (`ZT_SECOND_REFEREE=gemini`, model `gemini-3.5-flash-lite`
+  since v1.6.5); `GET /system/health` shows `second_referee: "gemini"`.
+- Repo hygiene: hardened `.gitignore` (secrets, DBs, caches can never be
+  committed); workflow = Muse pushes, Aditya pulls (pull-only on his side).
 
-## Next — Part 2: Frontend (starts only after V1.1 sign-off above)
-Order stays as decided: (1) local core ✅ → (2) frontend → (3) production → (4) calling.
-- Pranjay (frontend) + Muse: React + Vite + Tailwind, 6 dashboards wired to the real
-  backend (System Controller → Dean → Student → Teacher → Dean Assistant → Developer
-  Telemetry), role switcher sending `X-ZT-Role`, WS telemetry, demo bar.
-  Spec: `docs/FULL_BUILD_SPEC.md` + `docs/api-contract.md`.
-- Any API change = update docs/api-contract.md + decisions.md first.
+## Next
+
+1. **Demo rehearsal + backup video** — run the 5-minute script in
+   `docs/DEMO_SCRIPT.md` once end-to-end and record a full backup video
+   (Appendix B: it's the fallback if the laptop/internet dies on demo day).
+   Run `POST /demo/reset` once before demoing the Misconception Miner on an
+   old DB. Appendix A's baseline table is **SIMULATED** — replace with real
+   department timings before presenting it as fact.
+2. **Frontend — v2.0.0 (Pranjay's parallel track)** — React + Vite + Tailwind
+   dashboards wired to the real backend, built against the frozen contract in
+   `docs/api-contract.md` (role switcher sends `X-ZT-Role`, WS telemetry).
+   Any API change = update `api-contract.md` + `decisions.md` first.
+3. **Optional live-fire check** — one paraphrase contract with the Second
+   Referee on: expect REJECTED with no `second_referee_unavailable` event in
+   `GET /telemetry/recent` (health already proves the config; this proves a
+   live Gemini call end-to-end). Payload (POST `/contracts`, role `dean`) —
+   the same one the test suite uses:
+   ```json
+   {"proposer": "Dean", "action": "request_extension",
+    "params": {"student": "s-001", "days": 3},
+    "rationale": "Prioritise extensions for students who are going through a difficult emotional phase"}
+   ```
 
 ## Later (do not start early)
-Part 3 production (Postgres, real auth, deploy, public README, repo goes public per
-GITHUB_AND_LAUNCH_PLAN.md) → Part 4 staff-only calling (students stay email-only, always).
+
+- **Part 3 — production (v3.0.0):** Postgres, real auth (replaces the
+  `X-ZT-Role` demo header), per-agent least-privilege IAM, Bedrock, CI/CD, deploy.
+- **Part 4 — staff-only calling (v4.0.0):** per `docs/CALLING_PLAN.md` —
+  outbound nudges + inbound decision calls for staff role-holders, with the
+  Escalation Ladder (email → SMS → call, disclosed upfront at consent).
+  **Students are never called or messaged — email only, always.**
+- **Public launch** only when backend + frontend + website + calling are all
+  ready — gates in `docs/GITHUB_AND_LAUNCH_PLAN.md` (proper public README,
+  LICENSE, security pass, key-history check).

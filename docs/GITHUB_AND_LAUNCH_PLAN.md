@@ -6,8 +6,10 @@
 - What gets pushed: the clean V1 snapshot (backend/, docs/, data/, README, .env.example, .gitignore).
   Never pushed: .venv, node_modules, *.db, .env / real keys, __pycache__ (all in .gitignore).
 - Versioning: every milestone = a commit + tag on the private repo.
-  - `v1.0.0-ai-core` — ZeroTape.ai V1, AI core/backend, Groq provider (current)
+  - `v1.0.0-ai-core` — ZeroTape.ai V1, AI core/backend, Groq provider (shipped, tagged)
   - `v1.1.x` — V1 fixes from local testing
+  - `v1.5.0-backend-complete` — all ROADMAP Tier A + B backend features (shipped 2026-10-27)
+  - `v1.6.x-brain-level-up` — Brain Report Card, Paraphrase Shield, Gemini Second Referee, precedents, learning digest (shipped 2026-10-28; latest patch v1.6.5)
   - `v2.0.0-frontend` — complete frontend UI wired to the backend
   - `v3.0.0-deploy-ready` — production hardening (auth, Postgres, CI/CD, runbook)
   - `v4.0.0-calling` — staff-only real-time calling, all safeguards passed
@@ -23,4 +25,4 @@ Then: flip repo private → public (or publish a fresh public repo with a clean 
 
 ## Proper public README — outline (write on launch day, not now)
 Title + one-line pitch · demo GIF/video · the problem (latency story) · how it works (swarm → contract negotiation → quorum → audit chain diagram) · features by part · architecture diagram · tech stack · quickstart (local) · API docs link · agent table · policy/fairness & safety section · roadmap · team · license.
-Current README.md is the V1 developer guide — it gets replaced by this on launch day, with the dev guide moved to docs/DEVELOPMENT.md.
+README.md was rewritten as the project front door on 2026-10-28 (developer detail lives in docs/FEATURES_BUILT.md + docs/api-contract.md); on launch day it is expanded into the full public README outlined above.
