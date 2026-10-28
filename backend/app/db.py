@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS micro_lessons(id TEXT PRIMARY KEY, cluster_id TEXT, m
   created_by TEXT, review TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS student_prefs(student_id TEXT PRIMARY KEY,
   analytics_opt_out INTEGER NOT NULL DEFAULT 0, updated_at TEXT);
+-- Brain level-up pack (v1.6.0) — summaries of measurement-harness runs
+-- (report card / shield). The runs themselves execute on throwaway DBs;
+-- only the summary lands here, same pattern as chaos_runs.
+CREATE TABLE IF NOT EXISTS brain_runs(id TEXT PRIMARY KEY, kind TEXT, ts TEXT, summary TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -80,7 +84,7 @@ def init_db():
 def reset_db():
     with conn() as c:
         for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
-                  "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs"]:
+                  "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
 

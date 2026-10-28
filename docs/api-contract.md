@@ -34,6 +34,9 @@ Prod (Part 3): replace with Cognito/JWT role claim. Frontend is NEVER the auth s
 | GET /policy/versions | Compiled policy versions (active marked) | all |
 | POST /chaos/run · GET /chaos/last | Resilience checklist in a THROWAWAY DB (negotiation, outage, provider fallback, tamper, pause) + score; last run summary | developer · staff |
 | POST /ask {question} | Ask ZeroTape — deterministic intent parsing over real contracts/audit/trust/deadline data; templated summaries only | all |
+| POST /brain/report-card · GET /brain/report-card/last | Brain Report Card: fixed benchmark pack (5 demo scenarios, 10× consistency repeat, 5 fairness probes, AI-trace stats) run in a THROWAWAY DB; only the summary is stored · last stored run | developer · staff |
+| GET /brain/shield/cases · POST /brain/shield/run | Paraphrase Shield battery: 19 disguised-bias cases + 9 benign controls scored through the deterministic scan AND the configured provider's review(); mode reported honestly ("live"/"offline") | staff · developer |
+| GET /learning/digest | Learning-loop digest: appeals totals/overturn rate, learning notes by agent, feedback-gate counts by status, misconception lessons pending vs approved (real stored data only) | dean, assistant, developer, teacher |
 | POST /evidence/jobs/zip {zip_base64, created_by} | Safe ZIP intake (traversal/bomb rejected, code never executed) → evidence job | teacher |
 | GET /misconceptions | Misconception clusters by exact failed question/topic, ranked | staff |
 | POST /misconceptions/{cluster_id}/micro-lesson | Auto-draft 5-min micro-lesson (DRAFT) from the question bank | teacher, mentor, dean |

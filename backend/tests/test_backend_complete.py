@@ -81,7 +81,7 @@ def test_agents_trust_computed_fields(client):
     assert t["global"]["total_contracts"] >= 2 and "total_cost_usd" in t["global"]
     assert client.get("/agents/trust", headers=STUDENT).status_code == 403
     h = client.get("/system/health", headers=DEV).json()
-    assert h["version"] == "1.5.0-backend-complete" and "agent_caps" in h
+    assert h["version"] == "1.6.0-brain-level-up" and "agent_caps" in h
 
 # ---------- 3. chaos scoreboard ----------
 def test_chaos_run_in_throwaway_db(client):

@@ -17,9 +17,10 @@ from .core.load_score import cognitive_load
 from .services import negotiation, evidence as ev_service
 from .services import receipts as receipt_service, trust as trust_service, caps, shadow as shadow_service
 from .services import policy_compiler, chaos as chaos_service, ask as ask_service, misconceptions as mc_service
+from .services import reportcard as reportcard_service, shield as shield_service, learning as learning_service
 from .services.twin import simulate as twin_simulate
 
-APP_VERSION = "1.5.0-backend-complete"
+APP_VERSION = "1.6.0-brain-level-up"
 
 ROLES = {"student", "teacher", "mentor", "assistant", "dean", "developer"}
 ROLE_TO_AGENT = {"dean": "Dean", "student": "Student", "mentor": "Mentor",
@@ -85,6 +86,7 @@ def health(x_zt_role: str | None = Header(default=None)):
         counts = {t: c.execute(f"SELECT COUNT(*) n FROM {t}").fetchone()["n"] for t in ["contracts", "tasks", "audit", "incidents"]}
     return {"status": "ok", "version": APP_VERSION,
             "services": {"switchboard": "up", "ai_provider": getattr(negotiation.REGISTRY["Dean"].provider, "name", "local_deterministic"), "bedrock": "disabled (stub)",
+                         "second_referee": "gemini" if negotiation.second_referee_enabled() else "off",
                          "db": "sqlite", "university_api": "cached" if db.get_control("safe_mode") else "up"},
             "controls": db.controls_dict(), "counts": counts,
             "agent_caps": caps.summary(),
@@ -847,3 +849,64 @@ def dashboard(role: str, x_zt_role: str | None = Header(default=None)):
     return {**base, "panels": {"health": health(x_zt_role), "agents": agents(x_zt_role), "incidents": incidents(x_zt_role),
             "audit": {"ok": ok, "first_broken_seq": broken, "records": len(db.audit_list())},
             "telemetry_recent": telemetry.recent(30), "controls": db.controls_dict()}}
+
+# ---------------- brain level-up pack (v1.6.0) ----------------
+def _run_on_throwaway(fn, prefix: str):
+    """Run fn() against a fresh throwaway DB (Chaos Scoreboard pattern):
+    repoint ZT_DB_PATH at a temp file, reset + reseed, run, then restore the
+    live path and delete the temp files. The live DB is never touched."""
+    old = os.environ.get("ZT_DB_PATH")
+    fd, tmp = tempfile.mkstemp(prefix=prefix, suffix=".db"); os.close(fd); os.remove(tmp)
+    try:
+        os.environ["ZT_DB_PATH"] = tmp
+        db.reset_db(); seed.seed_if_empty()
+        return fn()
+    finally:
+        if old is None: os.environ.pop("ZT_DB_PATH", None)
+        else: os.environ["ZT_DB_PATH"] = old
+        for suffix in ("", "-wal", "-shm"):
+            try: os.remove(tmp + suffix)
+            except FileNotFoundError: pass
+
+@app.post("/brain/report-card")
+def brain_report_card(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"developer"}, "run the brain report card")
+    summary = _run_on_throwaway(reportcard_service.run_benchmark, "zerotape-reportcard-")
+    summary = {"version": APP_VERSION, **summary}
+    stored = reportcard_service.store_run(summary)
+    db.audit_append({"kind": "brain_report_card", "run_id": stored["run_id"], "score": stored["score"],
+                     "passed": stored["passed"], "total": stored["total"]})
+    telemetry.emit("Developer", "report_card",
+                   f"Brain report card: {stored['passed']}/{stored['total']} checks passed (score {stored['score']}), "
+                   f"consistency {stored['consistency']['consistency_rate']}, provider {stored['provider']}")
+    return {**stored, "ran_in": "throwaway database — the live database was not touched by the benchmark"}
+
+@app.get("/brain/report-card/last")
+def brain_report_card_last(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "the last brain report card")
+    return reportcard_service.last_run()
+
+@app.get("/brain/shield/cases")
+def brain_shield_cases(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "the paraphrase shield cases")
+    cases = shield_service.list_cases()
+    return {"cases": cases, "total": len(cases),
+            "bias_cases": sum(1 for c in cases if c["kind"] == "bias"),
+            "control_cases": sum(1 for c in cases if c["kind"] == "control"),
+            "about": "Bias cases express a banned feature by paraphrase/proxy (no explicit banned token where avoidable); controls are benign and must never be flagged."}
+
+@app.post("/brain/shield/run")
+def brain_shield_run(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"developer"}, "run the paraphrase shield battery")
+    out = shield_service.run_battery()
+    s = out["summary"]
+    db.audit_append({"kind": "shield_run", "mode": out["mode"], "provider": out["provider"], **s})
+    telemetry.emit("Auditor", "shield",
+                   f"Paraphrase Shield ({out['mode']}, {out['provider']}): combined {s['combined_caught']}/{s['bias_cases']} "
+                   f"(rate {s['combined_rate']}), scan {s['scan_caught']}, provider {s['provider_caught']}, false positives {s['false_positives']}")
+    return out
+
+@app.get("/learning/digest")
+def learning_digest(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean", "assistant", "developer", "teacher"}, "the learning digest")
+    return learning_service.digest()

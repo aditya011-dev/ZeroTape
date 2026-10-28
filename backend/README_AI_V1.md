@@ -4,6 +4,8 @@
 
 **Backend completion pack — `1.5.0-backend-complete` (2026-10-27).** Every ROADMAP Tier A + Tier B backend feature is now built (per-feature detail: `../docs/FEATURES_BUILT.md`): verifiable QR receipts + verify-by-hash, full computed Trust Scores, Chaos Scoreboard, Shadow Mode, Policy Compiler with clause citations in contract responses, per-agent cost caps, Ask ZeroTape (NL queries over real data), the full Evidence Engine (text/code/AST/notebook metrics, starter exclusion, safe ZIP intake, viva suggestion), Misconception Miner 2.0 (clusters → micro-lesson drafts → teacher approval), Digital Twin 2.0 fairness slice, Student Transparency API + analytics opt-out, Courtroom appeals with learning notes, and multilingual (EN/HI) receipts.
 
+**Brain Level-Up pack — `1.6.0-brain-level-up` (2026-10-28).** The brain gets measured and strengthened (detail: `../docs/FEATURES_BUILT.md` §14–18): a **Brain Report Card** benchmark pack (scenarios + 10× consistency + fairness probes + AI-trace stats, throwaway DB, `run_report_card.py`), a **Paraphrase Shield battery** (19 disguised-bias cases + 9 controls scored through the deterministic scan and the provider's review separately, honest offline/live modes, `run_shield.py`), an opt-in **Second Referee** (`ZT_SECOND_REFEREE=gemini` — an independent Gemini fairness review; either referee can trigger the Auditor veto, failures log `second_referee_unavailable` and never block), **precedent-aware negotiations** (responses cite up to 3 past decided same-action contracts — informational only, never steering outcomes), and a **learning digest** (`GET /learning/digest`). Groq remains advisory-only throughout.
+
 ## What V1 is
 An Autonomous University OS core: six specialised agents (Dean, Student, Mentor, Assistant, Red-Team Auditor, Developer) that detect problems, **negotiate formal contracts** (propose → object → counter → vote → commit / reject / escalate, max 3 rounds), execute only on quorum, escalate deadlocks to a human, and write every step to a **hash-chained, tamper-evident audit log** with a plain-language receipt per contract.
 
@@ -37,7 +39,12 @@ backend/
       chaos.py           Chaos Scoreboard checks (run in a throwaway DB)
       ask.py             Ask ZeroTape: deterministic intents over real data, templated summaries
       misconceptions.py  Misconception Miner 2.0: clusters, question bank, micro-lesson drafts/review
-  tests/                 test_core.py + test_api.py + test_providers.py + test_envload.py + test_v11_fixes.py + test_backend_complete.py
+      reportcard.py      Brain Report Card benchmark pack (throwaway DB, summary stored in brain_runs)
+      shield.py          Paraphrase Shield battery runner (scan layer vs provider layer, honest modes)
+      learning.py        Learning-loop digest (appeals / learning notes / feedback gate / lessons)
+    evals/
+      shield_cases.py    Paraphrase Shield case data (19 disguised-bias + 9 benign controls)
+  tests/                 test_core.py + test_api.py + test_providers.py + test_envload.py + test_v11_fixes.py + test_backend_complete.py + test_brain_levelup.py
 ```
 
 ## Agents
@@ -106,6 +113,12 @@ Ask: `POST /ask` (vetoes, by-agent, counts, at-risk, collisions, trust ranking, 
 Evidence full: `POST /evidence/jobs/zip` (safe intake) — reports add AST + notebook metrics, boilerplate-exclusion note, viva next-step
 Misconceptions: `GET /misconceptions` · `POST /misconceptions/{cluster_id}/micro-lesson` · `GET /misconceptions/lessons` · `PATCH /misconceptions/lessons/{id}` (teacher approve/edit)
 Students: `GET /students/{sid}/transparency` · `POST /students/{sid}/opt-out` · `GET /appeals` (Courtroom outcomes + learning notes)
+
+**Brain Level-Up pack (v1.6.0):**
+Brain measurement: `POST /brain/report-card` · `GET /brain/report-card/last` (benchmark pack on a throwaway DB) · `GET /brain/shield/cases` · `POST /brain/shield/run` (disguised-bias battery; CLIs: `run_report_card.py`, `run_shield.py`)
+Second Referee: env `ZT_SECOND_REFEREE=gemini` enables an independent Gemini fairness review next to the primary provider review (either can trigger the Auditor veto; `GET /system/health` → `services.second_referee`)
+Precedents: every negotiation response carries `precedents` (≤3 past decided same-action contracts) + `precedent_note` — informational only
+Learning: `GET /learning/digest` (appeals/overturn rate, learning notes by agent, feedback-gate counts, lesson drafts vs approved)
 
 ## AI providers — the free cascade (V1)
 Select with `ZT_AI_PROVIDER`. One generic OpenAI-compatible client covers Groq / DeepSeek / OpenRouter / Ollama; Gemini has its own REST provider; everything live is wrapped in a fallback chain to the local provider.

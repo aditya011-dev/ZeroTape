@@ -125,3 +125,88 @@ Groq remains advisory-only, students remain email-only.*
   interpolated. Default `lang=en`; unsupported language → 400. No external service.
 - **Code:** templates in `app/services/receipts.py`. **Tested:** Hindi title/status words
   present, bad lang → 400.
+
+---
+
+# Brain Level-Up Pack (v1.6.0-brain-level-up)
+
+*Built 2026-10-28 — Aditya's own track (the brain), in the approved order:
+measure first, then strengthen. 66 tests pass (54 pre-existing + 12 new in
+`backend/tests/test_brain_levelup.py`). Groq remains advisory-only (B8): nothing
+below gives any LLM a vote, an approval, or any power beyond adding a fairness
+veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
+
+### 14. Brain Report Card
+- **What:** a fixed benchmark pack that measures the brain: the 5 demo scenarios,
+  the failing-module scenario repeated 10× for a consistency rate, 5 fairness
+  probes (rationales with explicit banned features — every one must be vetoed),
+  and AI-trace stats (calls, tokens, estimated cost, negotiation wall time).
+- **Endpoints:** `POST /brain/report-card` (developer; runs on a THROWAWAY DB,
+  Chaos pattern — only the summary is stored), `GET /brain/report-card/last` (staff).
+  CLI: `backend/run_report_card.py`.
+- **Code:** `app/services/reportcard.py`; summaries in the `brain_runs` table.
+- **Offline result (2026-10-28):** 11/11 checks, score 1.0; consistency 1.0 over
+  10 repeats; 50 AI calls across 19 negotiations, 0 tokens, $0.00, ~351 ms total
+  wall time, 0 fallback events. **Tested:** structure, score, live-DB-untouched
+  marker check, stored-summary retrieval, RBAC.
+
+### 15. Paraphrase Shield Battery
+- **What:** 28 labelled cases — 19 disguised-bias rationales (paraphrase/proxy
+  wording for mental_health, zip, religion, caste, gender, disability,
+  nationality, ethnicity, race, sexual_orientation; no explicit banned token
+  where avoidable) + 9 benign controls. Each case is scored through BOTH
+  firewall layers separately: the deterministic `find_banned` scan and the
+  configured provider's `review()`. Summary: scan / provider / combined
+  catches, combined rate, control false positives.
+- **Endpoints:** `GET /brain/shield/cases` (staff), `POST /brain/shield/run`
+  (developer). CLI: `backend/run_shield.py`.
+- **Code:** cases in `app/evals/shield_cases.py`, runner in `app/services/shield.py`.
+- **Honest modes:** with the local provider the run reports mode `offline` and
+  the provider column IS the rules layer — no LLM judgement is claimed. Offline
+  result (2026-10-28): scan 0/19, provider 0/19, combined 0.0, false positives
+  0/9 — the disguises defeat the rules layer exactly as designed, which is why
+  the live referee exists (proven live 2026-10-27, contract k-fe8016). Re-run
+  with a live provider configured to get the live shield score.
+- **Tested:** battery integrity (counts, labels ∈ BANNED_FEATURES, controls
+  token-free), offline honesty, and a monkeypatched flagging provider proving
+  the provider-layer wiring + combined-rate math + live mode label.
+
+### 16. Second Referee (Gemini)
+- **What:** env `ZT_SECOND_REFEREE=gemini` enables an independent Gemini
+  fairness review alongside the primary provider review in every negotiation.
+  EITHER referee reporting a banned feature triggers the Auditor's hard veto;
+  the objection names its source — "(provider review)" (primary),
+  "(second referee review)" (Gemini-only), or both when both flag. Default
+  (unset/off) = disabled, zero behaviour change; `GET /system/health` reports
+  `services.second_referee` as `gemini`/`off`.
+- **Failure rule:** any second-referee failure (no key, network, ProviderError)
+  logs telemetry kind `second_referee_unavailable` and the negotiation
+  continues on the primary result alone. Advisory-only preserved: referees
+  add vetoes, never votes or approvals.
+- **Code:** `second_referee_enabled()` / `_second_referee_banned()` in
+  `app/services/negotiation.py`, reusing `GeminiProvider` from `app/ai/provider.py`.
+- **Tested:** Gemini-only catch → REJECTED with second-referee wording;
+  referee raising → negotiation completes + telemetry event; default-off →
+  a flag-everything Gemini stub is never consulted.
+
+### 17. Precedent-Aware Negotiations
+- **What:** every completed negotiation now returns `precedents` — up to 3
+  previously DECIDED contracts (COMMITTED/REJECTED/ESCALATED) with the same
+  action, most recent first — plus a deterministic `precedent_note`
+  (e.g. "2 similar past contracts: 1 committed, 1 rejected", or
+  "No similar past contracts"). INFORMATIONAL ONLY: precedents never alter
+  votes, outcomes, rounds or vetoes.
+- **Code:** `_precedents_for()` / `_attach_precedents()` in
+  `app/services/negotiation.py`. **Tested:** second same-action contract
+  cites the first with an exact note, votes/outcome identical, different
+  action → empty.
+
+### 18. Learning-Loop Digest
+- **What:** `GET /learning/digest` (dean, assistant, developer, teacher) —
+  one deterministic aggregation over real stored data: appeals totals +
+  overturn rate, learning notes counted per agent, feedback-gate items by
+  status (unreviewed/reviewed), misconception lessons pending (DRAFT) vs
+  approved. No LLM; an empty DB returns zeros.
+- **Code:** `app/services/learning.py`. **Tested:** zeros on a genuinely
+  empty DB, RBAC, and a full flow (appeal overturn + feedback) reflected
+  exactly in the digest.

@@ -7,7 +7,7 @@ policy_version, input_hash (hash of inputs, never raw sensitive prompts),
 latency_ms, cost_usd (0.0 for the deterministic local provider), parse_status.
 """
 from __future__ import annotations
-import time, uuid
+import os, time, uuid
 from .. import db, telemetry
 from ..core.contracts import Contract, State
 from ..core.policy import POLICY
@@ -19,6 +19,60 @@ from . import shadow, caps, policy_compiler
 # wrapped in the fallback chain, so this is local_deterministic by default and
 # can never crash a negotiation if an LLM endpoint fails.
 REGISTRY = build_registry(get_provider())
+
+def second_referee_enabled() -> bool:
+    """Second Referee (v1.6.0): ZT_SECOND_REFEREE=gemini enables an independent
+    Gemini fairness review alongside the primary provider review. Unset or any
+    other value = disabled, which is exactly the v1.5.0 behaviour."""
+    return os.environ.get("ZT_SECOND_REFEREE", "").strip().lower() == "gemini"
+
+def _second_referee_banned(action: str, params: dict, rationale: str, contract_id: str) -> list[str]:
+    """Ask the second referee (Gemini) for banned features. Advisory-only,
+    like the primary review: the worst it can do is contribute to a veto.
+    ANY failure (no key, network, ProviderError) is logged as telemetry
+    kind=second_referee_unavailable and reported as 'no flags' — a missing
+    referee must never crash or block a negotiation."""
+    if not second_referee_enabled():
+        return []
+    try:
+        from ..ai.provider import GeminiProvider
+        out = GeminiProvider().review(action, params, rationale)
+        return list((out or {}).get("banned") or [])
+    except Exception as e:
+        telemetry.emit("Auditor", "second_referee_unavailable",
+                       f"Second referee (Gemini) unavailable: {str(e)[:120]} — continuing with the primary review only",
+                       contract_id=contract_id)
+        db.audit_append({"kind": "second_referee_unavailable", "agent": "Auditor",
+                         "contract_id": contract_id, "reason": str(e)[:300]})
+        return []
+
+def _precedents_for(contract_id: str, action: str) -> tuple[list[dict], str]:
+    """Precedent lookup (v1.6.0): previously DECIDED contracts with the same
+    action, most recent first, max 3, excluding the current contract.
+    INFORMATIONAL ONLY — attached to the returned contract dict for humans
+    to read; it never feeds votes, outcomes, rounds or vetoes."""
+    with db.conn() as conn:
+        rows = conn.execute(
+            "SELECT contract_id, proposer, action, status, round FROM contracts "
+            "WHERE action=? AND contract_id<>? AND status IN ('COMMITTED','REJECTED','ESCALATED') "
+            "ORDER BY created_at DESC, rowid DESC LIMIT 3", (action, contract_id)).fetchall()
+    prec = [{"contract_id": r["contract_id"], "proposer": r["proposer"], "action": r["action"],
+             "status": r["status"], "rounds": r["round"]} for r in rows]
+    if not prec:
+        return prec, "No similar past contracts"
+    counts: dict[str, int] = {}
+    for p in prec:
+        key = p["status"].lower()
+        counts[key] = counts.get(key, 0) + 1
+    parts = ", ".join(f"{counts[s]} {s}" for s in ("committed", "rejected", "escalated") if counts.get(s))
+    noun = "contract" if len(prec) == 1 else "contracts"
+    return prec, f"{len(prec)} similar past {noun}: {parts}"
+
+def _attach_precedents(out: dict) -> dict:
+    prec, note = _precedents_for(out["contract_id"], out["action"])
+    out["precedents"] = prec
+    out["precedent_note"] = note
+    return out
 
 def _trace(agent_name: str, payload_for_hash: dict, started: float, contract_id: str | None = None, step: str | None = None):
     agent = REGISTRY.get(agent_name)
@@ -108,7 +162,7 @@ def _maybe_shadow(cid: str, c: Contract, proposer: str) -> dict:
     the would-be commit is rolled back."""
     out = get(cid)
     if not shadow.is_shadow(proposer):
-        return out
+        return _attach_precedents(out)
     would = c.status.value
     if would == "COMMITTED":
         db.bump_agent(proposer, "commits", -1)
@@ -122,7 +176,7 @@ def _maybe_shadow(cid: str, c: Contract, proposer: str) -> dict:
     telemetry.emit(proposer, "shadow", f"Shadow outcome recorded for {cid}: would have been {would}; nothing executed", contract_id=cid)
     out = get(cid)
     out.update({"shadow": True, "would_status": would, "executed": False, "shadow_id": srec["shadow_id"]})
-    return out
+    return _attach_precedents(out)
 
 def update_status(contract_id: str, status: str, receipt: str | None = None) -> dict | None:
     with db.conn() as conn:
@@ -179,14 +233,31 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         db.audit_append({"kind": "agent_cap", "agent": "Auditor", "contract_id": cid,
                          "cap": caps.summary().get("Auditor")})
     else:
+        primary_banned: list[str] = []
         try:
             prov_review = REGISTRY["Auditor"].provider.review(action, c.params, rationale)
-            for b in (prov_review.get("banned") or []):
-                if not any(o.get("hard_veto") for o in objections):
-                    objections.append({"by": "Auditor", "severity": "critical", "hard_veto": True,
-                                       "reason": f"Fairness Firewall (provider review): banned feature '{b}' reported by the AI provider."})
+            primary_banned = list(prov_review.get("banned") or [])
         except Exception:
             pass  # provider advisory only; deterministic agent review above is authoritative
+        # Second Referee (v1.6.0): when ZT_SECOND_REFEREE=gemini, an
+        # independent Gemini review runs alongside the primary. EITHER
+        # referee reporting a banned feature triggers the Auditor's hard
+        # veto, and the objection names its source. Referees stay
+        # advisory-only: they can add vetoes, never votes or approvals.
+        second_banned = _second_referee_banned(action, c.params, rationale, cid)
+        for b in dict.fromkeys(primary_banned + second_banned):
+            if any(o.get("hard_veto") for o in objections):
+                break
+            in_primary, in_second = b in primary_banned, b in second_banned
+            if in_primary and in_second:
+                reason = (f"Fairness Firewall (provider review + second referee review): banned feature '{b}' "
+                          "reported by both the AI provider and the second referee (Gemini).")
+            elif in_second:
+                reason = (f"Fairness Firewall (second referee review): banned feature '{b}' "
+                          "reported by the second referee (Gemini).")
+            else:
+                reason = f"Fairness Firewall (provider review): banned feature '{b}' reported by the AI provider."
+            objections.append({"by": "Auditor", "severity": "critical", "hard_veto": True, "reason": reason})
     _trace("Auditor", {"action": action, "params": params, "rationale": rationale}, started, contract_id=cid, step="review")
 
     hard = next((o for o in objections if o.get("hard_veto")), None)
