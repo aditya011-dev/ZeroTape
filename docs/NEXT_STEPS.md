@@ -29,17 +29,15 @@
 
 ## Next
 
-1. **Demo rehearsal + backup video** — run the 5-minute script in
-   `docs/DEMO_SCRIPT.md` once end-to-end and record a full backup video
-   (Appendix B: it's the fallback if the laptop/internet dies on demo day).
-   Run `POST /demo/reset` once before demoing the Misconception Miner on an
-   old DB. Appendix A's baseline table is **SIMULATED** — replace with real
-   department timings before presenting it as fact.
-2. **Frontend — v2.0.0 (Pranjay's parallel track)** — React + Vite + Tailwind
-   dashboards wired to the real backend, built against the frozen contract in
-   `docs/api-contract.md` (role switcher sends `X-ZT-Role`, WS telemetry).
-   Any API change = update `api-contract.md` + `decisions.md` first.
-3. **Optional live-fire check** — one paraphrase contract with the Second
+1. **Complete the full, product-ready system (current focus)** — the goal
+   is a complete working ZeroTape.ai, not demo polish (Aditya, 28 Oct 2026:
+   demo work is parked until the whole system, frontend included, is built).
+   Next build = **Frontend v2.0.0 (Pranjay's parallel track)** — React + Vite
+   + Tailwind dashboards wired to the real backend, built against the frozen
+   contract in `docs/api-contract.md` (role switcher sends `X-ZT-Role`, WS
+   telemetry). Any API change = update `api-contract.md` + `decisions.md`
+   first. Production hardening follows as v3.0.0 (see Later).
+2. **Optional live-fire check** — one paraphrase contract with the Second
    Referee on: expect REJECTED with no `second_referee_unavailable` event in
    `GET /telemetry/recent` (health already proves the config; this proves a
    live Gemini call end-to-end). Payload (POST `/contracts`, role `dean`) —
@@ -52,6 +50,13 @@
 
 ## Later (do not start early)
 
+- **Demo rehearsal + backup video** — ONLY after the complete system
+  (frontend included) is built. Run the 5-minute script in
+  `docs/DEMO_SCRIPT.md` once end-to-end and record a full backup video
+  (Appendix B: it's the fallback if the laptop/internet dies on demo day).
+  Run `POST /demo/reset` once before demoing the Misconception Miner on an
+  old DB. Appendix A's baseline table is **SIMULATED** — replace with real
+  department timings before presenting it as fact.
 - **Part 3 — production (v3.0.0):** Postgres, real auth (replaces the
   `X-ZT-Role` demo header), per-agent least-privilege IAM, Bedrock, CI/CD, deploy.
 - **Part 4 — staff-only calling (v4.0.0):** per `docs/CALLING_PLAN.md` —
