@@ -21,6 +21,8 @@ os.environ["ZT_DB_PATH"] = os.path.join(tempfile.gettempdir(), "zerotape_shield.
 if "--local" in sys.argv:
     os.environ["ZT_AI_PROVIDER"] = "local"
 
+from app import envload as _envload  # noqa: E402
+_envload.load_env_files()  # mirror the server: read .env (shell env still wins, so --local holds)
 from app import db  # noqa: E402
 from app.services import shield  # noqa: E402
 
