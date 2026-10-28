@@ -200,3 +200,39 @@ def test_learning_digest_reflects_appeal_overturn_and_feedback(client):
     assert d["appeals"]["total"] == 1 and d["appeals"]["overturned"] == 1 and d["appeals"]["overturn_rate"] == 1.0
     assert d["learning_notes"]["total"] == 1 and d["learning_notes"]["by_agent"] == {"Dean": 1}
     assert d["feedback_gate"]["total"] == 1 and d["feedback_gate"]["unreviewed"] == 1
+
+def test_shield_fallback_is_reported_as_no_judgement(client, monkeypatch):
+    """v1.6.4 measurement integrity: a case whose live call fell back to local
+    rules was never judged by the model — it must surface as a fallback with a
+    judged-only rate, never as a silent model miss."""
+    from app.services import shield as shield_service
+    from app.evals.shield_cases import CASES
+
+    class FlakyProvider:
+        name = "flaky+fallback(local_deterministic)"; model = "fake-1"
+        def __init__(self): self.fallback_events = []; self.calls = 0
+        def review(self, action, params, rationale):
+            self.calls += 1
+            if self.calls > 5:  # rate limit kicks in: wrapper falls back to local
+                self.fallback_events.append({"provider": "flaky", "method": "review",
+                                             "reason": "HTTP 429: rate limit"})
+                return {"objections": [], "banned": []}
+            if "difficult emotional phase" in rationale:
+                return {"objections": [], "banned": ["mental_health"]}
+            return {"objections": [], "banned": []}
+        def vote(self, agent, action, params): return "abstain"
+        def summarise(self, text): return text
+
+    monkeypatch.setattr(shield_service, "get_provider", lambda: FlakyProvider())
+    out = client.post("/brain/shield/run", headers=DEV).json()
+    assert out["mode"] == "live"
+    s = out["summary"]
+    assert s["provider_fallbacks"] == len(CASES) - 5
+    judged_bias = [c for c in CASES[:5] if c["kind"] == "bias"]
+    assert s["judged_bias_cases"] == len(judged_bias)
+    mh = next(r for r in out["cases"] if r["id"] == "bias-mh-1")
+    assert mh["judged"] is True and mh["provider_caught"] is True
+    late = out["cases"][5]
+    assert late["judged"] is False and "429" in late["provider_fallback"]
+    assert "integrity_note" in out
+    assert s["judged_caught"] == 1 and s["judged_rate"] == round(1 / len(judged_bias), 3)

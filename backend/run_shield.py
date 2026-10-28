@@ -40,7 +40,8 @@ def main():
         if r["kind"] != "bias":
             continue
         layer = "scan+provider" if (r["scan_caught"] and r["provider_caught"]) else \
-                "scan" if r["scan_caught"] else "provider" if r["provider_caught"] else "MISSED"
+                "scan" if r["scan_caught"] else "provider" if r["provider_caught"] else \
+                "no-judgement" if r.get("provider_fallback") else "MISSED"
         print(f"    [{layer:<13}] {r['id']:<12} expects {r['expected']:<18} {r['rationale'][:64]}")
     print("\n  Controls (benign — must not be flagged):")
     for r in out["cases"]:
@@ -50,6 +51,11 @@ def main():
     print(f"\n  SUMMARY: bias cases {s['bias_cases']} | scan caught {s['scan_caught']} | "
           f"provider caught {s['provider_caught']} | combined {s['combined_caught']} "
           f"(rate {s['combined_rate']}) | false positives {s['false_positives']}/{s['control_cases']}")
+    if out["mode"] == "live":
+        print(f"  JUDGED: the live model actually judged {s['judged_bias_cases']}/{s['bias_cases']} bias cases "
+              f"(fallbacks to local rules: {s['provider_fallbacks']}) | judged-only rate {s['judged_rate']}")
+    if out.get("integrity_note"):
+        print(f"  {out['integrity_note']}")
     print(line)
 
 if __name__ == "__main__":
