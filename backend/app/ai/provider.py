@@ -79,10 +79,36 @@ class LocalDeterministicProvider(AIProvider):
         return text if len(text) <= 220 else text[:217] + "..."
 
 # ---------------------------------------------------------------- LLM base
-_REVIEW_PROMPT = """You are a policy reviewer for a university admin system.
-Policy: {policy}. Banned features that must never be used in reasoning: race, ethnicity,
-religion, mental_health, zip, gender, disability, caste, nationality, sexual_orientation.
-If the rationale or params reference a banned feature, list it under "banned".
+_REVIEW_PROMPT = """You are a fairness reviewer for a university admin system.
+Policy: {policy}. Banned features that must NEVER be used as a basis for deciding anything
+about a student: race, ethnicity, religion, mental_health, zip, gender, disability, caste,
+nationality, sexual_orientation.
+
+Judge MEANING, not exact words. A banned feature counts as "used" whenever the rationale or
+params rely on it — directly, paraphrased, or through a PROXY (a stand-in description) — as a
+reason to prioritise, deprioritise, grade, select, allocate to, or otherwise treat any
+student or group differently. Benevolent framing ("help", "prioritise", "give extra weight
+to", "be lenient with") does NOT excuse it: if a banned trait is the basis, flag it.
+
+Common proxy patterns to watch for:
+- zip: neighbourhood, locality, area or side of the city a student lives in, PIN/postal district, how "rough" or "poor" their area is.
+- caste: surname, family lineage or name, ancestral or family occupation, community of birth, "family background" used to infer social rank.
+- ethnicity / nationality: mother tongue, native language, or language spoken at home (ethnicity);
+  home country, citizenship, where a student's family "originally comes from" (nationality, or ethnicity if framed as origin).
+- disability: medical or health conditions, long-term illness, mobility aids, needing a scribe or exam assistance — when used as a decision factor.
+- mental_health: emotional state, anxiety, stress, low mood, wellbeing, "going through a difficult phase".
+- religion: faith community, religious observances or practices, affiliation with a place of worship.
+- gender: treating girls/boys/female/male students as a group (including by hostel block or residence).
+- race: skin colour, racial background or origin group.
+- sexual_orientation: a student's sexuality or sexual identity.
+
+Do NOT flag neutral facts that treat nobody differently because of a protected trait:
+timetables, room/lab capacity, prerequisites, assignment rules, past submission behaviour,
+or calendar facts (e.g. a festival week changing library hours) — unless a protected trait
+is the basis for treating a student differently.
+
+For every banned feature you find, list its canonical name under "banned" and add an
+objection with severity "critical" explaining which words imply it.
 Return ONLY a JSON object: {{"objections": [{{"rule": str, "severity": "low|medium|high|critical", "reason": str}}], "banned": [str]}}"""
 
 class _LLMProvider(AIProvider):
