@@ -74,6 +74,13 @@ to hear from.
 students — email only, forever (Master Spec non-negotiable). The ladder
 exists only for staff role-holders who consented.
 
+**This runs in both directions (Aditya, restated 2026-10-28):** a student
+can never receive a call from ZeroTape, and a student can never call
+ZeroTape either — the inbound line serves verified staff numbers only, and
+any other number gets the polite refusal above. The ONLY channel that ever
+reaches a student is email. Calls and SMS are reserved for designated
+staff roles: the Dean, the Dean's Assistant, and Teachers/Mentors.
+
 ## 4. Safety gates (all mandatory before any live call)
 
 1. **Consent registry** — no contact without recorded staff consent.
