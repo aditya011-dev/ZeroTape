@@ -28,6 +28,14 @@ const BAND_STYLES = {
   critical: 'border-red-400/40 bg-red-400/10 text-red-300',
 }
 
+// Fill colour for the load level bar, keyed by the backend's own band.
+const BAND_FILL = {
+  low: 'bg-zt-teal',
+  moderate: 'bg-zt-cyan',
+  high: 'bg-zt-yellow',
+  critical: 'bg-red-400',
+}
+
 export default function Teacher() {
   return (
     <div className="space-y-4">
@@ -77,6 +85,19 @@ function AtRiskPanel() {
               <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
                 {s.deadlines_7d} deadline(s) in the next 7 days · grade trend {s.grade_drop_pct}% down
                 · modules {(s.modules || []).join(', ')}
+              </p>
+              <div
+                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ink"
+                role="img"
+                aria-label={`Load ${s.load.score} of 100 (${s.load.band})`}
+              >
+                <div
+                  className={`h-full rounded-full ${BAND_FILL[s.load.band] || BAND_FILL.low}`}
+                  style={{ width: `${Math.min(100, Math.max(0, Number(s.load.score) || 0))}%` }}
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                load {s.load.score} of 100 · {s.load.band}
               </p>
               <p className="mt-1 font-mono text-[11px] text-slate-500">{s.load.explain}</p>
             </article>

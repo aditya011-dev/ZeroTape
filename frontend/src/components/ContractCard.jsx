@@ -1,7 +1,76 @@
 import { useEffect, useState } from 'react'
-import { AlertOctagon, FileCheck2, X } from 'lucide-react'
+import { AlertOctagon, ChevronDown, ChevronUp, FileCheck2, X } from 'lucide-react'
 import { api } from '../api'
 import { PanelState, StatusChip, VoteChip } from './ui'
+import { contractHeadline, journeySteps, plainPolicy, plainVeto, voteSegments, votesSummary } from '../plain'
+
+// Vote bar: one horizontal bar split by outcome — teal approved, amber
+// objected, red blocked (veto), grey still waiting. Segments are sized by
+// the real counts from plain.js; the legend line under it says the numbers.
+function VoteBar({ contract: c }) {
+  const seg = voteSegments(c)
+  if (seg.total === 0) return null
+  const parts = [
+    { n: seg.approved, cls: 'bg-zt-teal', label: 'approved' },
+    { n: seg.objected, cls: 'bg-amber-400', label: 'objected' },
+    { n: seg.vetoed, cls: 'bg-red-400', label: 'blocked' },
+    { n: seg.waiting, cls: 'bg-slate-600', label: 'waiting' },
+  ].filter((p) => p.n > 0)
+  return (
+    <div
+      className="mt-2.5 flex h-2 w-full gap-px overflow-hidden rounded-full"
+      role="img"
+      aria-label={votesSummary(c) || 'Vote results'}
+    >
+      {parts.map((p) => (
+        <div
+          key={p.label}
+          className={p.cls}
+          style={{ flexGrow: p.n, flexBasis: 0 }}
+          title={`${p.n} ${p.label}`}
+        />
+      ))}
+    </div>
+  )
+}
+
+const STEP_DOT = {
+  done: 'border-zt-teal bg-zt-teal',
+  current: 'border-zt-cyan bg-zt-cyan/40',
+  todo: 'border-line bg-transparent',
+}
+const STEP_DOT_FINAL = {
+  done: 'border-zt-teal bg-zt-teal',
+  blocked: 'border-red-400 bg-red-400',
+  human: 'border-zt-yellow bg-zt-yellow',
+}
+
+// Journey stepper: Asked → Discussed → Voted → Done / Blocked / Sent to a
+// human. Dots + tiny labels, wraps on a phone screen.
+function JourneyStepper({ contract: c }) {
+  const steps = journeySteps(c)
+  return (
+    <ol className="mt-3 flex flex-wrap items-center gap-y-1.5" aria-label="How far this request has got">
+      {steps.map((s, i) => {
+        const isFinal = i === steps.length - 1
+        const dotCls =
+          isFinal && s.state === 'done' ? STEP_DOT_FINAL[s.tone] || STEP_DOT.done : STEP_DOT[s.state]
+        const lineDone = s.state === 'done'
+        return (
+          <li key={s.label} className="flex items-center">
+            {i > 0 && <span className={`mx-1.5 h-px w-4 sm:w-7 ${lineDone ? 'bg-zt-teal/70' : 'bg-line'}`} />}
+            <span className="flex items-center gap-1.5">
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-full border-2 ${dotCls}`} />
+              <span className={`text-[10px] font-medium ${s.state === 'todo' ? 'text-slate-500' : 'text-slate-300'}`}>
+                {s.label}
+              </span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
 
 function subjectOf(c) {
   const p = c.params || {}
@@ -15,73 +84,63 @@ function subjectOf(c) {
   return bits.join(' · ')
 }
 
-// Shared contract card: id, action, proposer, subject, status chip (real
-// statuses only), round, votes, rationale, objections with hard-veto
-// highlighting, and a receipt link.
+// Shared contract card, plain-language first (v2.0.0-beta.2): the top of the
+// card says what was asked and what happened, in a few simple words. All the
+// raw negotiation detail — contract id, raw action, individual votes and
+// objection text — lives behind the "Details" toggle and in the Receipt.
+// Developer surfaces (Controller / Telemetry) keep the full raw view.
 export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const objections = c.objections || []
   const votes = c.votes || {}
+  const vetoes = objections.filter((o) => o.hard_veto)
+  const concerns = objections.filter((o) => !o.hard_veto)
+  const summary = votesSummary(c)
   const subject = subjectOf(c)
   return (
     <article className="rounded-lg border border-line bg-panel2 p-3.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs text-zt-cyan">{c.contract_id}</span>
+        <h3 className="min-w-0 text-sm font-semibold leading-snug text-slate-100">{contractHeadline(c)}</h3>
         <StatusChip status={c.status} />
-        <span className="ml-auto text-[11px] text-slate-500">round {c.round} / 3</span>
+        <span className="ml-auto shrink-0 text-[11px] text-slate-500">round {c.round} / 3</span>
       </div>
-
-      <h3 className="mt-2 text-sm font-semibold text-slate-100">
-        {c.action}
-        {subject && <span className="font-normal text-slate-400"> — {subject}</span>}
-      </h3>
       <p className="mt-0.5 text-xs text-slate-500">
-        proposed by <span className="text-slate-300">{c.proposer}</span>
-        {Array.isArray(c.affected_agents) && c.affected_agents.length > 0 && (
-          <> · reviewed by {c.affected_agents.join(', ')}</>
-        )}
+        asked by <span className="text-slate-300">{c.proposer}</span>
       </p>
 
-      {c.rationale && <p className="mt-2 text-sm leading-relaxed text-slate-300">{c.rationale}</p>}
+      <JourneyStepper contract={c} />
 
-      {objections.length > 0 && (
-        <ul className="mt-2 space-y-1.5">
-          {objections.map((o, i) => (
-            <li
-              key={i}
-              className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-relaxed ${
-                o.hard_veto
-                  ? 'border-red-500/60 bg-red-500/10 text-red-200'
-                  : 'border-orange-400/30 bg-orange-400/5 text-slate-300'
-              }`}
-            >
-              {o.hard_veto && <AlertOctagon size={14} className="mt-0.5 shrink-0 text-red-400" />}
-              <span>
-                <span className="font-semibold">{o.by}</span>
-                {o.hard_veto && (
-                  <span className="ml-1.5 rounded bg-red-500/20 px-1 py-px font-mono text-[10px] font-bold text-red-300">
-                    HARD VETO
-                  </span>
-                )}
-                {o.severity && <span className="ml-1.5 text-slate-500">({o.severity})</span>}: {o.reason}
-              </span>
-            </li>
-          ))}
-        </ul>
+      {vetoes.map((o, i) => (
+        <p
+          key={i}
+          className="mt-2 flex items-start gap-2 rounded-md border border-red-500/60 bg-red-500/10 px-2.5 py-1.5 text-xs leading-relaxed text-red-200"
+        >
+          <AlertOctagon size={14} className="mt-0.5 shrink-0 text-red-400" />
+          <span>{plainVeto(o)}</span>
+        </p>
+      ))}
+
+      {c.rationale && (
+        <p className="mt-2 text-sm leading-relaxed text-slate-300">
+          <span className="font-medium text-slate-400">Reason given: </span>
+          {c.rationale}
+        </p>
       )}
 
-      {Object.keys(votes).length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {Object.entries(votes).map(([agent, vote]) => (
-            <VoteChip key={agent} agent={agent} vote={vote} />
-          ))}
-        </div>
+      <VoteBar contract={c} />
+      {summary && <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{summary}</p>}
+
+      {concerns.length > 0 && (
+        <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+          {concerns.length} concern{concerns.length === 1 ? '' : 's'} raised by the agents — see Details.
+        </p>
       )}
 
       {Array.isArray(c.policy_citations) && c.policy_citations.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {c.policy_citations.map((pc, i) => (
-            <span key={i} className="rounded bg-ink px-2 py-0.5 font-mono text-[10px] text-slate-400">
-              policy: {typeof pc === 'string' ? pc : pc.key || pc.rule || JSON.stringify(pc)}
+            <span key={i} className="rounded bg-ink px-2 py-0.5 text-[10px] text-slate-400">
+              Rule: {plainPolicy(pc)}
             </span>
           ))}
         </div>
@@ -96,8 +155,61 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
             <FileCheck2 size={13} /> Receipt
           </button>
         )}
+        <button
+          onClick={() => setDetailsOpen((v) => !v)}
+          className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-slate-400 transition hover:text-slate-200"
+          aria-expanded={detailsOpen}
+        >
+          {detailsOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />} Details
+        </button>
         {footer}
       </div>
+
+      {detailsOpen && (
+        <div className="mt-3 space-y-3 border-t border-line/60 pt-3">
+          <p className="break-all font-mono text-[11px] leading-relaxed text-slate-500">
+            contract {c.contract_id} · action {c.action}
+            {subject && <> · {subject}</>}
+            {Array.isArray(c.affected_agents) && c.affected_agents.length > 0 && (
+              <> · reviewed by {c.affected_agents.join(', ')}</>
+            )}
+          </p>
+
+          {objections.length > 0 && (
+            <ul className="space-y-1.5">
+              {objections.map((o, i) => (
+                <li
+                  key={i}
+                  className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-relaxed ${
+                    o.hard_veto
+                      ? 'border-red-500/60 bg-red-500/10 text-red-200'
+                      : 'border-orange-400/30 bg-orange-400/5 text-slate-300'
+                  }`}
+                >
+                  {o.hard_veto && <AlertOctagon size={14} className="mt-0.5 shrink-0 text-red-400" />}
+                  <span>
+                    <span className="font-semibold">{o.by}</span>
+                    {o.hard_veto && (
+                      <span className="ml-1.5 rounded bg-red-500/20 px-1 py-px font-mono text-[10px] font-bold text-red-300">
+                        HARD VETO
+                      </span>
+                    )}
+                    {o.severity && <span className="ml-1.5 text-slate-500">({o.severity})</span>}: {o.reason}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {Object.keys(votes).length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(votes).map(([agent, vote]) => (
+                <VoteChip key={agent} agent={agent} vote={vote} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </article>
   )
 }

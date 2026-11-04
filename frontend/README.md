@@ -1,4 +1,4 @@
-# ZeroTape Console — v2.0.0-beta.1 — Beta Phase 1
+# ZeroTape Console — v2.0.0-beta.2
 
 A standalone React + Vite + Tailwind frontend for the ZeroTape backend
 (Autonomous University OS). This is Aditya + Muse's parallel build: it lives

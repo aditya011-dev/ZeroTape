@@ -17,6 +17,7 @@ import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, StatusChip } from '../components/ui'
 import { ReceiptModal } from '../components/ContractCard'
 import EvidenceReport from '../components/EvidenceReport'
+import { humanize, plainAction, plainTrait } from '../plain'
 
 // Student Survival Guide. Identity follows the backend's own convention
 // (see GET /students/{sid}/transparency): the caller identifies with the
@@ -29,6 +30,51 @@ const BAND_STYLES = {
   moderate: 'border-zt-cyan/40 bg-zt-cyan/10 text-zt-cyan',
   high: 'border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow',
   critical: 'border-red-400/40 bg-red-400/10 text-red-300',
+}
+
+// Fill colour for the load meter, keyed by the backend's own band label.
+const BAND_FILL = {
+  low: 'bg-zt-teal',
+  moderate: 'bg-zt-cyan',
+  high: 'bg-zt-yellow',
+  critical: 'bg-red-400',
+}
+
+// One plain line per band — the band itself comes from the backend payload;
+// these sentences only translate that label, they set no thresholds.
+const LOAD_LINES = {
+  low: 'Your next two weeks look light.',
+  moderate: 'Your next two weeks look manageable.',
+  high: 'Your next two weeks look heavy.',
+  critical: 'Your next two weeks look very heavy.',
+}
+
+// Load meter: a horizontal gauge over a green→amber→red gradient track (the
+// backend scores load 0–100). The filled part and the marker sit at the real
+// score; the fill colour is the payload's own band.
+function LoadMeter({ score, band }) {
+  const pct = Math.min(100, Math.max(0, Number(score) || 0))
+  return (
+    <div>
+      <div className="relative pt-1">
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-gradient-to-r from-zt-teal/25 via-zt-yellow/25 to-red-400/25">
+          <div
+            className={`h-full rounded-full ${BAND_FILL[band] || BAND_FILL.low}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <span
+          className="absolute top-0 h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-slate-100 bg-panel shadow"
+          style={{ left: `${pct}%` }}
+          aria-hidden="true"
+        />
+      </div>
+      <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+        <span>0 · light</span>
+        <span>100 · very heavy</span>
+      </div>
+    </div>
+  )
 }
 
 function daysLeft(due) {
@@ -73,9 +119,8 @@ export default function Student() {
               ))}
             </select>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
-              Local demo identity: your pick is sent as the{' '}
-              <span className="font-mono text-slate-400">X-ZT-Student-Id</span> header, and the
-              backend only lets a student read their own record. Contact rule:{' '}
+              Local demo identity: the app tells the backend who you picked, and the backend only
+              lets a student read their own record. Contact rule:{' '}
               <span className="text-slate-300">
                 students are reached by email only — ZeroTape never calls or texts a student.
               </span>
@@ -157,6 +202,8 @@ function StatusPanel({ data, error, loading, refresh, sid }) {
               </p>
             </div>
           </div>
+          <LoadMeter score={load.score} band={load.band} />
+          {LOAD_LINES[load.band] && <p className="text-sm text-slate-200">{LOAD_LINES[load.band]}</p>}
           <p className="text-xs leading-relaxed text-slate-500">
             The load score is an explainable weighted sum —{' '}
             <span className="font-mono text-slate-400">{load.formula}</span> — using only your
@@ -187,8 +234,8 @@ function StatusPanel({ data, error, loading, refresh, sid }) {
               <p className="mb-1 font-semibold uppercase tracking-wide text-slate-500">Never used</p>
               <div className="flex flex-wrap gap-1">
                 {(data.never_used || []).map((n) => (
-                  <span key={n} className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                    {n}
+                  <span key={n} className="rounded bg-ink px-1.5 py-0.5 text-[10px] text-slate-400">
+                    {plainTrait(n)}
                   </span>
                 ))}
               </div>
@@ -323,7 +370,7 @@ function AskPanel() {
         <div className="mt-4 space-y-2">
           <p className="text-sm leading-relaxed text-slate-100">{answer.summary}</p>
           <p className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-            <span className="rounded bg-ink px-1.5 py-0.5 font-mono">intent: {answer.intent}</span>
+            <span className="rounded bg-ink px-1.5 py-0.5">About: {humanize(answer.intent)}</span>
             <span className="inline-flex items-center gap-1">
               <Info size={12} /> Source: {answer.data_source}
             </span>
@@ -351,7 +398,7 @@ function AskResults({ results }) {
     <dl className="space-y-2 text-xs">
       {Object.entries(results).map(([key, value]) => (
         <div key={key} className="flex flex-wrap gap-2">
-          <dt className="shrink-0 font-mono text-zt-cyan">{key}</dt>
+          <dt className="shrink-0 font-medium text-zt-cyan">{humanize(key)}</dt>
           <dd className="min-w-0 flex-1 text-slate-300">
             {Array.isArray(value) ? (
               value.length === 0 ? (
@@ -363,7 +410,7 @@ function AskResults({ results }) {
                       {item && typeof item === 'object'
                         ? Object.entries(item)
                             .filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))
-                            .map(([k, v]) => `${k}: ${v}`)
+                            .map(([k, v]) => `${humanize(k)}: ${v}`)
                             .join(' · ')
                         : String(item)}
                     </li>
@@ -372,7 +419,7 @@ function AskResults({ results }) {
               )
             ) : value && typeof value === 'object' ? (
               Object.entries(value)
-                .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+                .map(([k, v]) => `${humanize(k)}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
                 .join(' · ')
             ) : (
               String(value)
@@ -476,7 +523,7 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
             >
               {options.map((a) => (
                 <option key={a.contract_id} value={a.contract_id}>
-                  {a.contract_id} · {a.action} · {a.status}
+                  {plainAction(a)} · {a.status.toLowerCase()}
                 </option>
               ))}
             </select>

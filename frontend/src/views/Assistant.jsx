@@ -4,6 +4,7 @@ import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState } from '../components/ui'
 import { ContractCard, ReceiptModal } from '../components/ContractCard'
+import { plainVeto } from '../plain'
 
 // Decision Queue: contracts the swarm could not settle (status ESCALATED)
 // wait here for a named human. Decisions go through
@@ -16,7 +17,7 @@ export default function Assistant() {
   return (
     <div className="space-y-4">
       <Panel
-        title="Decision queue — waiting for a human"
+        title="These need your decision"
         icon={Inbox}
         right={
           <button onClick={refresh} className="text-xs text-slate-400 transition hover:text-zt-cyan">
@@ -24,10 +25,15 @@ export default function Assistant() {
           </button>
         }
       >
-        <p className="mb-3 text-sm leading-relaxed text-slate-400">
-          These contracts hit the 3-round negotiation limit without consensus, so the swarm escalated them instead of
-          acting alone. Review the Auditor&apos;s objections, then decide. Every decision is written into the
-          hash-chained audit log.
+        <p className="mb-2 text-sm leading-relaxed text-slate-400">
+          The agents could not agree on these, so they stopped and are waiting for you. Read what was
+          asked and why, then choose below. Every decision you make is written into a permanent
+          record that cannot be quietly changed later.
+        </p>
+        <p className="mb-3 text-xs leading-relaxed text-slate-500">
+          <span className="font-medium text-zt-teal">Approve</span> = go ahead and do it ·{' '}
+          <span className="font-medium text-red-300">Reject</span> = don&apos;t do it ·{' '}
+          <span className="font-medium text-zt-yellow">Escalate</span> = send it to the Dean instead
         </p>
         <PanelState
           loading={loading}
@@ -64,7 +70,7 @@ function QueueItem({ contract: c, onOpenReceipt, onDecided }) {
       })
       setFeedback({
         ok: true,
-        text: `Recorded: ${decision} → contract is now ${out.status}. It will leave this queue on refresh.`,
+        text: `Decision saved — you chose “${decision}”. The contract is now ${out.status} and will leave this queue on refresh.`,
       })
       onDecided()
     } catch (e) {
@@ -88,18 +94,21 @@ function QueueItem({ contract: c, onOpenReceipt, onDecided }) {
               <XCircle size={13} /> Reject
             </ActionButton>
             <ActionButton tone="escalate" busy={busy === 'escalate'} onClick={() => decide('escalate')}>
-              <ShieldQuestion size={13} /> Escalate further
+              <ShieldQuestion size={13} /> Escalate
             </ActionButton>
           </div>
         }
       />
       <div className="mt-1.5 space-y-1 px-1 text-xs leading-relaxed">
         <p className="text-slate-500">
-          <span className="font-semibold text-slate-400">Auditor / policy summary:</span>{' '}
-          {auditorNotes.length > 0
-            ? auditorNotes.map((o) => `${o.reason}${o.hard_veto ? ' (HARD VETO)' : ''}`).join(' · ')
-            : 'No Auditor objections on this contract.'}
-          {c.receipt && <> Outcome note so far: {c.receipt}</>}
+          <span className="font-semibold text-slate-400">Fairness check:</span>{' '}
+          {(() => {
+            const veto = auditorNotes.find((o) => o.hard_veto)
+            if (veto) return plainVeto(veto)
+            if (auditorNotes.length > 0) return 'The fairness checker raised a concern — open Details on the card above to read it in full.'
+            return 'No fairness concerns on this one.'
+          })()}
+          {c.receipt && <> Note so far: {c.receipt}</>}
         </p>
         {feedback && <p className={feedback.ok ? 'text-zt-teal' : 'text-red-400'}>{feedback.text}</p>}
       </div>
