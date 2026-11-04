@@ -180,6 +180,7 @@ function StatusPanel({ data, error, loading, refresh, sid }) {
   const load = data?.load
   return (
     <Panel title="My status" icon={GraduationCap}>
+      <p className="mb-3 text-xs leading-relaxed text-slate-500">How heavy your workload looks right now.</p>
       <PanelState loading={loading} error={error} empty={!loading && !error && !data} onRetry={refresh} />
       {data && load && (
         <div className="space-y-3">
@@ -252,11 +253,12 @@ function DeadlinesPanel({ data, error, loading, refresh }) {
   const deadlines = data?.deadlines || []
   return (
     <Panel title="My deadlines" icon={CalendarClock}>
+      <p className="mb-3 text-xs leading-relaxed text-slate-500">What&apos;s due, and whether any dates clash.</p>
       <PanelState
         loading={loading}
         error={error}
         empty={!loading && !error && !!data && deadlines.length === 0}
-        emptyText="No deadlines on record for you."
+        emptyText="No deadlines on record for you — new ones appear here as your teachers set them."
         onRetry={refresh}
       />
       {data && deadlines.length > 0 && (
@@ -296,7 +298,7 @@ function CollisionsPanel({ sid }) {
         loading={loading}
         error={error}
         empty={!loading && !error && mine.length === 0}
-        emptyText="No deadline collision predicted for you in the next 21 days."
+        emptyText="No deadline collision predicted for you in the next 21 days — if dates start to pile up, a warning appears here."
         onRetry={refresh}
       />
       {mine.length > 0 &&
@@ -435,11 +437,12 @@ function ReceiptsPanel({ data, error, loading, refresh, onOpen }) {
   const receipts = data?.receipts || []
   return (
     <Panel title="My receipts" icon={FileCheck2}>
+      <p className="mb-3 text-xs leading-relaxed text-slate-500">Proof of every decision that affected you.</p>
       <PanelState
         loading={loading}
         error={error}
         empty={!loading && !error && !!data && receipts.length === 0}
-        emptyText="No decision has affected you yet, so there are no receipts. When the swarm decides something about you, its receipt lands here."
+        emptyText="No decision has affected you yet, so there are no receipts. When the agents decide something about you, its receipt lands here."
         onRetry={refresh}
       />
       {data && receipts.length > 0 && (
@@ -505,7 +508,7 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
         loading={loading}
         error={error}
         empty={!loading && !error && !!data && options.length === 0}
-        emptyText="Nothing appealable yet — only decided contracts (committed, rejected or escalated) that affect you can be appealed."
+        emptyText="Nothing to appeal yet. When a finished decision affects you, you can ask for it to be looked at again here."
         onRetry={refresh}
       />
       {data && options.length > 0 && (

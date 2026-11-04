@@ -55,10 +55,14 @@ function JourneyStepper({ contract: c }) {
         const isFinal = i === steps.length - 1
         const dotCls =
           isFinal && s.state === 'done' ? STEP_DOT_FINAL[s.tone] || STEP_DOT.done : STEP_DOT[s.state]
-        const lineDone = s.state === 'done'
+        const prevDone = i > 0 && steps[i - 1].state === 'done'
         return (
           <li key={s.label} className="flex items-center">
-            {i > 0 && <span className={`mx-1.5 h-px w-4 sm:w-7 ${lineDone ? 'bg-zt-teal/70' : 'bg-line'}`} />}
+            {i > 0 && (
+              <span className={`mx-1.5 text-xs font-bold ${prevDone ? 'text-zt-teal' : 'text-slate-600'}`} aria-hidden="true">
+                →
+              </span>
+            )}
             <span className="flex items-center gap-1.5">
               <span className={`h-2.5 w-2.5 shrink-0 rounded-full border-2 ${dotCls}`} />
               <span className={`text-[10px] font-medium ${s.state === 'todo' ? 'text-slate-500' : 'text-slate-300'}`}>

@@ -7,14 +7,50 @@ import { ContractCard, ReceiptModal } from '../components/ContractCard'
 
 export default function Dean({ health, healthError, refreshHealth }) {
   const [receiptFor, setReceiptFor] = useState(null)
+  const [filter, setFilter] = useState('ALL')
+  const escQ = useApi('/contracts?status=ESCALATED')
+  const pending = Array.isArray(escQ.data) ? escQ.data.length : null
+
+  function goToEscalations() {
+    setFilter('ESCALATED')
+    requestAnimationFrame(() => {
+      document.getElementById('dean-contracts')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
   return (
     <div className="space-y-4">
+      <NeedsYouStrip pending={pending} onGo={goToEscalations} />
       <CountsStrip health={health} healthError={healthError} refreshHealth={refreshHealth} />
       <ModulesPanel />
-      <ContractsPanel onOpenReceipt={setReceiptFor} />
+      <div id="dean-contracts">
+        <ContractsPanel filter={filter} setFilter={setFilter} onOpenReceipt={setReceiptFor} />
+      </div>
       <TwinPanel />
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
+  )
+}
+
+// The first thing the Dean sees: does anything need a human? Derived live
+// from the escalated-contracts list — the count is real, and the strip
+// either jumps straight to those decisions or says, plainly, that none do.
+function NeedsYouStrip({ pending, onGo }) {
+  if (pending === null) return null
+  if (pending === 0) {
+    return (
+      <p className="rounded-xl border border-zt-teal/40 bg-zt-teal/5 px-4 py-3 text-sm text-zt-teal">
+        ✓ Nothing needs you right now — the agents are handling things.
+      </p>
+    )
+  }
+  return (
+    <button
+      onClick={onGo}
+      className="w-full rounded-xl border border-zt-yellow/50 bg-zt-yellow/10 px-4 py-3 text-left text-sm font-medium text-zt-yellow transition hover:bg-zt-yellow/15"
+    >
+      ⚠ {pending} decision{pending === 1 ? '' : 's'} need you →
+    </button>
   )
 }
 
@@ -83,7 +119,7 @@ function ModulesPanel() {
         loading={loading}
         error={error}
         empty={!loading && !error && modules.length === 0}
-        emptyText="No modules on record."
+        emptyText="No modules on record yet — they appear here once the university's module data is loaded."
         onRetry={refresh}
       />
       {modules.length > 0 && (
@@ -137,8 +173,7 @@ const FILTERS = [
   { id: 'REJECTED', label: 'Rejected' },
 ]
 
-function ContractsPanel({ onOpenReceipt }) {
-  const [filter, setFilter] = useState('ALL')
+function ContractsPanel({ filter, setFilter, onOpenReceipt }) {
   const path = filter === 'ALL' ? '/contracts' : `/contracts?status=${filter}`
   const { data, error, loading, refresh } = useApi(path)
   const contracts = Array.isArray(data) ? data : []
@@ -154,6 +189,9 @@ function ContractsPanel({ onOpenReceipt }) {
         </button>
       }
     >
+      <p className="mb-3 text-xs leading-relaxed text-slate-500">
+        Decisions the agents made — or are still making.
+      </p>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {FILTERS.map((f) => (
           <button
@@ -174,9 +212,13 @@ function ContractsPanel({ onOpenReceipt }) {
         error={error}
         empty={!loading && !error && shown.length === 0}
         emptyText={
-          filter === 'ESCALATED'
-            ? 'No escalated contracts. The deadlock scenario produces one.'
-            : 'No contracts yet. Run a demo scenario from the System Controller.'
+          {
+            ALL: 'Nothing here yet — when the agents discuss or decide something, it appears here.',
+            ESCALATED:
+              "No decisions are waiting for a human. When the agents can't agree, the decision lands here for a human.",
+            COMMITTED: 'Nothing approved yet — approved decisions will appear here.',
+            REJECTED: 'Nothing has been blocked or turned down yet.',
+          }[filter]
         }
         onRetry={refresh}
       />
@@ -218,6 +260,9 @@ function TwinPanel() {
 
   return (
     <Panel title="Digital twin — what-if simulator" icon={Scale}>
+      <p className="mb-3 text-xs leading-relaxed text-slate-500">
+        Try a change here first — nothing is carried out.
+      </p>
       <form onSubmit={simulate} className="flex flex-wrap items-end gap-3">
         <label className="block">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-slate-500">Module</span>

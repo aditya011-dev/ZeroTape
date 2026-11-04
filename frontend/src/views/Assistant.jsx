@@ -16,6 +16,16 @@ export default function Assistant() {
 
   return (
     <div className="space-y-4">
+      {!loading && !error && queue.length === 0 && (
+        <p className="rounded-xl border border-zt-teal/40 bg-zt-teal/5 px-4 py-3 text-sm text-zt-teal">
+          ✓ Nothing needs you right now — the agents are handling things.
+        </p>
+      )}
+      {!loading && !error && queue.length > 0 && (
+        <p className="rounded-xl border border-zt-yellow/50 bg-zt-yellow/10 px-4 py-3 text-sm font-medium text-zt-yellow">
+          ⚠ {queue.length} decision{queue.length === 1 ? '' : 's'} need you — listed below ↓
+        </p>
+      )}
       <Panel
         title="These need your decision"
         icon={Inbox}
@@ -25,21 +35,16 @@ export default function Assistant() {
           </button>
         }
       >
-        <p className="mb-2 text-sm leading-relaxed text-slate-400">
+        <p className="mb-3 text-sm leading-relaxed text-slate-400">
           The agents could not agree on these, so they stopped and are waiting for you. Read what was
           asked and why, then choose below. Every decision you make is written into a permanent
           record that cannot be quietly changed later.
-        </p>
-        <p className="mb-3 text-xs leading-relaxed text-slate-500">
-          <span className="font-medium text-zt-teal">Approve</span> = go ahead and do it ·{' '}
-          <span className="font-medium text-red-300">Reject</span> = don&apos;t do it ·{' '}
-          <span className="font-medium text-zt-yellow">Escalate</span> = send it to the Dean instead
         </p>
         <PanelState
           loading={loading}
           error={error}
           empty={!loading && !error && queue.length === 0}
-          emptyText="Queue is clear — nothing is waiting for a human decision. Trigger the deadlock scenario from the System Controller to see an item land here."
+          emptyText="Nothing needs you right now. When the agents can't agree on something, it lands here for your decision."
           onRetry={refresh}
         />
         {queue.length > 0 && (
@@ -100,6 +105,9 @@ function QueueItem({ contract: c, onOpenReceipt, onDecided }) {
         }
       />
       <div className="mt-1.5 space-y-1 px-1 text-xs leading-relaxed">
+        <p className="text-slate-400">
+          Approve → it goes ahead · Reject → it stops here · Escalate → the Dean decides.
+        </p>
         <p className="text-slate-500">
           <span className="font-semibold text-slate-400">Fairness check:</span>{' '}
           {(() => {

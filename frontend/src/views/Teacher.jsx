@@ -60,11 +60,14 @@ function AtRiskPanel() {
         </button>
       }
     >
+      <p className="mb-3 text-xs leading-relaxed text-slate-500">
+        Students whose workload or grades need a look.
+      </p>
       <PanelState
         loading={loading}
         error={error}
         empty={!loading && !error && !!data && rows.length === 0}
-        emptyText="Nobody is flagged right now: no student's load score or grade trend crosses the flagging threshold."
+        emptyText="Nobody needs attention right now — students appear here when their workload or grades start slipping."
         onRetry={refresh}
       />
       {data && rows.length > 0 && (
@@ -158,7 +161,7 @@ function MisconceptionsPanel() {
         loading={clustersQ.loading}
         error={clustersQ.error}
         empty={!clustersQ.loading && !clustersQ.error && clusters.length === 0}
-        emptyText="No misconception clusters in the current question results."
+        emptyText="No shared mistakes right now — when students keep missing the same question, it shows up here so you can draft a short lesson."
         onRetry={clustersQ.refresh}
       />
       {clusters.length > 0 && (
@@ -403,8 +406,8 @@ function EvidenceQueuePanel() {
         empty={!loading && !error && shown.length === 0}
         emptyText={
           filter === 'awaiting'
-            ? 'Nothing is waiting for review. New student uploads and ZIP intakes land here as open jobs.'
-            : 'No evidence jobs exist yet.'
+            ? 'Nothing is waiting for review — when work is submitted for comparison, it lands here for your call.'
+            : 'No comparisons have been run yet — submitted work will appear here.'
         }
         onRetry={refresh}
       />
