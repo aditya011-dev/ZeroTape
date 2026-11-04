@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS controls(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS agents(name TEXT PRIMARY KEY, on_off INTEGER NOT NULL DEFAULT 1,
   proposals INTEGER NOT NULL DEFAULT 0, commits INTEGER NOT NULL DEFAULT 0,
   vetoes INTEGER NOT NULL DEFAULT 0, overturns INTEGER NOT NULL DEFAULT 0, fallbacks INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS modules(id TEXT PRIMARY KEY, name TEXT, fail_rate REAL, threshold REAL, students INTEGER, cohort TEXT);
+CREATE TABLE IF NOT EXISTS modules(id TEXT PRIMARY KEY, name TEXT, fail_rate REAL, threshold REAL, students INTEGER, cohort TEXT,
+  credits REAL, semester TEXT, teacher TEXT, mentor TEXT, description TEXT);
 CREATE TABLE IF NOT EXISTS students(id TEXT PRIMARY KEY, alias TEXT, cohort TEXT, grade_drop_pct REAL, modules TEXT);
 CREATE TABLE IF NOT EXISTS deadlines(id TEXT PRIMARY KEY, student_id TEXT, cohort TEXT, module TEXT, title TEXT, due_date TEXT, weight_pct REAL);
 CREATE TABLE IF NOT EXISTS contracts(contract_id TEXT PRIMARY KEY, proposer TEXT, action TEXT, params TEXT,
@@ -80,6 +81,15 @@ def init_db():
             c.execute("INSERT OR IGNORE INTO agents(name) VALUES(?)", (name,))
         for k, v in {"paused": "false", "safe_mode": "false"}.items():
             c.execute("INSERT OR IGNORE INTO controls(key,value) VALUES(?,?)", (k, v))
+        # Courses & Subjects pack (2026-11-04) — additive catalogue columns on
+        # modules, same additive pattern as the v1.5.0/v1.6.0 packs: fresh DBs
+        # get them from SCHEMA above; DBs created earlier gain them here and
+        # their existing rows keep NULLs. Column names/decls are literals.
+        module_cols = {r["name"] for r in c.execute("PRAGMA table_info(modules)")}
+        for col, decl in {"credits": "REAL", "semester": "TEXT", "teacher": "TEXT",
+                          "mentor": "TEXT", "description": "TEXT"}.items():
+            if col not in module_cols:
+                c.execute(f"ALTER TABLE modules ADD COLUMN {col} {decl}")
 
 def reset_db():
     with conn() as c:

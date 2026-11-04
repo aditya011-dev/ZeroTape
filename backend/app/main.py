@@ -77,6 +77,20 @@ class PolicyCompileIn(BaseModel): text: str; compiled_by: str = "dean"
 class AskIn(BaseModel): question: str
 class ZipIn(BaseModel): zip_base64: str; created_by: str = "teacher-1"
 class LessonReview(BaseModel): reviewer: str; disposition: str; edits: dict | None = None
+class ModuleIn(BaseModel):
+    # Courses & Subjects (2026-11-04): `code` is the course code and becomes the
+    # module id (e.g. "26CSE0104"). fail_rate/students are NOT accepted here —
+    # they are measured by the system, never typed in by staff.
+    code: str; name: str; cohort: str | None = None; threshold: float = 0.20
+    credits: float | None = None; semester: str | None = None
+    teacher: str | None = None; mentor: str | None = None; description: str | None = None
+class ModulePatch(BaseModel):
+    # code is immutable (students + deadlines reference it): it is accepted in
+    # the body only when identical to the path id, anything else is a 422.
+    code: str | None = None
+    name: str | None = None; cohort: str | None = None; threshold: float | None = None
+    credits: float | None = None; semester: str | None = None
+    teacher: str | None = None; mentor: str | None = None; description: str | None = None
 
 # ---------------- health / controls / agents ----------------
 @app.get("/system/health")
@@ -395,12 +409,67 @@ def student_opt_out(sid: str, body: Toggle, x_zt_role: str | None = Header(defau
     db.audit_append({"kind": "student_opt_out", "student_id": sid, "opt_out": body.on, "by_role": role})
     return {"student_id": sid, "analytics_opt_out": body.on}
 
+def _module_dict(r) -> dict:
+    return {"id": r["id"], "name": r["name"], "fail_rate": r["fail_rate"], "threshold": r["threshold"],
+            "students": r["students"], "cohort": r["cohort"], "alert": r["fail_rate"] > r["threshold"],
+            "credits": r["credits"], "semester": r["semester"], "teacher": r["teacher"],
+            "mentor": r["mentor"], "description": r["description"]}
+
 @app.get("/modules")
 def modules(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "modules")
     with db.conn() as c: rows = c.execute("SELECT * FROM modules ORDER BY fail_rate DESC").fetchall()
-    return [{"id": r["id"], "name": r["name"], "fail_rate": r["fail_rate"], "threshold": r["threshold"],
-             "students": r["students"], "cohort": r["cohort"], "alert": r["fail_rate"] > r["threshold"]} for r in rows]
+    return [_module_dict(r) for r in rows]
+
+# ---------------- courses & subjects management (2026-11-04) ----------------
+# Staff (STAFF = dean, assistant, teacher, mentor, developer) maintain the
+# course catalogue; students can read it via GET /modules but never write.
+# Codes are stored upper-case, matching the seeded catalogue (CS201, MA101…).
+def _check_module_numbers(threshold: float | None, credits: float | None):
+    if threshold is not None and not (0.0 <= threshold <= 1.0):
+        raise HTTPException(422, "threshold must be a fraction between 0 and 1 (it is compared against the fail rate)")
+    if credits is not None and credits < 0:
+        raise HTTPException(422, "credits cannot be negative")
+
+@app.post("/modules")
+def create_module(body: ModuleIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, STAFF, "add a course/subject")
+    code = body.code.strip().upper()
+    if not code: raise HTTPException(422, "course code is required")
+    if not body.name.strip(): raise HTTPException(422, "course name/title is required")
+    _check_module_numbers(body.threshold, body.credits)
+    with db.conn() as c:
+        if c.execute("SELECT id FROM modules WHERE id=?", (code,)).fetchone():
+            raise HTTPException(409, f"course code '{code}' already exists")
+        c.execute("INSERT INTO modules(id,name,fail_rate,threshold,students,cohort,credits,semester,teacher,mentor,description)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                  (code, body.name.strip(), 0.0, body.threshold, 0, body.cohort,
+                   body.credits, body.semester, body.teacher, body.mentor, body.description))
+        r = c.execute("SELECT * FROM modules WHERE id=?", (code,)).fetchone()
+    db.audit_append({"kind": "module_created", "module_id": code, "name": body.name.strip(), "by_role": role})
+    return _module_dict(r)
+
+@app.patch("/modules/{mid}")
+def update_module(mid: str, body: ModulePatch, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, STAFF, "edit a course/subject")
+    mid = mid.strip().upper()
+    with db.conn() as c:
+        r = c.execute("SELECT * FROM modules WHERE id=?", (mid,)).fetchone()
+    if not r: raise HTTPException(404, "module not found")
+    if body.code is not None and body.code.strip().upper() != mid:
+        raise HTTPException(422, "course code cannot be changed — students and deadlines reference it; add a new course instead")
+    updates = {k: v for k, v in body.model_dump().items() if k != "code" and v is not None}
+    if "name" in updates:
+        if not updates["name"].strip(): raise HTTPException(422, "course name/title cannot be empty")
+        updates["name"] = updates["name"].strip()
+    _check_module_numbers(updates.get("threshold"), updates.get("credits"))
+    if updates:
+        with db.conn() as c:
+            cols = ", ".join(f"{k}=?" for k in updates)  # keys come from the fixed ModulePatch model, never raw input
+            c.execute(f"UPDATE modules SET {cols} WHERE id=?", (*updates.values(), mid))
+            r = c.execute("SELECT * FROM modules WHERE id=?", (mid,)).fetchone()
+        db.audit_append({"kind": "module_updated", "module_id": mid, "fields": sorted(updates), "by_role": role})
+    return _module_dict(r)
 
 @app.get("/collision-radar")
 def collision_radar(x_zt_role: str | None = Header(default=None)):

@@ -45,7 +45,7 @@ def seed_if_empty():
     with db.conn() as c:
         if c.execute("SELECT COUNT(*) n FROM students").fetchone()["n"]:
             return False
-        c.executemany("INSERT INTO modules VALUES(?,?,?,?,?,?)", MODULES)
+        c.executemany("INSERT INTO modules(id,name,fail_rate,threshold,students,cohort) VALUES(?,?,?,?,?,?)", MODULES)
         for sid, alias, cohort, drop, mods in STUDENTS:
             c.execute("INSERT INTO students VALUES(?,?,?,?,?)", (sid, alias, cohort, drop, db.jdump(mods)))
         today = date.today()

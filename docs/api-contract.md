@@ -50,6 +50,45 @@ Contract objects now also carry `policy_citations` (matched rule key/value/sourc
 active compiled policy, falling back to built-in policy v1) and, for shadow proposers,
 `status: "SHADOW"` with `would_status` + `executed: false`.
 
+## Courses & Subjects management (2026-11-04)
+The course catalogue lives in the `modules` table; the module `id` IS the course code.
+| Method & path | Purpose | Roles |
+|---|---|---|
+| GET /modules | Full catalogue, ordered by fail rate (highest first) | all |
+| POST /modules | Add a course/subject to the catalogue | dean, assistant, teacher, mentor, developer |
+| PATCH /modules/{code} | Edit a course's catalogue details | dean, assistant, teacher, mentor, developer |
+
+Students can read the catalogue but can never create or edit courses (403, audited like
+every RBAC denial). There is deliberately **no DELETE**: module codes are referenced by
+student enrolments and deadlines, and the codebase has no soft-archive pattern — a course
+is corrected with PATCH, never removed.
+
+POST /modules body:
+```json
+{"code":"26CSE0104","name":"Source Code Management","cohort":"BSc-2027","threshold":0.20,
+ "credits":4.0,"semester":"3","teacher":"teacher-1","mentor":"mentor-1",
+ "description":"Git, branching and release workflows."}
+```
+Only `code` and `name` are required; `threshold` defaults to 0.20 (the seeded catalogue's
+alert threshold). Codes are normalised to upper case on write (`26cse0104` is stored as
+`26CSE0104`, matching the seeded codes). `fail_rate` and `students` are system-measured
+and are never accepted from staff — a new course starts at `fail_rate: 0.0, students: 0`.
+The response is the module object exactly as GET /modules returns it:
+`{id, name, fail_rate, threshold, students, cohort, alert, credits, semester, teacher,
+mentor, description}` (catalogue fields are `null` until set).
+
+PATCH /modules/{code} body: any subset of `{name, cohort, threshold, credits, semester,
+teacher, mentor, description}`. Fields sent as `null` are ignored (PATCH cannot clear a
+field), and an empty body is a no-op returning the current module. **The code itself is
+immutable** — it is the key student enrolments and deadlines reference; a body whose
+`code` differs from the path gets a 422 (create a new course instead).
+
+Errors (same `{"detail": ...}` shape as the rest of the API): duplicate code → **409**;
+unknown code on PATCH → **404** `module not found`; student/unknown role → **403**;
+missing or blank `code`/`name`, `threshold` outside 0–1, or negative `credits` → **422**.
+Every create/update writes an audit record (`module_created` / `module_updated`, with the
+caller's role), so catalogue changes are provable in the hash chain like everything else.
+
 ## Contract object
 ```json
 {"contract_id":"k-1042","proposer":"Dean","action":"request_tas",
