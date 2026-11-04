@@ -585,8 +585,7 @@ export default function Experience({ onEnter, onHome }) {
                   className="mt-12 font-mono text-[9.5px] tracking-[0.04em]"
                   style={{ color: 'rgba(241,240,217,0.34)' }}
                 >
-                  Brain model: BodyParts3D, © The Database Center for Life Science licensed under
-                  CC Attribution 4.0 International
+                  Brain model: Science Museum Group · CC0
                 </p>
               )}
             </div>
@@ -606,8 +605,7 @@ export default function Experience({ onEnter, onHome }) {
             className="hidden max-w-[44ch] text-center font-mono text-[9.5px] leading-relaxed tracking-[0.04em] lg:block"
             style={{ color: 'rgba(241,240,217,0.34)' }}
           >
-            Brain model: BodyParts3D, © The Database Center for Life Science licensed under CC
-            Attribution 4.0 International
+            Brain model: Science Museum Group · CC0
           </p>
           <p
             className="hidden font-mono text-[11px] uppercase tracking-[0.24em] sm:block"
