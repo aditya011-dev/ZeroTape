@@ -11,10 +11,12 @@ import { proceduralBrain, loadBrainFromURL } from './brain-source'
 // each core riding inside its rope — while the text builds and swaps
 // word by word and a film-style HUD tracks every agent's status.
 //
-// Beat map (f = continuous scroll focus, beat i centred at i + 0.5):
+// Beat map (f = continuous scroll focus, beat i centred at i + 0.5;
+// on-screen numbers are 1-based, so index i displays as i + 1):
 //   0 brain hero · 1 the six agents · 2 watching · 3–4 the grade slide
 //   5–6 the collision · 7–8 the failing module · 9–10 the unfair rule
-//   11–12 the long wait · 13 nothing slips · 14 see it live
+//   11–12 the long wait · 13 nothing slips · 14 the letter (Z finale)
+//   15 the guide · 16 see it live
 
 const REDUCED =
   typeof window !== 'undefined' &&
@@ -152,6 +154,20 @@ const BEATS = [
     phrases: [[G([A('Nothing'), 'slips.'])]],
   },
   {
+    group: 'THE LETTER',
+    label: 'The letter',
+    phrases: [
+      [G(['One', 'letter.'])],
+      [G([A('ZeroTape.')])],
+    ],
+  },
+  {
+    group: 'THE GUIDE',
+    label: 'The guide',
+    guide: true,
+    phrases: [[G(['Know', 'your', 'way']), G([A('inside.')])]],
+  },
+  {
     group: 'SEE IT LIVE',
     label: 'See it live',
     align: 'center',
@@ -160,6 +176,19 @@ const BEATS = [
   },
 ]
 const BEAT_COUNT = BEATS.length
+
+// The guide beat's plain-words tour of the inside (name — six-word job).
+// Hierarchy: Dean at the top, then Mentor ≥ Teacher, then Student;
+// the Dean's Assistant is the Dean's-office role, outside the chain;
+// the System Controller is the machine's own role.
+const GUIDE_ROWS = [
+  ['Dean', 'sees what needs deciding'],
+  ["Dean's Assistant", 'runs the daily queue'],
+  ['Mentor', 'watches over their students'],
+  ['Teacher', 'uploads work, tracks classes'],
+  ['Student', 'sees only their own story'],
+  ['System Controller', 'watches the whole machine'],
+]
 
 /* ------------------------- world choreography ------------------------ */
 function computeTargets(f) {
@@ -219,8 +248,19 @@ function computeTargets(f) {
   t.tight = res
   t.orbitAmp = ss(f, 13.0, 13.7)
   for (let i = 0; i < 6; i++) t.glow[i] += (1.0 - t.glow[i]) * res
-  // Beat 14 — the CTA holds the resolved state.
-  if (f > 13.6) t.global = 0.95
+  // Beat 14 — the letter: the braid loosens and every fibre streams
+  // into a giant Z, drawn stroke by stroke (top bar → diagonal →
+  // bottom bar) as the beat scrolls; ribbons fade as it takes over.
+  const zIn = ss(f, 13.6, 14.3)
+  const zOut = ss(f, 15.7, 16.4)
+  t.zForm = zIn * (1 - zOut)
+  t.zDraw = ss(f, 13.72, 14.78)
+  t.tight = res * (1 - t.zForm)
+  t.orbitAmp = ss(f, 13.0, 13.7) * (1 - zIn)
+  // Beat 15 — the guide: the letter softens into a dim backdrop.
+  t.zGlow = 1.15 - 0.82 * ss(f, 14.7, 15.4)
+  // Beat 16 — the CTA holds the resolved state.
+  if (f > 15.6) t.global = 0.95
   for (let i = 0; i < 6; i++) t.glow[i] = Math.min(t.glow[i], 1.45)
   return t
 }
@@ -234,6 +274,8 @@ const PULSES = [
   [10.14, (w) => w.pulseCore(5)],
   [10.36, (w) => w.pulseCore(0)],
   [12.16, (w) => { w.fireSpark(); [0, 1, 2, 3, 4, 5].forEach((i) => setTimeout(() => w.pulseCore(i), i * 70)) }],
+  // the letter is drawn: the six cores pulse in turn at their anchors
+  [14.62, (w) => { [0, 1, 2, 3, 4, 5].forEach((i) => setTimeout(() => w.pulseCore(i), i * 80)) }],
 ]
 
 /* ------------------------------- HUD --------------------------------- */
@@ -314,6 +356,7 @@ export default function Experience({ onEnter, onHome }) {
   const canvasRef = useRef(null)
   const worldRef = useRef(null)
   const blockRefs = useRef([])
+  const guideRowRefs = useRef([])
   const wordRefs = useRef(BEATS.map((b) => b.phrases.map(() => [])))
   const hintRef = useRef(null)
   const hudRef = useRef(null)
@@ -381,17 +424,26 @@ export default function Experience({ onEnter, onHome }) {
             el.style.transform = st.transform
           }
         }
+        if (BEATS[b].guide) {
+          for (let ri = 0; ri < GUIDE_ROWS.length; ri++) {
+            const row = guideRowRefs.current[ri]
+            if (!row) continue
+            const rowIn = ss(f, b + 0.12 + ri * 0.05, b + 0.28 + ri * 0.05)
+            row.style.opacity = (rowIn * bo).toFixed(3)
+            row.style.transform = `translateY(${((1 - rowIn) * 12).toFixed(1)}px)`
+          }
+        }
       }
       if (hintRef.current) {
         hintRef.current.style.opacity = (blockOpacity(f, 0) * (1 - ss(f, 0.4, 0.65))).toFixed(3)
       }
       if (scrimRef.current) {
-        scrimRef.current.style.opacity = (0.92 * ss(f, 13.55, 14.1)).toFixed(3)
+        scrimRef.current.style.opacity = (0.92 * ss(f, 15.55, 16.1)).toFixed(3)
       }
       if (ctaRef.current) {
         ctaRef.current.style.pointerEvents = blockOpacity(f, BEAT_COUNT - 1) > 0.5 ? 'auto' : 'none'
       }
-      const hudO = ss(f, 1.55, 2.05) * (1 - ss(f, 13.7, 14.15))
+      const hudO = ss(f, 1.55, 2.05) * (1 - ss(f, 15.7, 16.15))
       if (hudRef.current) hudRef.current.style.opacity = hudO.toFixed(3)
       if (railRef.current) railRef.current.style.opacity = hudO.toFixed(3)
 
@@ -417,7 +469,7 @@ export default function Experience({ onEnter, onHome }) {
     window.scrollTo({ top: target * 1.2 * window.innerHeight, behavior: 'smooth' })
   }
 
-  const displayBeat = Math.max(1, hud.beat)
+  const displayBeat = hud.beat + 1 // on-screen numbering is 1-based
 
   return (
     <div
@@ -500,7 +552,9 @@ export default function Experience({ onEnter, onHome }) {
                   ? 'mx-auto w-full max-w-5xl px-6 text-center'
                   : 'w-full pl-[6vw] pr-6 lg:pl-[9vw]'
               }
-              style={{ paddingBottom: '7vh' }}
+              // the guide's six rows run tall — lift the block so the
+              // last rows clear the agents HUD at bottom-left
+              style={{ paddingBottom: beat.guide ? '17vh' : '7vh' }}
             >
               <p
                 className="font-mono text-[11px] font-medium uppercase tracking-[0.3em]"
@@ -509,7 +563,7 @@ export default function Experience({ onEnter, onHome }) {
                 <span
                   className={`mr-3 inline-block h-px w-8 translate-y-[-3px] bg-signal ${beat.align === 'center' ? 'hidden' : ''}`}
                 />
-                {b === 0 ? beat.kicker : `${String(b).padStart(2, '0')} / ${beat.group}`}
+                {b === 0 ? beat.kicker : `${String(b + 1).padStart(2, '0')} / ${beat.group}`}
               </p>
               <div
                 className="relative mt-6 font-grotesk font-semibold"
@@ -560,6 +614,30 @@ export default function Experience({ onEnter, onHome }) {
                   </div>
                 ))}
               </div>
+              {beat.guide && (
+                <div className="mt-9 w-full max-w-xl">
+                  {GUIDE_ROWS.map(([name, job], ri) => (
+                    <div
+                      key={name}
+                      ref={(el) => { guideRowRefs.current[ri] = el }}
+                      className="flex items-baseline gap-3 py-[7px] text-[15px] leading-none"
+                      style={{ opacity: 0 }}
+                    >
+                      <span
+                        className="inline-block h-[7px] w-[7px] shrink-0 translate-y-[-1px] rounded-full"
+                        style={{ backgroundColor: '#BFFF3C', boxShadow: '0 0 7px rgba(191,255,60,0.55)' }}
+                      />
+                      <span
+                        className="w-44 shrink-0 font-grotesk font-medium"
+                        style={{ color: 'rgba(241,240,217,0.92)' }}
+                      >
+                        {name}
+                      </span>
+                      <span style={{ color: 'rgba(241,240,217,0.55)' }}>{job}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {beat.cta && (
                 <div
                   ref={ctaRef}
@@ -733,7 +811,8 @@ export default function Experience({ onEnter, onHome }) {
         <span className="sr-only">
           Six agents watch over a semester. The brain unravels into six ropes as five failures are
           caught: a grade slide, a deadline collision, a failing module, an unfair rule and a long
-          wait. Nothing slips.
+          wait. Nothing slips. The fibres then form the letter Z, a guide names every role inside,
+          and the story ends with an invitation to see it run live.
         </span>
       </main>
     </div>

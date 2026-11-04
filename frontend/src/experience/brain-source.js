@@ -151,7 +151,7 @@ function surfPoint(theta, phi) {
 export function proceduralBrain() {
   const rand = mulberry32(1337)
   const contourSegs = []
-  const SLICES = 108
+  const SLICES = 128
   const SEG = 132
   for (let sIdx = 0; sIdx < SLICES; sIdx++) {
     const y = -RADII[1] * 0.98 + (sIdx / (SLICES - 1)) * RADII[1] * 1.96
@@ -170,7 +170,7 @@ export function proceduralBrain() {
   }
   // surface fibres: short arcs hugging the surface along contour flow
   const fibreSegs = []
-  const NF = 1400
+  const NF = 2000
   for (let i = 0; i < NF; i++) {
     const theta = Math.acos(2 * rand() - 1)
     const phi = rand() * Math.PI * 2
@@ -185,7 +185,7 @@ export function proceduralBrain() {
   }
   // surface points
   const points = []
-  const NP = 2400
+  const NP = 3200
   for (let i = 0; i < NP; i++) {
     const theta = Math.acos(2 * rand() - 1)
     const phi = rand() * Math.PI * 2
@@ -354,7 +354,7 @@ export function brainFromOBJ(text) {
   // --- contour loops: intersect every triangle with horizontal planes.
   // Triangles are bucketed by the planes their Y-extent spans, so even a
   // 200k-tri mesh slices quickly.
-  const PLANES = 168
+  const PLANES = 230
   const buckets = Array.from({ length: PLANES }, () => [])
   for (let f = 0; f < faces.length; f += 3) {
     const a = tri(f, 0)
@@ -374,7 +374,7 @@ export function brainFromOBJ(text) {
     out.push(a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t)
   }
   const contourSegs = []
-  const MAXSEG_PER_PLANE = 580
+  const MAXSEG_PER_PLANE = 780
   for (let i = 0; i < PLANES; i++) {
     const y = yMin + ((i + 0.5) / PLANES) * ySpan
     const segs = []
@@ -441,13 +441,13 @@ export function brainFromOBJ(text) {
     ]
   }
   const points = []
-  const NP = 4300
+  const NP = 6000
   for (let i = 0; i < NP; i++) {
     const p = bary(sampleTri())
     points.push(p[0], p[1], p[2])
   }
   const fibreSegs = []
-  const NF = 2600
+  const NF = 4200
   for (let i = 0; i < NF; i++) {
     const f = sampleTri()
     const [px, py, pz, a, b, c] = bary(f)

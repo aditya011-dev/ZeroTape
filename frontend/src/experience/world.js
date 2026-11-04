@@ -32,7 +32,7 @@ const ROPE_COLORS = [
 ]
 const EMERALD = [0.3, 0.82, 0.36] // unified brain green
 const SPLIT_DIR = [-1, -0.72, -0.34, 0.34, 0.72, 1]
-const CORE_SIZE = [1.0, 0.9, 0.95, 0.9, 0.85, 1.32] // Auditor largest
+const CORE_SIZE = [1.25, 1.125, 1.1875, 1.125, 1.0625, 1.65] // ×1.25 presence; Auditor largest
 const CORE_HOME_Y = [0.62, 0.18, -0.3, 0.82, -0.68, 0.4]
 
 const ROPE_TOP = 1.62
@@ -57,23 +57,77 @@ function ropeCentreLocal(i, y) {
   return [Math.cos(ang) * r, Math.sin(ang) * r]
 }
 
+/* ------------------------- the letter Z ------------------------------ */
+// Finale formation: every fibre streams to a point on a giant Z drawn
+// centre-frame. The Z box is derived ONLY from the viewport aspect, so
+// buildStrandData (geometry) and layout() (core anchors) always agree.
+function zLayout(aspect) {
+  const halfW = aspect * HALF_H
+  const s = clamp(halfW / 1.9, 0.34, 1)
+  const cx = halfW > 1 ? 0.3 : halfW * 0.16
+  return { cx, cy: 0.02, w: 1.24 * s, h: 1.52 * s }
+}
+// Point at arc-length parameter t ∈ [0,1] along the three strokes:
+// top bar (left→right), diagonal (top-right→bottom-left), bottom bar.
+function zPathPoint(zl, t) {
+  const diag = Math.hypot(zl.w, zl.h)
+  const total = zl.w * 2 + diag
+  let d = clamp(t, 0, 1) * total
+  if (d < zl.w) return [zl.cx - zl.w / 2 + d, zl.cy + zl.h / 2]
+  d -= zl.w
+  if (d < diag) {
+    const k = d / diag
+    return [zl.cx + zl.w / 2 - k * zl.w, zl.cy + zl.h / 2 - k * zl.h]
+  }
+  d -= diag
+  return [zl.cx - zl.w / 2 + d, zl.cy - zl.h / 2]
+}
+// Where the six cores rest on the finished letter (stroke corners and
+// the diagonal's thirds), in the same agent order as everywhere else.
+const Z_ANCHOR_LOCAL = [
+  [-0.5, 0.5], // Dean — top-left corner
+  [0.5, 0.5], // Mentor — top-right corner (diagonal start)
+  [0.167, 0.167], // Teacher — diagonal, first third
+  [-0.167, -0.167], // Student — diagonal, second third
+  [-0.5, -0.5], // Dean's Assistant — bottom-left corner
+  [0.5, -0.5], // Auditor — bottom-right: where the pen lands
+]
+function zAnchorWorld(zl, i) {
+  const a = Z_ANCHOR_LOCAL[i]
+  return [zl.cx + a[0] * zl.w, zl.cy + a[1] * zl.h, 0.06]
+}
+
 /* ----------------------------- geometry ------------------------------ */
-// Strand vertex: aBrain(3) aRope(3) aColor(3) aData(4) = 13 floats.
+// Strand vertex: aBrain(3) aRope(3) aColor(3) aData(4) aZ(3) aZS(1) = 17.
 // aRope.x/z are offsets FROM THE ROPE AXIS (shader adds uAxisX).
 // aData = [stagger, ropeIndex (-1 = static arc), along, sparkDist]
+// aZ/aZS = the finale letter: world-space target point + arc parameter.
 
 function buildStrandData(brain, W, H) {
   const rand = mulberry32(20240 + brain.contourSegs.length)
   const q = clamp(W / 1400, 0.45, 1)
   const line = []
   const size = brain.size
-  const push = (arr, bp, rp, col, stag, rope, along, dist) => {
+  const zl = zLayout(W / H)
+  const push = (arr, bp, rp, col, stag, rope, along, dist, zp, zs) => {
     arr.push(
       bp[0], bp[1], bp[2],
       rp[0], rp[1], rp[2],
       col[0], col[1], col[2],
       stag, rope, along, dist,
+      zp[0], zp[1], zp[2], zs,
     )
+  }
+  // a Z target near arc parameter s: the exact path point plus a small
+  // perpendicular fuzz, so the letter is a fibre bundle, not a wire
+  const zFor = (s, fuzz) => {
+    const p = zPathPoint(zl, s)
+    const ja = rand() * Math.PI * 2
+    const jr = fuzz * (0.3 + rand() * 0.7)
+    return {
+      pos: [p[0] + Math.cos(ja) * jr, p[1] + Math.sin(ja) * jr, (rand() - 0.5) * 0.07],
+      s,
+    }
   }
   const ropeTargetFor = (bx, by, bz, jitter) => {
     // which rope claims this brain vertex? by azimuth sector
@@ -124,9 +178,14 @@ function buildStrandData(brain, W, H) {
       const db = Math.hypot(b[0], b[1], b[2]) / 0.85
       const sm = stagFor(mid[1]) // one stagger per segment: never torn mid-morph
       // along = -1 flags brain material: it dims hard once it has become
-      // rope filler, so the ribbons + rope fibres carry the rope state
-      push(line, a, ra.pos, mkCol(ra.rope), sm, ra.rope, -1, da)
-      push(line, b, rb.pos, mkCol(rb.rope), sm, rb.rope, -1, db)
+      // rope filler, so the ribbons + rope fibres carry the rope state.
+      // Finale: both endpoints share one Z arc parameter (± a hair), so
+      // segments land on the letter as short strokes, never stretched.
+      const zs = rand()
+      const za = zFor(zs, 0.02)
+      const zb = zFor(zs + (rand() - 0.5) * 0.003, 0.02)
+      push(line, a, ra.pos, mkCol(ra.rope), sm, ra.rope, -1, da, za.pos, za.s)
+      push(line, b, rb.pos, mkCol(rb.rope), sm, rb.rope, -1, db, zb.pos, zb.s)
     }
   }
   addSegs(brain.contourSegs, true)
@@ -145,10 +204,20 @@ function buildStrandData(brain, W, H) {
       (EMERALD[1] * 0.95 + 0.05) * lowDim,
       EMERALD[2] * 0.9 * lowDim,
     ]
-    push(line, p, rt.pos, col, stagFor(p[1]), rt.rope, -1, Math.hypot(p[0], p[1], p[2]) / 0.85)
+    const zp = zFor(rand(), 0.032)
+    // pushed TWICE: a true zero-length segment. A single push would
+    // pair this vertex with the NEXT point in the LINES draw and
+    // string a long chord between two unrelated surface points —
+    // invisible inside the brain's volume, glaring once the fibres
+    // collapse onto the letter's open strokes.
+    push(line, p, rt.pos, col, stagFor(p[1]), rt.rope, -1, Math.hypot(p[0], p[1], p[2]) / 0.85, zp.pos, zp.s)
+    push(line, p, rt.pos, col, stagFor(p[1]), rt.rope, -1, Math.hypot(p[0], p[1], p[2]) / 0.85, zp.pos, zp.s)
   }
 
   // -- rope fibres: helical wraps around each rope's centreline.
+  // Two layers: the main wrap (twist +) and a finer counter-twist wrap
+  // (twist −, tighter radius) — together they read as braided
+  // micro-texture instead of a smooth tube.
   const anchorFor = (i, jr) => {
     const az = i * (Math.PI / 3) + 0.5
     const dir = [Math.cos(az) * 0.55, -0.82, Math.sin(az) * 0.55 + 0.3]
@@ -159,14 +228,15 @@ function buildStrandData(brain, W, H) {
       ((dir[2] / dl) * size[2]) / 2 * 0.94 + (rand() - 0.5) * jr,
     ]
   }
-  const fibresPer = Math.round(9 * q)
   const ptsPer = W < 700 ? 46 : 64
-  for (let i = 0; i < 6; i++) {
-    for (let f = 0; f < fibresPer; f++) {
-      const phase = (f / fibresPer) * Math.PI * 2 + i * 1.7
+  const addWrapLayer = (i, per, wr, twistRate, colMul) => {
+    for (let f = 0; f < per; f++) {
+      const phase = (f / per) * Math.PI * 2 + i * 1.7 + twistRate
       const anchor = anchorFor(i, 0.09)
-      const col = ROPE_COLORS[i]
+      const rc = ROPE_COLORS[i]
+      const col = [rc[0] * colMul, rc[1] * colMul, rc[2] * colMul]
       const baseStag = 0.06 + rand() * 0.1 // one stagger per fibre, graded by station below
+      const sBase = rand() // this fibre's home on the finale letter
       let prev = null
       for (let j = 0; j < ptsPer; j++) {
         const t = j / (ptsPer - 1)
@@ -192,8 +262,7 @@ function buildStrandData(brain, W, H) {
         const bx = ty * 0 - tz * wy
         const by = tz * wx - tx * 0
         const bz = tx * wy - ty * wx
-        const wa = y * 10.5 + phase
-        const wr = 0.048
+        const wa = y * twistRate + phase
         const p = [
           cx + Math.cos(wa) * wr * wx + Math.sin(wa) * wr * bx,
           y + Math.cos(wa) * wr * wy + Math.sin(wa) * wr * by,
@@ -203,6 +272,7 @@ function buildStrandData(brain, W, H) {
         // (per-station stem, like the ribbons) + a stagger that grows
         // along the fibre — mid-morph the fibre stretches along its own
         // length instead of fanning/tearing from a single point
+        const zs = clamp(sBase + (t - 0.5) * 0.012, 0, 1)
         const vert = {
           bp: [
             anchor[0] * (1 - t * 0.3),
@@ -213,14 +283,19 @@ function buildStrandData(brain, W, H) {
           stag: baseStag + t * 0.3,
           along: t,
           dist: t * 1.18,
+          zp: zFor(zs, 0.024),
         }
         if (prev) {
-          push(line, prev.bp, prev.pos, col, prev.stag, i, prev.along, prev.dist)
-          push(line, vert.bp, vert.pos, col, vert.stag, i, vert.along, vert.dist)
+          push(line, prev.bp, prev.pos, col, prev.stag, i, prev.along, prev.dist, prev.zp.pos, prev.zp.s)
+          push(line, vert.bp, vert.pos, col, vert.stag, i, vert.along, vert.dist, vert.zp.pos, vert.zp.s)
         }
         prev = vert
       }
     }
+  }
+  for (let i = 0; i < 6; i++) {
+    addWrapLayer(i, Math.round(14 * q), 0.048, 10.5, 1) // main wrap
+    addWrapLayer(i, Math.round(9 * q), 0.03, -8.2, 0.8) // fine counter-twist
   }
 
   // -- orbital arcs: vast faint circles sweeping off-frame (static).
@@ -236,8 +311,9 @@ function buildStrandData(brain, W, H) {
       const a = arc.a0 + ((arc.a1 - arc.a0) * j) / N
       const p = [arc.cx + Math.cos(a) * arc.r, arc.cy + Math.sin(a) * arc.r, -0.4]
       if (prev) {
-        push(line, prev, prev, [0.35, 0.75, 0.4], 0, -1, 0, 0)
-        push(line, p, p, [0.35, 0.75, 0.4], 0, -1, 0, 0)
+        // arcs are scenery: aZS = 9 means they never join the letter
+        push(line, prev, prev, [0.35, 0.75, 0.4], 0, -1, 0, 0, prev, 9)
+        push(line, p, p, [0.35, 0.75, 0.4], 0, -1, 0, 0, p, 9)
       }
       prev = p
     }
@@ -249,7 +325,7 @@ function buildStrandData(brain, W, H) {
 function buildRibbonData(brain, W) {
   const rand = mulberry32(777)
   const q = clamp(W / 1400, 0.45, 1)
-  const stations = W < 700 ? 56 : 84
+  const stations = W < 700 ? 72 : 118
   const verts = []
   const ranges = {}
   const size = brain.size
@@ -385,6 +461,8 @@ attribute vec3 aBrain;
 attribute vec3 aRope;
 attribute vec3 aColor;
 attribute vec4 aData;
+attribute vec3 aZ;
+attribute float aZS;
 uniform float uTime;
 uniform float uUnravel;
 uniform vec2 uMouse;
@@ -414,6 +492,12 @@ uniform float uCross[6];
 uniform float uFlicker[6];
 uniform float uSplitDir[6];
 uniform float uXOff;
+uniform float uZ;
+uniform float uZDraw;
+uniform float uZGlow;
+uniform vec3 uBurnPos;
+uniform float uBurn;
+uniform float uBurnRad;
 varying vec3 vColor;
 varying float vBright;
 varying float vFog;
@@ -498,6 +582,33 @@ void main() {
     float w = aData.w - uSparkT * 1.45;
     bright += exp(-w * w * 26.0) * 1.05 * max(0.0, 1.0 - uSparkT * 0.45);
   }
+  // finale: stream into the letter Z (all non-arc material; aZS = 9
+  // marks scenery that never joins). Formation is scroll-driven:
+  // a fibre lands once the draw head has passed its arc parameter.
+  float zMixF = 0.0;
+  if (uZ > 0.001 && rope > -0.5) {
+    // pen front: uZDraw runs 8% long so the LAST fibres (aZS = 1)
+    // still land fully — a smoothstep window centred on aZS would
+    // leave the letter's tail forever half-formed
+    float fw = clamp((uZDraw * 1.08 - aZS) / 0.07, 0.0, 1.0);
+    float formed = fw * fw * (3.0 - 2.0 * fw);
+    zMixF = uZ * formed;
+    if (zMixF > 0.001) {
+      pos = mix(pos, aZ, zMixF);
+      float zb = uGlobal * uZGlow * (0.9 + 0.25 * sin(uTime * 0.7 + aZS * 24.0));
+      float head = exp(-pow((uZDraw * 1.08 - aZS) * 7.0, 2.0)) * step(aZS, uZDraw * 1.08 + 0.04);
+      zb += head * 1.15 * uZ;
+      bright = mix(bright, zb, zMixF);
+    }
+  }
+  // the burn: fibres near the flaring core catch fire — distance
+  // falloff keeps it a local fire inside a green world
+  float bw = 0.0;
+  if (uBurn > 0.001) {
+    float bd = distance(pos, uBurnPos);
+    bw = uBurn * (1.0 - smoothstep(uBurnRad * 0.3, uBurnRad, bd));
+    bright *= 1.0 + bw * 0.9;
+  }
   // depth shading + fog
   bright *= 0.36 + 0.88 * smoothstep(-1.05, 1.05, pos.z);
   // body pass (uMode 2): only brain material, only while it is brain
@@ -506,11 +617,24 @@ void main() {
   // gentle perspective
   pos.xy *= 1.0 + pos.z * 0.085;
   vColor = aColor;
+  if (zMixF > 0.001) {
+    vec3 zGrad = mix(vec3(0.30, 0.82, 0.36), vec3(0.749, 1.0, 0.235), aZS);
+    vColor = mix(vColor, zGrad, zMixF * 0.5);
+  }
+  if (bw > 0.001) {
+    vec3 burnRamp = mix(vec3(1.0, 0.50, 0.10), vec3(1.0, 0.20, 0.02), clamp(bw * 1.35, 0.0, 1.0));
+    vColor = mix(vColor, burnRamp, clamp(bw, 0.0, 1.0) * 0.95);
+  }
   vBright = bright;
   gl_Position = vec4(pos.x / uHalfW + uXOff, pos.y / uHalfH, 0.0, 1.0);
   if (uMode > 0.5) {
     float ps = uPx * (3.2 + 6.0 * min(bright, 1.3) / 1.3) * (0.7 + 0.6 * fract(aData.x * 7.31));
-    if (aData.y > -0.5) ps *= mix(1.0, 0.45, u * step(aData.z, -0.5));
+    if (aData.y > -0.5) {
+      ps *= mix(1.0, 0.45, u * step(aData.z, -0.5));
+      // brain state: smaller, tighter dots — fine striations that read
+      // as individual fibres, not a soft halo (glow stays in the lines)
+      ps *= 1.0 - 0.38 * step(aData.z, -0.5) * (1.0 - u);
+    }
     gl_PointSize = ps;
   }
 }
@@ -562,6 +686,11 @@ uniform float uCross[6];
 uniform float uFlicker[6];
 uniform float uSplitDir[6];
 uniform float uXOff;
+uniform float uZ;
+uniform float uZDraw;
+uniform vec3 uBurnPos;
+uniform float uBurn;
+uniform float uBurnRad;
 varying vec3 vColor;
 varying float vBright;
 varying float vFog;
@@ -605,10 +734,23 @@ void main() {
     float w = aData.w - uSparkT * 1.45;
     bright += exp(-w * w * 26.0) * 0.8 * max(0.0, 1.0 - uSparkT * 0.45);
   }
+  // finale: the ribbons yield as the fibre letter takes over
+  bright *= 1.0 - uZ * (0.3 + 0.7 * uZDraw) * 1.0;
+  // the burn reaches the ribbons too (weaker — they are the thick core)
+  float bw = 0.0;
+  if (uBurn > 0.001) {
+    float bd = distance(pos, uBurnPos);
+    bw = uBurn * (1.0 - smoothstep(uBurnRad * 0.3, uBurnRad, bd));
+    bright *= 1.0 + bw * 0.7;
+  }
   bright *= 0.36 + 0.88 * smoothstep(-1.05, 1.05, pos.z);
   vFog = smoothstep(0.12, -0.85, pos.z);
   pos.xy *= 1.0 + pos.z * 0.085;
   vColor = aColor;
+  if (bw > 0.001) {
+    vec3 burnRamp = mix(vec3(1.0, 0.50, 0.10), vec3(1.0, 0.20, 0.02), clamp(bw * 1.35, 0.0, 1.0));
+    vColor = mix(vColor, burnRamp, clamp(bw, 0.0, 1.0) * 0.9);
+  }
   vBright = bright;
   vEdge = aEdge;
   gl_Position = vec4(pos.x / uHalfW + uXOff, pos.y / uHalfH, 0.0, 1.0);
@@ -741,13 +883,14 @@ function makeProgram(gl, vsSrc, fsSrc, extraUniforms = []) {
     'uBrainC', 'uRise', 'uRot', 'uAxisX', 'uSpin', 'uTight', 'uOrbitAmp', 'uOrbitA',
     'uMode', 'uPx', 'uHalfW', 'uHalfH', 'uIntensity', 'uSprite', 'uTint', 'uXOff',
     'uBrainBoost', 'uBrainScale',
+    'uZ', 'uZDraw', 'uZGlow', 'uBurnPos', 'uBurn', 'uBurnRad',
     'uAspect', 'uMouseN', 'uColor', 'uAlpha',
     'uGlow[0]', 'uDim[0]', 'uFade[0]', 'uSplit[0]', 'uCross[0]', 'uFlicker[0]', 'uSplitDir[0]',
     ...extraUniforms,
   ]
   for (const n of names) U[n.replace('[0]', '')] = gl.getUniformLocation(p, n)
   const A = {}
-  for (const n of ['aPos', 'aBrain', 'aRope', 'aColor', 'aData', 'aEdge', 'aPrm', 'aSeed']) {
+  for (const n of ['aPos', 'aBrain', 'aRope', 'aColor', 'aData', 'aEdge', 'aPrm', 'aSeed', 'aZ', 'aZS']) {
     A[n] = gl.getAttribLocation(p, n)
   }
   return { p, U, A }
@@ -791,6 +934,9 @@ export function defaultTargets() {
     timeScale: 1,
     tight: 0,
     orbitAmp: 0,
+    zForm: 0, // finale: 0 = ropes, 1 = fibres formed into the letter Z
+    zDraw: 0, // finale: progressive draw of the letter, 0..1 by arc length
+    zGlow: 1, // finale: letter brightness (dims to a backdrop for the guide)
   }
 }
 
@@ -834,6 +980,10 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
   const corePos = Array.from({ length: 6 }, () => [0, 0, 0])
   const trails = Array.from({ length: 6 }, () => [])
   const rings = [] // {i, t}
+  // the burn: follows the strongest flare (featured core), smoothed
+  let burnS = 0
+  let burnPos = [0, 0, 0]
+  let burnRad = 0.55
 
   /* GL resources */
   let progs = null
@@ -853,7 +1003,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     // hero presence: the brain form renders ~21% larger on desktop
     // (≈46% of frame width); phone keeps close to the original crop
     const brainScale = W < 700 ? 1.04 : 1.21
-    return { aspect, halfW, axisX, brainC, brainScale }
+    return { aspect, halfW, axisX, brainC, brainScale, zl: zLayout(aspect) }
   }
 
   function buildAll() {
@@ -918,6 +1068,14 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     gl.uniform1f(U.uHalfW, lay.halfW)
     gl.uniform1f(U.uHalfH, HALF_H)
     gl.uniform1f(U.uPx, dpr * (H / 900))
+    if (U.uZ) gl.uniform1f(U.uZ, cur.zForm)
+    if (U.uZDraw) gl.uniform1f(U.uZDraw, cur.zDraw)
+    // phone: the same fibre count lands in a much smaller letter —
+    // damp the letter's brightness so the strokes don't saturate
+    if (U.uZGlow) gl.uniform1f(U.uZGlow, cur.zGlow * (W < 700 ? 0.34 : 1))
+    if (U.uBurnPos) gl.uniform3f(U.uBurnPos, burnPos[0], burnPos[1], burnPos[2])
+    if (U.uBurn) gl.uniform1f(U.uBurn, burnS)
+    if (U.uBurnRad) gl.uniform1f(U.uBurnRad, burnRad)
     gl.uniform1fv(U.uGlow, cur.glow)
     gl.uniform1fv(U.uDim, cur.dim)
     gl.uniform1fv(U.uFade, cur.fade)
@@ -988,6 +1146,16 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
           w0 * spot[2] + w1 * p1[2] + w2 * p2[2] + w3 * home[2],
         ]
       }
+      // finale: glide from the rope home onto the letter's anchors
+      if (cur.zForm > 0.001) {
+        const zw = smooth01(clamp(cur.zForm * 1.12 - i * 0.02, 0, 1))
+        const za = zAnchorWorld(lay.zl, i)
+        pos = [
+          pos[0] + (za[0] - pos[0]) * zw,
+          pos[1] + (za[1] - pos[1]) * zw,
+          pos[2] + (za[2] - pos[2]) * zw,
+        ]
+      }
       corePos[i] = pos
       // trail
       const tr = trails[i]
@@ -1000,24 +1168,39 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
   }
   function flareEnv(i) {
     const t = pulseT[i]
-    if (t > 1.2) return cur.coreFlare[i] * 0.6
+    if (t > 1.2) return cur.coreFlare[i]
     const ph = t / 1.2
     // attack with overshoot, long settle — choreographed, never linear
     const hump = Math.sin(Math.min(ph * 3.4, Math.PI)) * (1 - ph) ** 1.15
-    return clamp(hump * 1.15 + cur.coreFlare[i] * 0.6, 0, 1.4)
+    return clamp(hump * 1.15 + cur.coreFlare[i], 0, 1.3)
+  }
+  // the burn ramp for a core's own colour: agent green → orange →
+  // hot red-orange as the flare (b: 0..1) rises; cools back as it falls
+  function burnColFor(base, b) {
+    if (b <= 0.02) return base
+    const t = Math.min(1, b * 1.1)
+    return [
+      base[0] + (1.0 - base[0]) * t,
+      base[1] + (0.5 - 0.3 * b - base[1]) * t,
+      base[2] + (0.1 - 0.08 * b - base[2]) * t,
+    ]
   }
 
   /* ------------------------------ drawing ---------------------------- */
   function bindStrandAttribs(A) {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufStrand)
     gl.enableVertexAttribArray(A.aBrain)
-    gl.vertexAttribPointer(A.aBrain, 3, gl.FLOAT, false, 52, 0)
+    gl.vertexAttribPointer(A.aBrain, 3, gl.FLOAT, false, 68, 0)
     gl.enableVertexAttribArray(A.aRope)
-    gl.vertexAttribPointer(A.aRope, 3, gl.FLOAT, false, 52, 12)
+    gl.vertexAttribPointer(A.aRope, 3, gl.FLOAT, false, 68, 12)
     gl.enableVertexAttribArray(A.aColor)
-    gl.vertexAttribPointer(A.aColor, 3, gl.FLOAT, false, 52, 24)
+    gl.vertexAttribPointer(A.aColor, 3, gl.FLOAT, false, 68, 24)
     gl.enableVertexAttribArray(A.aData)
-    gl.vertexAttribPointer(A.aData, 4, gl.FLOAT, false, 52, 36)
+    gl.vertexAttribPointer(A.aData, 4, gl.FLOAT, false, 68, 36)
+    gl.enableVertexAttribArray(A.aZ)
+    gl.vertexAttribPointer(A.aZ, 3, gl.FLOAT, false, 68, 52)
+    gl.enableVertexAttribArray(A.aZS)
+    gl.vertexAttribPointer(A.aZS, 1, gl.FLOAT, false, 68, 64)
   }
   function bindRibbonAttribs(A) {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufRibbon)
@@ -1049,7 +1232,24 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     gl.blendFunc(gl.ONE, gl.ONE)
     gl.activeTexture(gl.TEXTURE0)
 
-    const strandCount = strand.lineVerts.length / 13
+    const strandCount = strand.lineVerts.length / 17
+
+    // the burn tracks the strongest flare right now; corePos lags one
+    // frame (cores update after the strands) — invisible at 60 fps
+    let bi = -1
+    let bf = 0
+    for (let i = 0; i < 6; i++) {
+      const fe = flareEnv(i)
+      if (fe > bf) {
+        bf = fe
+        bi = i
+      }
+    }
+    burnS = lerp(burnS, bi >= 0 ? clamp(bf / 1.1, 0, 1) : 0, 0.4)
+    if (bi >= 0) {
+      burnPos = corePos[bi]
+      burnRad = bi === 5 ? 0.46 : 0.4
+    }
 
     // ribbons: halo fringe ×2 → halo → core
     gl.useProgram(progs.rb.p)
@@ -1081,12 +1281,12 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     gl.uniform1f(progs.st.U.uXOff, 0)
     bindStrandAttribs(progs.st.A)
     gl.uniform1f(progs.st.U.uMode, 0)
-    gl.uniform1f(progs.st.U.uIntensity, 0.15)
+    gl.uniform1f(progs.st.U.uIntensity, 0.16)
     gl.drawArrays(gl.LINES, 0, strandCount)
     // body pass: brain material only (masked in-shader), adds the
     // luminous mass behind the contour lines while the brain is whole
     gl.uniform1f(progs.st.U.uMode, 2)
-    gl.uniform1f(progs.st.U.uIntensity, 0.09)
+    gl.uniform1f(progs.st.U.uIntensity, 0.075)
     gl.drawArrays(gl.LINES, 0, strandCount)
     gl.uniform1f(progs.st.U.uMode, 1)
     gl.uniform1f(progs.st.U.uIntensity, 0.034)
@@ -1122,10 +1322,19 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     }
     for (let i = 0; i < 6; i++) {
       const fl = flareEnv(i)
+      const flN = Math.min(fl, 1.2)
       const presence = cur.coreGlow[i]
       const [x, y, z] = corePos[i]
-      const col = ROPE_COLORS[i]
+      // a flaring core BURNS: its colour ramps green → orange → hot
+      // red-orange with the flare envelope, cooling back as it falls
+      const burnB = clamp(fl, 0, 1)
+      const col = burnColFor(ROPE_COLORS[i], burnB)
       const sm = CORE_SIZE[i]
+      // featured-beat flare must be unmissable in a still frame:
+      // the whole sprite swells ×~2.5 at full flare (Auditor biggest),
+      // and resting on the letter adds a gentle breathing pulse
+      const zPulse = cur.zForm > 0.5 ? 1 + 0.09 * Math.sin(time * 1.3 + i * 1.1) : 1
+      const grow = (1 + 1.6 * flN) * zPulse
       // trail first (under the core)
       const tr = trails[i]
       for (let j = 0; j < tr.length; j++) {
@@ -1138,13 +1347,14 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
       const coreBoost = 1 + 0.4 * (1 - cur.unravel)
       const coreMid = 1 + 0.25 * (1 - cur.unravel)
       const coreSize = 1 + 0.15 * (1 - cur.unravel)
-      pushPt(x, y, z, col, (185 + 150 * fl) * sm * coreSize, (0.13 + 0.18 * fl) * presence * coreBoost)
-      pushPt(x, y, z, col, (62 + 34 * fl) * sm, (0.42 + 0.3 * fl) * presence * coreMid)
+      pushPt(x, y, z, col, (185 + 150 * fl) * sm * coreSize * grow, (0.13 + 0.62 * flN) * presence * coreBoost)
+      pushPt(x, y, z, col, (62 + 34 * fl) * sm * grow, (0.42 + 0.5 * flN) * presence * coreMid)
       pushPt(
         x, y, z,
-        [1.0, 1.0, 0.94],
-        (15 + 8 * fl) * sm,
-        (0.8 + 0.2 * fl) * presence,
+        // near-white hot centre, warming as the burn peaks
+        [1.0, 1.0 - 0.07 * burnB, 0.94 - 0.14 * burnB],
+        (15 + 8 * fl) * sm * grow,
+        Math.min(1, 0.8 + 0.35 * flN) * presence,
       )
     }
     gl.useProgram(progs.co.p)
@@ -1173,7 +1383,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
         continue
       }
       const [cx, cy, cz] = corePos[ring.i]
-      const rad = (0.06 + (1 - (1 - ring.t) ** 3) * 0.44) * (ring.i === 5 ? 1.5 : 1)
+      const rad = (0.06 + (1 - (1 - ring.t) ** 3) * 0.5) * (ring.i === 5 ? 1.45 : 1)
       const persp = 1 + cz * 0.085
       const pts = []
       const SEG = 44
@@ -1181,8 +1391,8 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
         const a = (j / SEG) * Math.PI * 2
         pts.push((cx + Math.cos(a) * rad) * persp, (cy + Math.sin(a) * rad * 0.82) * persp)
       }
-      gl.uniform3f(progs.ri.U.uColor, ...ROPE_COLORS[ring.i])
-      gl.uniform1f(progs.ri.U.uAlpha, (1 - ring.t) * 0.4)
+      gl.uniform3f(progs.ri.U.uColor, ...burnColFor(ROPE_COLORS[ring.i], clamp(flareEnv(ring.i), 0, 1)))
+      gl.uniform1f(progs.ri.U.uAlpha, (1 - ring.t) * 0.5)
       gl.bindBuffer(gl.ARRAY_BUFFER, bufRing)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW)
       gl.enableVertexAttribArray(progs.ri.A.aPos)
@@ -1266,19 +1476,27 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     cur.timeScale = lerp(cur.timeScale, targets.timeScale, kSlow)
     cur.tight = lerp(cur.tight, targets.tight, kSlow)
     cur.orbitAmp = lerp(cur.orbitAmp, targets.orbitAmp, kSlow)
+    cur.zForm = lerp(cur.zForm, targets.zForm, kSlow)
+    cur.zDraw = lerp(cur.zDraw, targets.zDraw, kMid)
+    cur.zGlow = lerp(cur.zGlow, targets.zGlow, kMid)
 
-    for (const ring of rings) ring.t += dt / 1.25
+    for (const ring of rings) ring.t += dt / 1.5
 
     if (!reduced) {
       time += dt * cur.timeScale
       spin += dt * SPIN_SPEED * cur.timeScale * (cur.unravel > 0.02 ? 1 : 0.25)
       orbitA += dt * 0.5 * cur.timeScale
     }
-    // brain rotation: a held 3/4 view (turned + tilted, like a film
-    // title shot) + idle sway + mouse parallax (shared with CPU cores)
+    // brain rotation: a held 3/4 hero view. In this shader's
+    // convention, yaw +30° swings the frontal pole screen-right and
+    // brings the near flank forward, while pitch +12° tips the crown
+    // toward the viewer — dome, frontal taper, cerebellum and stem
+    // all read at a glance (angle chosen by screenshot sweep, not by
+    // sign convention). Slow idle sway ±3° + mouse parallax (shared
+    // with the CPU core mirror).
     const sway = reduced ? 0 : 1
-    rot.x = 0.52 + Math.sin(time * 0.07) * 0.07 * sway + (reduced ? 0 : mouse.x * 0.05 * mouse.on)
-    rot.y = -0.3 + Math.cos(time * 0.052) * 0.04 * sway + (reduced ? 0 : -mouse.y * 0.035 * mouse.on)
+    rot.x = 0.52 + Math.sin(time * 0.07) * 0.05 * sway + (reduced ? 0 : mouse.x * 0.05 * mouse.on)
+    rot.y = 0.21 + Math.cos(time * 0.052) * 0.035 * sway + (reduced ? 0 : -mouse.y * 0.035 * mouse.on)
 
     if (now - mouse.lastMove > 3000) mouse.onTarget = 0
     mouse.on = lerp(mouse.on, mouse.onTarget, 1 - Math.exp(-dt * 5))
