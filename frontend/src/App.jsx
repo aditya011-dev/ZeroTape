@@ -1,0 +1,222 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Building2,
+  Gauge,
+  GraduationCap,
+  Inbox,
+  Radio,
+  School,
+  Zap,
+} from 'lucide-react'
+import { ROLES, api, getRole, setStoredRole } from './api'
+import Controller from './views/Controller'
+import Dean from './views/Dean'
+import Assistant from './views/Assistant'
+import Student from './views/Student'
+import Teacher from './views/Teacher'
+import Telemetry from './views/Telemetry'
+
+const VIEWS = [
+  { id: 'controller', label: 'Controller', short: 'Control', icon: Gauge },
+  { id: 'dean', label: 'Dean', short: 'Dean', icon: Building2 },
+  { id: 'assistant', label: 'Assistant', short: 'Decide', icon: Inbox },
+  { id: 'student', label: 'Student', short: 'Student', icon: GraduationCap },
+  { id: 'teacher', label: 'Teacher', short: 'Teacher', icon: School },
+  { id: 'telemetry', label: 'Telemetry', short: 'Stream', icon: Radio },
+]
+
+const ROLE_LABELS = {
+  student: 'Student',
+  teacher: 'Teacher',
+  mentor: 'Mentor',
+  assistant: "Dean's Assistant",
+  dean: 'Dean',
+  developer: 'Developer',
+}
+
+export default function App() {
+  const [role, setRole] = useState(getRole)
+  const [view, setView] = useState('controller')
+  const [health, setHealth] = useState(null)
+  const [healthError, setHealthError] = useState(null)
+
+  const refreshHealth = useCallback(async () => {
+    try {
+      const h = await api.get('/system/health')
+      setHealth(h)
+      setHealthError(null)
+    } catch (e) {
+      setHealthError(e)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshHealth()
+    const t = setInterval(refreshHealth, 15000)
+    return () => clearInterval(t)
+  }, [refreshHealth, role])
+
+  function changeRole(r) {
+    setStoredRole(r)
+    setRole(r)
+  }
+
+  const dot = healthError
+    ? 'bg-red-500'
+    : !health
+      ? 'bg-slate-500'
+      : health.controls?.paused || health.controls?.safe_mode
+        ? 'bg-zt-yellow'
+        : 'bg-zt-teal'
+  const dotText = healthError
+    ? 'backend unreachable'
+    : !health
+      ? 'checking backend…'
+      : health.controls?.paused
+        ? 'backend up · swarm paused'
+        : health.controls?.safe_mode
+          ? 'backend up · safe mode'
+          : 'backend live'
+
+  return (
+    <div className="min-h-screen bg-ink font-sans text-slate-200">
+      {/* Sidebar (≥1024px) */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-line bg-panel lg:flex">
+        <div className="border-b border-line px-5 py-4">
+          <Wordmark />
+          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+            <span className={`h-2 w-2 rounded-full ${dot}`} /> {dotText}
+          </p>
+        </div>
+        <nav className="flex-1 space-y-1 p-3">
+          {VIEWS.map((v) => (
+            <NavButton key={v.id} v={v} active={view === v.id} onClick={() => setView(v.id)} />
+          ))}
+        </nav>
+        <div className="border-t border-line p-4">
+          <RoleSwitcher role={role} onChange={changeRole} />
+        </div>
+      </aside>
+
+      {/* Mobile / tablet header */}
+      <header className="sticky top-0 z-40 border-b border-line bg-panel/95 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-3 px-4 py-3">
+          <Wordmark compact />
+          <span className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500">
+            <span className={`h-2 w-2 rounded-full ${dot}`} /> {dotText}
+          </span>
+        </div>
+        <div className="border-t border-line px-4 py-2.5">
+          <RoleSwitcher role={role} onChange={changeRole} compact />
+        </div>
+      </header>
+
+      {/* Main */}
+      <main className="mx-auto w-full max-w-6xl px-3 pb-24 pt-4 sm:px-4 lg:pb-10 lg:pl-64 lg:pr-6">
+        <div className="lg:mx-auto lg:max-w-5xl">
+          <h1 className="mb-1 hidden text-lg font-semibold text-slate-50 lg:block">
+            {VIEWS.find((v) => v.id === view)?.label}
+            <span className="ml-2 text-sm font-normal text-slate-500">
+              viewing as {ROLE_LABELS[role]}
+            </span>
+          </h1>
+          <p className="mb-4 text-xs text-slate-500 lg:hidden">
+            {VIEWS.find((v) => v.id === view)?.label} · viewing as {ROLE_LABELS[role]}
+          </p>
+
+          {/* key={role} forces every view to refetch under the new role */}
+          <div key={role}>
+            {view === 'controller' && (
+              <Controller health={health} healthError={healthError} refreshHealth={refreshHealth} />
+            )}
+            {view === 'dean' && <Dean health={health} healthError={healthError} refreshHealth={refreshHealth} />}
+            {view === 'assistant' && <Assistant />}
+            {view === 'student' && <Student />}
+            {view === 'teacher' && <Teacher />}
+            {view === 'telemetry' && <Telemetry />}
+          </div>
+
+          <footer className="mt-8 border-t border-line pt-3 pb-2 text-center text-[11px] leading-relaxed text-slate-600">
+            Synthetic demo data · students are email-only by design · ZeroTape never calls or texts a student.
+          </footer>
+        </div>
+      </main>
+
+      {/* Bottom nav (mobile) */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-panel/97 backdrop-blur lg:hidden">
+        <div className="grid grid-cols-6">
+          {VIEWS.map((v) => {
+            const Icon = v.icon
+            const active = view === v.id
+            return (
+              <button
+                key={v.id}
+                onClick={() => setView(v.id)}
+                className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition ${
+                  active ? 'text-zt-yellow' : 'text-slate-500 hover:text-slate-300'
+                }`}
+              >
+                <Icon size={19} strokeWidth={active ? 2.4 : 2} />
+                {v.short}
+              </button>
+            )
+          })}
+        </div>
+      </nav>
+    </div>
+  )
+}
+
+function Wordmark({ compact = false }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zt-yellow text-ink">
+        <Zap size={18} strokeWidth={2.5} />
+      </span>
+      <span className={`font-bold tracking-tight text-slate-50 ${compact ? 'text-base' : 'text-lg'}`}>
+        Zero<span className="text-zt-yellow">Tape</span>
+      </span>
+    </div>
+  )
+}
+
+function NavButton({ v, active, onClick }) {
+  const Icon = v.icon
+  return (
+    <button
+      onClick={onClick}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+        active
+          ? 'bg-zt-yellow/10 text-zt-yellow'
+          : 'text-slate-400 hover:bg-panel2 hover:text-slate-100'
+      }`}
+    >
+      <Icon size={17} />
+      {v.label}
+    </button>
+  )
+}
+
+function RoleSwitcher({ role, onChange, compact = false }) {
+  return (
+    <label className={`block ${compact ? '' : ''}`}>
+      <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+        Viewing as role
+      </span>
+      <select
+        value={role}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full cursor-pointer rounded-md border border-line bg-panel2 px-2.5 py-2 text-sm text-slate-100 outline-none focus:border-zt-cyan/60"
+      >
+        {ROLES.map((r) => (
+          <option key={r} value={r}>
+            {ROLE_LABELS[r]}
+          </option>
+        ))}
+      </select>
+      <span className="mt-1.5 block text-[11px] leading-relaxed text-slate-600">
+        Sent as the X-ZT-Role header. The backend enforces permissions — this switcher is not the security boundary.
+      </span>
+    </label>
+  )
+}

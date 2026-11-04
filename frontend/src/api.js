@@ -12,7 +12,22 @@ export function getRole() {
   const r = localStorage.getItem('zt-role')
   return ROLES.includes(r) ? r : 'dean'
 }
-export function setStoredRole(r) { localStorage.setItem('zt-role', r) }
+export function setStoredRole(r) {
+  localStorage.setItem('zt-role', r)
+}
+
+// Student self-identity for the /students/{sid}/* endpoints. The backend
+// reads the optional X-ZT-Student-Id header: a student-role caller may only
+// read the record whose id matches it; without the header the demo identity
+// is the first seeded student. The Student view's "I am…" selector stores
+// the choice here so it is sent on every request.
+export function getStudentId() {
+  return localStorage.getItem('zt-student-id') || ''
+}
+export function setStudentId(sid) {
+  if (sid) localStorage.setItem('zt-student-id', sid)
+  else localStorage.removeItem('zt-student-id')
+}
 
 export class ApiError extends Error {
   constructor(message, status, body) {
@@ -25,105 +40,49 @@ export class ApiError extends Error {
 }
 
 async function request(path, { method = 'GET', body, role } = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    'X-ZT-Role': role || getRole(),
+  }
+  const sid = getStudentId()
+  if (sid) headers['X-ZT-Student-Id'] = sid
   let res
   try {
     res = await fetch(API_BASE + path, {
       method,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-ZT-Role': role || getRole(),
-      },
+      headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch (e) {
     throw new ApiError(
       `Cannot reach the ZeroTape backend at ${API_BASE}. Is it running? Start it, then retry.`,
-      0, null,
+      0,
+      null,
     )
   }
   const text = await res.text()
   let data = null
-  try { data = text ? JSON.parse(text) : null } catch { data = text }
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text
+  }
   if (!res.ok) {
     const detail =
       (data && (data.detail || data.message || data.error)) ||
       (typeof data === 'string' && data) ||
       res.statusText
-    const msg = res.status === 403
-      ? `403 — role "${role || getRole()}" is not allowed to do this. ${typeof detail === 'string' ? detail : ''}`.trim()
-      : `${res.status} — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`
+    const msg =
+      res.status === 403
+        ? `403 — role "${role || getRole()}" is not allowed to do this. Switch role or ask for access. (${detail})`
+        : `${res.status} — ${detail}`
     throw new ApiError(msg, res.status, data)
   }
   return data
 }
 
-/** Defensive unwrapping: backend may return a bare array or {key: [...]}. */
-export function asArray(data, ...keys) {
-  if (Array.isArray(data)) return data
-  if (data && typeof data === 'object') {
-    for (const k of keys) if (Array.isArray(data[k])) return data[k]
-    for (const v of Object.values(data)) if (Array.isArray(v)) return v
-  }
-  return []
-}
-
 export const api = {
-  get: (path, opts) => request(path, opts),
-  post: (path, body, opts) => request(path, { method: 'POST', body: body ?? {}, ...opts }),
-
-  health: () => request('/system/health'),
-  pause: (on) => request('/system/pause', { method: 'POST', body: { on } }),
-  safeMode: (on) => request('/system/safe-mode', { method: 'POST', body: { on } }),
-
-  agents: () => request('/agents'),
-  agentState: (role) => request(`/agents/${role}/state`),
-  toggleAgent: (name, on) => request(`/agents/${encodeURIComponent(name)}/toggle`, { method: 'POST', body: { on } }),
-
-  contracts: (status) => request('/contracts' + (status ? `?status=${encodeURIComponent(status)}` : '')),
-  contract: (id) => request(`/contracts/${encodeURIComponent(id)}`),
-  createContract: (payload) => request('/contracts', { method: 'POST', body: payload }),
-  decideContract: (id, decision, by) => request(`/contracts/${encodeURIComponent(id)}/decision`, { method: 'POST', body: { decision, by } }),
-  appealContract: (id, by, reason) => request(`/contracts/${encodeURIComponent(id)}/appeal`, { method: 'POST', body: { by, reason } }),
-  contractReceipt: (id) => request(`/contracts/${encodeURIComponent(id)}/receipt`),
-
-  policy: () => request('/policy'),
-  students: () => request('/students'),
-  studentsAtRisk: () => request('/students/at-risk'),
-  modules: () => request('/modules'),
-  collisionRadar: () => request('/collision-radar'),
-
-  tasks: () => request('/tasks'),
-  createTask: (payload, idempotencyKey) => request('/tasks', {
-    method: 'POST',
-    body: idempotencyKey ? { ...payload, idempotency_key: idempotencyKey } : payload,
-  }),
-  transitionTask: (id, to, by) => request(`/tasks/${encodeURIComponent(id)}/transition`, { method: 'POST', body: { to, by } }),
-
-  cohorts: () => request('/cohorts'),
-  launchCohort: (id) => request(`/cohorts/${encodeURIComponent(id)}/launch`, { method: 'POST', body: {} }),
-
-  evidenceJobs: () => request('/evidence/jobs'),
-  createEvidenceJob: (payload) => request('/evidence/jobs', { method: 'POST', body: payload }),
-  evidenceReport: (id) => request(`/evidence/jobs/${encodeURIComponent(id)}/report`),
-  evidenceDisposition: (id, reviewer, disposition, note) =>
-    request(`/evidence/jobs/${encodeURIComponent(id)}/disposition`, { method: 'POST', body: { reviewer, disposition, note } }),
-
-  feedback: () => request('/feedback'),
-  createFeedback: (payload) => request('/feedback', { method: 'POST', body: payload }),
-  reviewFeedback: (id, reviewer, disposition) =>
-    request(`/feedback/${encodeURIComponent(id)}/review`, { method: 'POST', body: { reviewer, disposition } }),
-
-  incidents: () => request('/incidents'),
-  resolveIncident: (id) => request(`/incidents/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: {} }),
-
-  audit: () => request('/audit'),
-  auditVerify: () => request('/audit/verify'),
-  auditTamperTest: () => request('/audit/tamper-test', { method: 'POST', body: {} }),
-
-  demoReset: () => request('/demo/reset', { method: 'POST', body: {} }),
-  demoTrigger: (scenario) => request(`/demo/trigger/${encodeURIComponent(scenario)}`, { method: 'POST', body: {} }),
-
-  digitalTwin: (payload) => request('/digital-twin/simulate', { method: 'POST', body: payload }),
-  telemetryRecent: () => request('/telemetry/recent'),
-  dashboard: (role) => request(`/dashboard/${encodeURIComponent(role)}`),
+  get: (path, opts) => request(path, { ...opts, method: 'GET' }),
+  post: (path, body, opts) => request(path, { ...opts, method: 'POST', body }),
+  patch: (path, body, opts) => request(path, { ...opts, method: 'PATCH', body }),
 }
