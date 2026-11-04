@@ -65,7 +65,19 @@ function zLayout(aspect) {
   const halfW = aspect * HALF_H
   const s = clamp(halfW / 1.9, 0.34, 1)
   const cx = halfW > 1 ? 0.3 : halfW * 0.16
-  return { cx, cy: 0.02, w: 1.24 * s, h: 1.52 * s }
+  return { cx, cy: 0.02, w: 1.24 * s, h: 1.52 * s, s }
+}
+// Stroke direction at arc parameter t (unit tangent): the top bar
+// runs left→right, the diagonal runs down-left, the bottom bar
+// left→right. The fibre band spreads perpendicular to this.
+function zPathTangent(zl, t) {
+  const diag = Math.hypot(zl.w, zl.h)
+  const total = zl.w * 2 + diag
+  let d = clamp(t, 0, 1) * total
+  if (d < zl.w) return [1, 0]
+  d -= zl.w
+  if (d < diag) return [-zl.w / diag, -zl.h / diag]
+  return [1, 0]
 }
 // Point at arc-length parameter t ∈ [0,1] along the three strokes:
 // top bar (left→right), diagonal (top-right→bottom-left), bottom bar.
@@ -118,14 +130,19 @@ function buildStrandData(brain, W, H) {
       zp[0], zp[1], zp[2], zs,
     )
   }
-  // a Z target near arc parameter s: the exact path point plus a small
-  // perpendicular fuzz, so the letter is a fibre bundle, not a wire
-  const zFor = (s, fuzz) => {
+  // a Z target at arc parameter s: the point lands anywhere across a
+  // BROAD BAND around the stroke — spread perpendicular to the stroke's
+  // direction with a triangular falloff (dense core, feathered edges),
+  // so the letter reads as a thick ribbon woven from fibres, not a
+  // wire. `bandHalf` is the band's half-width in world units; callers
+  // scale it by zl.s so the band keeps its proportion to the letter
+  // at every viewport size.
+  const zFor = (s, bandHalf) => {
     const p = zPathPoint(zl, s)
-    const ja = rand() * Math.PI * 2
-    const jr = fuzz * (0.3 + rand() * 0.7)
+    const tg = zPathTangent(zl, s)
+    const off = (rand() + rand() - 1) * bandHalf
     return {
-      pos: [p[0] + Math.cos(ja) * jr, p[1] + Math.sin(ja) * jr, (rand() - 0.5) * 0.07],
+      pos: [p[0] - tg[1] * off, p[1] + tg[0] * off, (rand() - 0.5) * 0.09 * zl.s],
       s,
     }
   }
@@ -182,8 +199,8 @@ function buildStrandData(brain, W, H) {
       // Finale: both endpoints share one Z arc parameter (± a hair), so
       // segments land on the letter as short strokes, never stretched.
       const zs = rand()
-      const za = zFor(zs, 0.02)
-      const zb = zFor(zs + (rand() - 0.5) * 0.003, 0.02)
+      const za = zFor(zs, 0.088 * zl.s)
+      const zb = zFor(zs + (rand() - 0.5) * 0.003, 0.088 * zl.s)
       push(line, a, ra.pos, mkCol(ra.rope), sm, ra.rope, -1, da, za.pos, za.s)
       push(line, b, rb.pos, mkCol(rb.rope), sm, rb.rope, -1, db, zb.pos, zb.s)
     }
@@ -204,7 +221,7 @@ function buildStrandData(brain, W, H) {
       (EMERALD[1] * 0.95 + 0.05) * lowDim,
       EMERALD[2] * 0.9 * lowDim,
     ]
-    const zp = zFor(rand(), 0.032)
+    const zp = zFor(rand(), 0.115 * zl.s)
     // pushed TWICE: a true zero-length segment. A single push would
     // pair this vertex with the NEXT point in the LINES draw and
     // string a long chord between two unrelated surface points —
@@ -283,7 +300,7 @@ function buildStrandData(brain, W, H) {
           stag: baseStag + t * 0.3,
           along: t,
           dist: t * 1.18,
-          zp: zFor(zs, 0.024),
+          zp: zFor(zs, 0.098 * zl.s),
         }
         if (prev) {
           push(line, prev.bp, prev.pos, col, prev.stag, i, prev.along, prev.dist, prev.zp.pos, prev.zp.s)

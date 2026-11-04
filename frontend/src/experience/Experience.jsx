@@ -360,6 +360,7 @@ export default function Experience({ onEnter, onHome }) {
   const wordRefs = useRef(BEATS.map((b) => b.phrases.map(() => [])))
   const hintRef = useRef(null)
   const hudRef = useRef(null)
+  const agentListRef = useRef(null)
   const railRef = useRef(null)
   const scrimRef = useRef(null)
   const ctaRef = useRef(null)
@@ -446,6 +447,12 @@ export default function Experience({ onEnter, onHome }) {
       const hudO = ss(f, 1.55, 2.05) * (1 - ss(f, 15.7, 16.15))
       if (hudRef.current) hudRef.current.style.opacity = hudO.toFixed(3)
       if (railRef.current) railRef.current.style.opacity = hudO.toFixed(3)
+      if (agentListRef.current) {
+        // The guide beat's rows ARE this list in bigger type — while
+        // the guide is on screen the list steps aside entirely, so
+        // the two can never collide (the pill below stays usable).
+        agentListRef.current.style.opacity = (hudO * (1 - ss(f, 14.95, 15.3))).toFixed(3)
+      }
 
       const beat = clamp(Math.floor(f), 0, BEAT_COUNT - 1)
       const statuses = AGENTS.map((_, i) => statusFor(i, f))
@@ -700,6 +707,9 @@ export default function Experience({ onEnter, onHome }) {
         className="pointer-events-none fixed bottom-[5vh] left-[6vw] z-30 lg:left-[9vw]"
         style={{ opacity: 0 }}
       >
+        {/* The agents list proper — faded out on its own while the
+            guide beat is up (see agentListRef in the rAF loop). */}
+        <div ref={agentListRef}>
         <p
           className="font-mono text-[10px] uppercase tracking-[0.3em]"
           style={{ color: 'rgba(241,240,217,0.55)' }}
@@ -750,6 +760,7 @@ export default function Experience({ onEnter, onHome }) {
         >
           The five failures are real. These stories are how ZeroTape answers them.
         </p>
+        </div>
         {/* progress pill */}
         <div className="mt-5 flex items-center gap-3">
           <button
