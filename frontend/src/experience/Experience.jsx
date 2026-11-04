@@ -1,267 +1,407 @@
 import { useEffect, useRef, useState } from 'react'
 import RingMark from '../landing/RingMark'
 import { createWorld, defaultTargets } from './world'
+import { proceduralBrain, loadBrainFromURL } from './brain-source'
 
-// The Experience — a separate scroll-world, built the way NYC built
-// theirs: ONE fixed living canvas behind everything, and the story
-// told in tall scenes while the world itself changes state. Six fibre
-// bundles braid down from a crown — the six agents. Scrolling dims,
-// splits, crosses and re-lights them; the Auditor's bundle is lime.
+// The Experience — a deep rebuild to the notyourcollege.com/experience
+// standard. ONE fixed WebGL world behind a continuous scroll: a real
+// brain of glowing contour lines (loaded mesh when available,
+// procedural otherwise) with six agent cores living on its surface.
+// The brain unravels into six thick braided ropes — one per agent,
+// each core riding inside its rope — while the text builds and swaps
+// word by word and a film-style HUD tracks every agent's status.
 //
-// Text never sits in "slides": each scene's words pin over the world
-// (sticky) and breathe with scroll position, while the organism behind
-// them does the storytelling.
+// Beat map (f = continuous scroll focus, beat i centred at i + 0.5):
+//   0 brain hero · 1 the six agents · 2 watching · 3–4 the grade slide
+//   5–6 the collision · 7–8 the failing module · 9–10 the unfair rule
+//   11–12 the long wait · 13 nothing slips · 14 see it live
 
 const REDUCED =
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-const AGENT_NAMES = ['Dean', 'Mentor', 'Teacher', "Student", "Dean's Assistant", 'Auditor']
-// Bundle indices: 0 Dean · 1 Mentor · 2 Teacher · 3 Student · 4 Assistant · 5 Auditor
+// Swap-in point for the real anatomical mesh: drop a licensed OBJ at
+// public/models/brain.obj (or pass ?brain=<url>) and it replaces the
+// procedural brain at runtime — no other code changes.
+const BRAIN_OBJ_URL = '/models/brain.obj'
 
+const AGENTS = ['Dean', 'Mentor', 'Teacher', 'Student', "Dean's Assistant", 'Auditor']
+// indices: 0 Dean · 1 Mentor · 2 Teacher · 3 Student · 4 Assistant · 5 Auditor
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const ss = (x, a, b) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  const t = clamp((x - a) / (b - a), 0, 1)
   return t * t * (3 - 2 * t)
 }
 const bell = (x, a, b) => ss(x, a, (a + b) / 2) * (1 - ss(x, (a + b) / 2, b))
 
-// Map the continuous scroll focus (scene centres sit at i + 0.5) to the
-// world's target state. Everything composes: ignitions persist, failures
-// flare and heal inside their own scene, the finale keeps the resolved
-// state.
-function computeTargets(f) {
-  const t = defaultTargets()
-  // Scene 1 — the six agents ignite, one after another.
-  for (let i = 0; i < 6; i++) {
-    t.glow[i] = 0.5 + 0.6 * ss(f, 1.3 + i * 0.13, 1.72 + i * 0.13)
-  }
-  // Scene 2 — the slow slide: the Student bundle dims and splits away,
-  // then is pulled back as ZeroTape spots it.
-  const dip = bell(f, 2.25, 3.05)
-  t.dim[3] *= 1 - 0.78 * dip
-  t.split[3] += 0.85 * dip
-  t.glow[3] -= 0.25 * dip
-  // Scene 3 — the collision: Teacher and Student bundles cross, dim,
-  // then re-braid.
-  const cross = bell(f, 3.25, 4.05)
-  t.cross[2] += 0.3 * cross
-  t.cross[3] -= 0.3 * cross
-  t.dim[2] *= 1 - 0.35 * cross
-  t.dim[3] *= 1 - 0.35 * cross
-  // Scene 4 — the failing module: the wide Teacher bundle sinks, returns.
-  const mdip = bell(f, 4.25, 5.05)
-  t.dim[2] *= 1 - 0.72 * mdip
-  t.glow[2] -= 0.15 * mdip
-  // Scene 5 — the unfair rule: the Dean bundle flickers; the Auditor
-  // flares lime and the flicker dies. The Auditor stays slightly lit.
-  t.flicker[0] = bell(f, 5.2, 5.75)
-  t.glow[5] += 1.2 * ss(f, 5.45, 5.9) * (1 - ss(f, 5.95, 6.6)) + 0.2 * ss(f, 5.9, 6.4)
-  // Scene 6 — the long wait: everything slows and dims (time freezing),
-  // then a pulse and the light comes back.
-  const calm = bell(f, 6.2, 6.95)
-  for (let i = 0; i < 6; i++) t.dim[i] *= 1 - 0.5 * calm
-  t.timeScale = 1 - 0.88 * calm
-  const relight = ss(f, 6.75, 7.15)
-  for (let i = 0; i < 6; i++) t.glow[i] += 0.2 * relight
-  // Scene 7–8 — resolution: tight braid, brightest state, orbiting light.
-  // Brightest, but capped: the finale must never blow out to white.
-  const res = ss(f, 7.2, 7.8)
-  for (let i = 0; i < 6; i++) t.glow[i] += 0.15 * res
-  t.global = 0.9 + 0.1 * res
-  t.orbitAmp = res
-  t.core = 0.6 + 0.28 * res
-  for (let i = 0; i < 6; i++) t.glow[i] = Math.min(t.glow[i], 1.2)
-  return t
-}
+/* ------------------------------ beats -------------------------------- */
+// Phrase = lines; line = { s: 'grot' | 'serif', w: [[text, isAccent]] }.
+// Accent words render in Fraunces italic (the emotional phrase, NYC-style).
+const G = (words) => ({ s: 'grot', w: words.map((t) => (Array.isArray(t) ? t : [t, false])) })
+const S = (words) => ({ s: 'serif', w: words.map((t) => [t, false]) })
+const A = (t) => [t, true] // accent word
 
-const SCENES = [
+const BEATS = [
   {
-    kicker: 'ZeroTape — Six agents · One ring',
-    title: (
-      <>
-        This is your{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          semester.
-        </em>
-      </>
-    ),
+    group: 'THE BEGINNING',
+    label: 'Your semester',
+    kicker: 'ZeroTape · For every student, teacher and Dean',
     align: 'center',
+    phrases: [[G(['This', 'is']), S(['your', 'semester.'])]],
   },
   {
-    kicker: '01 · The watchers',
-    title: (
-      <>
-        These are{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          six agents
-        </em>
-        , watching.
-      </>
-    ),
-    body: 'Six minds, six jobs. They watch every grade, deadline and decision — so nothing waits on one person\u2019s inbox.',
-    align: 'left',
-    legend: true,
+    group: 'THE SIX AGENTS',
+    label: 'The six agents',
+    phrases: [
+      [G(['These', 'are', A('six'), A('agents,')])],
+      [S(['watching', 'over', 'it.'])],
+    ],
   },
   {
-    kicker: '02 · The slow slide',
-    title: (
-      <>
-        A grade slides for a{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          week
-        </em>
-        . Nobody notices.
-      </>
-    ),
-    body: 'ZeroTape spots it in week one, while the slip is still small enough to fix.',
-    align: 'right',
+    group: 'THE SIX AGENTS',
+    label: 'The six agents',
+    phrases: [
+      [G(['All', 'six', 'are', A('watching.')])],
+      [S(['All', 'the', 'time.'])],
+    ],
   },
   {
-    kicker: '03 · The collision',
-    title: (
-      <>
-        Two deadlines land on the{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          same day
-        </em>
-        .
-      </>
-    ),
-    body: 'Spotted before the clash — one moves, fairly.',
-    align: 'left',
+    group: 'THE GRADE SLIDE',
+    label: 'The grade slide',
+    phrases: [
+      [G(['A', 'grade', 'starts', 'to']), G([A('slide.')])],
+      [S(['Week', 'after', 'week.'])],
+    ],
   },
   {
-    kicker: '04 · The failing module',
-    title: (
-      <>
-        A whole module starts{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          failing
-        </em>
-        .
-      </>
-    ),
-    body: 'The pattern is caught, not the student.',
-    align: 'right',
-    drop: true,
+    group: 'THE GRADE SLIDE',
+    label: 'The grade slide',
+    phrases: [
+      [G([A('Nobody'), 'notices.'])],
+      [G(['Except', 'the']), S(['Student', 'agent.'])],
+    ],
   },
   {
-    kicker: '05 · The unfair rule',
-    title: (
-      <>
-        An unfair rule sneaks into a{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          decision
-        </em>
-        .
-      </>
-    ),
-    body: 'The fairness guard stops it. Every time.',
-    align: 'left',
+    group: 'THE COLLISION',
+    label: 'The collision',
+    phrases: [
+      [G(['Two', 'deadlines', 'land'])],
+      [G(['on', 'the', A('same'), A('day.')])],
+    ],
   },
   {
-    kicker: '06 · The long wait',
-    title: (
-      <>
-        A decision waits{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          three days
-        </em>{' '}
-        for one signature.
-      </>
-    ),
-    body: 'With ZeroTape: minutes, with proof.',
-    align: 'right',
-    drop: true,
+    group: 'THE COLLISION',
+    label: 'The collision',
+    phrases: [
+      [G(['The', 'clash', 'is', 'spotted'])],
+      [G([A('before'), 'it', 'happens.'])],
+    ],
   },
   {
-    kicker: '07 · The promise',
-    title: (
-      <>
-        Nothing{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          slips
-        </em>
-        .
-      </>
-    ),
-    body: 'Every problem seen early, every decision fair, every step written down — proof anyone can check.',
+    group: 'THE FAILING MODULE',
+    label: 'The failing module',
+    phrases: [
+      [G(['A', 'whole', 'module'])],
+      [G(['starts', A('failing.')])],
+    ],
+  },
+  {
+    group: 'THE FAILING MODULE',
+    label: 'The failing module',
+    phrases: [
+      [G(['The', 'pattern', 'is', A('caught'), '—'])],
+      [S(['not', 'the', 'student.'])],
+    ],
+  },
+  {
+    group: 'THE UNFAIR RULE',
+    label: 'The unfair rule',
+    phrases: [
+      [G(['An', 'unfair', 'rule', A('sneaks')])],
+      [G(['into', 'a', 'decision.'])],
+    ],
+  },
+  {
+    group: 'THE UNFAIR RULE',
+    label: 'The unfair rule',
+    phrases: [
+      [G(['The', A('Auditor'), 'stops', 'it.'])],
+      [S(['Every', 'time.'])],
+    ],
+  },
+  {
+    group: 'THE LONG WAIT',
+    label: 'The long wait',
+    phrases: [
+      [G(['A', 'signature', 'takes'])],
+      [G([A('three'), A('days.')])],
+    ],
+  },
+  {
+    group: 'THE LONG WAIT',
+    label: 'The long wait',
+    phrases: [
+      [G(['ZeroTape', 'takes', A('minutes.')])],
+      [S(['With', 'proof.'])],
+    ],
+  },
+  {
+    group: 'NOTHING SLIPS',
+    label: 'Nothing slips',
+    phrases: [[G([A('Nothing'), 'slips.'])]],
+  },
+  {
+    group: 'SEE IT LIVE',
+    label: 'See it live',
     align: 'center',
-  },
-  {
-    kicker: '08 · See it live',
-    title: (
-      <>
-        See it run on a{' '}
-        <em className="font-display font-light italic text-signal" style={{ fontSize: '1.06em' }}>
-          real
-        </em>{' '}
-        brain.
-      </>
-    ),
-    body: 'This world is a picture. The console is the thing itself — live decisions, live proof.',
-    align: 'center',
+    phrases: [[G(['See', 'it', 'run', 'on', 'a']), G([A('real'), 'brain.'])]],
     cta: true,
   },
 ]
+const BEAT_COUNT = BEATS.length
 
-const SCENE_COUNT = SCENES.length
+/* ------------------------- world choreography ------------------------ */
+function computeTargets(f) {
+  const t = defaultTargets()
+  t.unravel = ss(f, 0.55, 2.05)
+  let base = 0.55 + 0.27 * ss(f, 2.0, 2.45)
+  for (let i = 0; i < 6; i++) t.glow[i] = base
+  t.glow[5] += 0.14 // the Auditor is always the brightest rope
+  // Beat 1 — the agents ignite one by one as they are named.
+  for (let i = 0; i < 6; i++) t.glow[i] += 0.38 * bell(f, 1.06 + i * 0.13, 1.52 + i * 0.13)
+  // Beats 3–4 — the grade slide: the Student rope sinks, then is caught.
+  const slideDown = ss(f, 3.08, 3.62)
+  const slideUp = ss(f, 4.32, 4.85)
+  const slide = slideDown - slideUp
+  t.dim[3] *= 1 - 0.8 * slide
+  t.split[3] += 0.5 * slide
+  t.glow[3] += 0.55 * bell(f, 4.3, 5.0)
+  t.coreGlow[3] *= 1 - 0.55 * slide
+  t.coreFlare[3] = bell(f, 4.28, 4.95)
+  // Beats 5–6 — the collision: Teacher + Student cross, dim, re-braid.
+  const crossAmt = ss(f, 5.08, 5.55) - ss(f, 6.02, 6.5)
+  t.cross[2] = 0.3 * crossAmt
+  t.cross[3] = -0.3 * crossAmt
+  const crossDim = 1 - 0.3 * bell(f, 5.1, 5.95)
+  t.dim[2] *= crossDim
+  t.dim[3] *= crossDim
+  t.glow[2] += 0.3 * bell(f, 6.05, 6.6)
+  t.glow[3] += 0.3 * bell(f, 6.05, 6.6)
+  t.coreFlare[2] = bell(f, 6.05, 6.6)
+  t.coreFlare[3] = bell(f, 6.05, 6.6)
+  // Beats 7–8 — the failing module: the wide Teacher rope fades down.
+  const mod = ss(f, 7.05, 7.6) - ss(f, 8.28, 8.8)
+  t.dim[2] *= 1 - 0.85 * mod
+  t.fade[2] = 1 - 0.55 * mod
+  t.glow[2] += 0.5 * bell(f, 8.28, 8.95)
+  t.coreFlare[2] = Math.max(t.coreFlare[2], bell(f, 8.26, 8.9))
+  // Beats 9–10 — the unfair rule: the Dean rope flickers; the Auditor
+  // flares lime and the flicker dies.
+  t.flicker[0] = ss(f, 9.05, 9.32) - ss(f, 10.02, 10.32)
+  t.dim[0] *= 1 - 0.3 * (ss(f, 9.05, 9.4) - ss(f, 10.05, 10.4))
+  t.glow[5] += 1.25 * bell(f, 10.06, 10.8)
+  t.coreFlare[5] = bell(f, 10.04, 10.85)
+  t.coreFlare[0] = 0.5 * bell(f, 10.2, 10.7)
+  // Beats 11–12 — the long wait: the world freezes and dims, then a
+  // spark relights everything at once.
+  const wait = ss(f, 11.02, 11.5) - ss(f, 12.08, 12.45)
+  t.timeScale = 1 - 0.92 * wait
+  t.global = 0.92 * (1 - 0.42 * wait)
+  const relight = bell(f, 12.08, 12.95)
+  for (let i = 0; i < 6; i++) {
+    t.glow[i] += 0.34 * relight
+    t.coreFlare[i] = Math.max(t.coreFlare[i], 0.35 * relight)
+    t.coreGlow[i] *= 1 - 0.35 * wait
+  }
+  // Beat 13 — resolution: tight, bright braid.
+  const res = ss(f, 12.95, 13.55)
+  t.tight = res
+  t.orbitAmp = ss(f, 13.0, 13.7)
+  for (let i = 0; i < 6; i++) t.glow[i] += (1.0 - t.glow[i]) * res
+  // Beat 14 — the CTA holds the resolved state.
+  if (f > 13.6) t.global = 0.95
+  for (let i = 0; i < 6; i++) t.glow[i] = Math.min(t.glow[i], 1.45)
+  return t
+}
 
+// Discrete core pulses at story moments (crossing detection in rAF).
+const PULSES = [
+  ...[0, 1, 2, 3, 4, 5].map((i) => [1.12 + i * 0.13, (w) => w.pulseCore(i)]),
+  [4.38, (w) => w.pulseCore(3)],
+  [6.18, (w) => { w.pulseCore(2); w.pulseCore(3) }],
+  [8.36, (w) => w.pulseCore(2)],
+  [10.14, (w) => w.pulseCore(5)],
+  [10.36, (w) => w.pulseCore(0)],
+  [12.16, (w) => { w.fireSpark(); [0, 1, 2, 3, 4, 5].forEach((i) => setTimeout(() => w.pulseCore(i), i * 70)) }],
+]
+
+/* ------------------------------- HUD --------------------------------- */
+function statusFor(i, f) {
+  const W = (text, tone = 'ok') => ({ text, tone })
+  switch (i) {
+    case 0: // Dean
+      if (f < 9.05) return W('Watching')
+      if (f < 10.05) return W('Shaky', 'dim')
+      if (f < 11.02) return W('Watching')
+      if (f < 12.08) return W('Waiting', 'dim')
+      if (f < 12.95) return W('Signed')
+      return W('Watching')
+    case 2: // Teacher
+      if (f < 5.08) return W('Watching')
+      if (f < 6.02) return W('Clashing', 'dim')
+      if (f < 7.05) return W('Moved it')
+      if (f < 8.28) return W('Fading', 'dim')
+      if (f < 8.95) return W('On it')
+      return W('Watching')
+    case 3: // Student
+      if (f < 3.08) return W('Watching')
+      if (f < 4.32) return W('Slipping', 'dim')
+      if (f < 5.08) return W('On it')
+      if (f < 6.02) return W('Clashing', 'dim')
+      if (f < 7.05) return W('Moved it')
+      return W('Watching')
+    case 4: // Dean's Assistant
+      if (f < 11.02) return W('Watching')
+      if (f < 12.08) return W('Chasing it')
+      if (f < 12.95) return W('Done in minutes')
+      return W('Watching')
+    case 5: // Auditor
+      if (f < 10.04) return W('Watching')
+      if (f < 10.9) return W('Stopped it', 'hot')
+      return W('Watching')
+    default:
+      return W('Watching')
+  }
+}
+function hotAgent(f) {
+  if (f > 10.04 && f < 10.85) return 5
+  if (f > 8.26 && f < 8.9) return 2
+  if (f > 6.05 && f < 6.6) return 2
+  if (f > 4.28 && f < 4.95) return 3
+  return -1
+}
+
+/* ---------------------------- text windows --------------------------- */
+function blockOpacity(f, b) {
+  const inn = b === 0 ? 1 : ss(f, b + 0.03, b + 0.22)
+  const out = b === BEAT_COUNT - 1 ? 1 : 1 - ss(f, b + 0.88, b + 1.04)
+  return Math.min(inn, out)
+}
+function wordStyle(f, b, p, j, phraseCount) {
+  const inStart = b + 0.1 + p * 0.44 + j * 0.016
+  const inP = ss(f, inStart, inStart + 0.12)
+  let outP = 0
+  if (phraseCount === 2 && p === 0) {
+    const outStart = b + 0.5 + j * 0.01
+    outP = ss(f, outStart, outStart + 0.1)
+  }
+  if (REDUCED) {
+    const on = f >= inStart && (phraseCount !== 2 || p !== 0 || f < b + 0.52)
+    return { opacity: on ? 1 : 0, filter: 'none', transform: 'none' }
+  }
+  const o = inP * (1 - outP)
+  const blur = (1 - inP) * 9 + outP * 9
+  return {
+    opacity: o,
+    filter: blur > 0.06 ? `blur(${blur.toFixed(1)}px)` : 'none',
+    transform: `translateY(${((1 - inP) * 16 - outP * 12).toFixed(1)}px)`,
+  }
+}
+
+/* ------------------------------ component ---------------------------- */
 export default function Experience({ onEnter, onHome }) {
   const canvasRef = useRef(null)
   const worldRef = useRef(null)
-  const textRefs = useRef([])
-  const legendRefs = useRef([])
+  const blockRefs = useRef([])
+  const wordRefs = useRef(BEATS.map((b) => b.phrases.map(() => [])))
   const hintRef = useRef(null)
+  const hudRef = useRef(null)
+  const railRef = useRef(null)
   const scrimRef = useRef(null)
-  const [sceneIdx, setSceneIdx] = useState(0)
-  const sceneIdxRef = useRef(0)
+  const ctaRef = useRef(null)
   const prevF = useRef(0)
+  const sigRef = useRef('')
+  const [hud, setHud] = useState(() => ({
+    beat: 0,
+    hot: -1,
+    statuses: AGENTS.map((_, i) => statusFor(i, 0)),
+  }))
 
   useEffect(() => {
     window.scrollTo(0, 0)
-    const world = createWorld(canvasRef.current, { reduced: REDUCED })
+    const world = createWorld(canvasRef.current, {
+      reduced: REDUCED,
+      brainData: proceduralBrain(),
+    })
     worldRef.current = world
+    window.__ztWorld = world
+    // Swap in the real mesh the moment one is available.
+    const url = new URLSearchParams(window.location.search).get('brain') || BRAIN_OBJ_URL
+    loadBrainFromURL(url)
+      .then((data) => {
+        if (worldRef.current) worldRef.current.setBrainData(data)
+      })
+      .catch(() => {
+        /* no mesh yet — the procedural brain carries the show */
+      })
 
     let raf = 0
     const update = () => {
       raf = requestAnimationFrame(update)
       const vh = window.innerHeight
-      const sceneH = 1.3 * vh
-      const f = (window.scrollY + vh / 2) / sceneH
+      const beatH = 1.2 * vh
+      const f = (window.scrollY + vh / 2) / beatH
       world.setTargets(computeTargets(f))
 
-      // Scene 6's relight moment fires a spark down the fibres.
-      if (prevF.current < 6.72 && f >= 6.72) world.fireSpark()
+      if (Math.abs(f - prevF.current) < 1.5) {
+        for (const [th, fn] of PULSES) {
+          if (prevF.current < th && f >= th) fn(world)
+        }
+      }
       prevF.current = f
 
-      // Finale scrim: a soft dark pool behind the words in scenes 7–8,
-      // so the brightest world state can never wash the text out.
+      // beats: block drift + per-word kinetic styles
+      for (let b = 0; b < BEAT_COUNT; b++) {
+        const block = blockRefs.current[b]
+        if (!block) continue
+        const bo = blockOpacity(f, b)
+        block.style.opacity = bo.toFixed(3)
+        block.style.transform = `translateY(${((f - (b + 0.5)) * -26).toFixed(1)}px)`
+        block.style.visibility = bo <= 0.003 ? 'hidden' : 'visible'
+        const phrases = BEATS[b].phrases
+        for (let p = 0; p < phrases.length; p++) {
+          const spans = wordRefs.current[b][p]
+          for (let j = 0; j < spans.length; j++) {
+            const el = spans[j]
+            if (!el) continue
+            const st = wordStyle(f, b, p, j, phrases.length)
+            el.style.opacity = st.opacity.toFixed ? st.opacity.toFixed(3) : st.opacity
+            el.style.filter = st.filter
+            el.style.transform = st.transform
+          }
+        }
+      }
+      if (hintRef.current) {
+        hintRef.current.style.opacity = (blockOpacity(f, 0) * (1 - ss(f, 0.4, 0.65))).toFixed(3)
+      }
       if (scrimRef.current) {
-        scrimRef.current.style.opacity = (0.92 * ss(f, 6.55, 7.25)).toFixed(3)
+        scrimRef.current.style.opacity = (0.92 * ss(f, 13.55, 14.1)).toFixed(3)
       }
-      // Pin-and-breathe text: opacity/position from distance to centre.
-      for (let i = 0; i < SCENE_COUNT; i++) {
-        const el = textRefs.current[i]
-        if (!el) continue
-        const d = f - (i + 0.5)
-        const o = Math.min(1, Math.max(0, 1.3 - Math.abs(d) * 1.45))
-        // Scenes flagged `drop` ride ~10vh lower, clear of the crown.
-        const dropPx = SCENES[i].drop ? vh * 0.1 : 0
-        el.style.opacity = o.toFixed(3)
-        el.style.transform = `translateY(${(d * -30 + dropPx).toFixed(1)}px)`
-        el.style.pointerEvents = SCENES[i].cta && o > 0.55 ? 'auto' : 'none'
-        if (i === 0 && hintRef.current) hintRef.current.style.opacity = o.toFixed(3)
+      if (ctaRef.current) {
+        ctaRef.current.style.pointerEvents = blockOpacity(f, BEAT_COUNT - 1) > 0.5 ? 'auto' : 'none'
       }
-      // Scene 1 legend lights name by name, mirroring the bundles.
-      for (let i = 0; i < 6; i++) {
-        const el = legendRefs.current[i]
-        if (el) el.style.opacity = (0.22 + 0.78 * ss(f, 1.3 + i * 0.13, 1.72 + i * 0.13)).toFixed(3)
-      }
-      const idx = Math.min(SCENE_COUNT - 1, Math.max(0, Math.round(f - 0.5)))
-      if (idx !== sceneIdxRef.current) {
-        sceneIdxRef.current = idx
-        setSceneIdx(idx)
+      const hudO = ss(f, 1.55, 2.05) * (1 - ss(f, 13.7, 14.15))
+      if (hudRef.current) hudRef.current.style.opacity = hudO.toFixed(3)
+      if (railRef.current) railRef.current.style.opacity = hudO.toFixed(3)
+
+      const beat = clamp(Math.floor(f), 0, BEAT_COUNT - 1)
+      const statuses = AGENTS.map((_, i) => statusFor(i, f))
+      const hot = hotAgent(f)
+      const sig = `${beat}|${hot}|${statuses.map((s) => s.text).join('|')}`
+      if (sig !== sigRef.current) {
+        sigRef.current = sig
+        setHud({ beat, hot, statuses })
       }
     }
     raf = requestAnimationFrame(update)
@@ -272,30 +412,58 @@ export default function Experience({ onEnter, onHome }) {
     }
   }, [])
 
+  const scrollToBeat = (idx) => {
+    const target = clamp(idx, 0, BEAT_COUNT - 1)
+    window.scrollTo({ top: target * 1.2 * window.innerHeight, behavior: 'smooth' })
+  }
+
+  const displayBeat = Math.max(1, hud.beat)
+
   return (
-    <div className="relative bg-void font-sans text-paper antialiased selection:bg-signal selection:text-void">
+    <div
+      className="relative font-sans antialiased selection:bg-signal selection:text-void"
+      style={{ backgroundColor: '#04120C', color: '#F1F0D9' }}
+    >
+      <style>{`
+        @keyframes exp-grain {
+          0%,100% { transform: translate(0,0); }
+          20% { transform: translate(-3%,2%); }
+          40% { transform: translate(2%,-3%); }
+          60% { transform: translate(-2%,-2%); }
+          80% { transform: translate(3%,3%); }
+        }
+      `}</style>
+
       {/* The world — one fixed canvas behind everything. */}
       <canvas ref={canvasRef} className="fixed inset-0 z-0 block" aria-hidden="true" />
-      {/* Atmosphere: vignette + crown glow, above the canvas, below words. */}
+
+      {/* Atmosphere overlays: vignette + film grain. */}
       <div
         className="pointer-events-none fixed inset-0 z-[1]"
         style={{
           background:
-            'radial-gradient(ellipse 105% 80% at 50% 42%, transparent 52%, rgba(6,6,8,0.62) 100%), linear-gradient(to bottom, rgba(12,12,14,0.25), transparent 18%, transparent 82%, rgba(12,12,14,0.45))',
+            'radial-gradient(ellipse 108% 84% at 56% 44%, transparent 54%, rgba(2,8,5,0.55) 100%), linear-gradient(to bottom, rgba(3,10,7,0.30), transparent 16%, transparent 84%, rgba(3,10,7,0.5))',
         }}
       />
-      {/* Finale scrim — opacity is driven by scroll (scenes 7–8). */}
+      <div
+        className="pointer-events-none fixed inset-[-60px] z-[2] opacity-[0.05] mix-blend-overlay"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
+          animation: REDUCED ? 'none' : 'exp-grain 0.9s steps(4) infinite',
+        }}
+      />
+      {/* CTA scrim — a dark pool behind the final words. */}
       <div
         ref={scrimRef}
-        className="pointer-events-none fixed inset-0 z-[2]"
+        className="pointer-events-none fixed inset-0 z-[3]"
         style={{
           opacity: 0,
           background:
-            'radial-gradient(ellipse 74% 60% at 50% 50%, rgba(5,5,7,0.80) 0%, rgba(5,5,7,0.50) 52%, transparent 76%)',
+            'radial-gradient(ellipse 76% 62% at 50% 50%, rgba(2,7,4,0.82) 0%, rgba(2,7,4,0.5) 52%, transparent 78%)',
         }}
       />
 
-      {/* Chrome — the persistent frame. */}
+      {/* Header — unchanged chrome. */}
       <header className="fixed inset-x-0 top-0 z-50">
         <div className="mx-auto flex w-full max-w-[1500px] items-center justify-between px-6 py-4 sm:px-10 lg:px-[5vw]">
           <button
@@ -304,7 +472,7 @@ export default function Experience({ onEnter, onHome }) {
             aria-label="Back to the front door"
           >
             <RingMark size={30} orbit={false} />
-            <span className="text-[17px] font-semibold tracking-tight">
+            <span className="text-[17px] font-semibold tracking-tight text-paper">
               ZeroTape<span className="text-signal">.</span>
             </span>
           </button>
@@ -316,107 +484,259 @@ export default function Experience({ onEnter, onHome }) {
           </button>
         </div>
       </header>
-      {/* Scene counter — hidden during the hero scene so the bottom
-          corners belong to the hero hints alone. */}
-      <div
-        className="pointer-events-none fixed bottom-6 right-6 z-50 font-mono text-[11px] tracking-[0.3em] text-paper/50 transition-opacity duration-700 sm:right-10 lg:right-[5vw]"
-        style={{ opacity: sceneIdx === 0 ? 0 : 1 }}
-        aria-hidden={sceneIdx === 0}
-      >
-        {String(sceneIdx + 1).padStart(2, '0')} / {String(SCENE_COUNT).padStart(2, '0')}
-      </div>
-      {/* Scenes — tall scroll fields, words pinned over the world. */}
-      <main className="relative z-10">
-        {SCENES.map((scene, i) => (
-          <section key={scene.kicker} className="relative h-[130svh]">
-            <div className="sticky top-0 flex h-[100svh] items-center overflow-hidden px-6 sm:px-10 lg:px-[5vw]">
-              <div
-                ref={(el) => {
-                  textRefs.current[i] = el
-                }}
-                className={`w-full will-change-transform [text-shadow:0_2px_26px_rgba(5,5,7,0.65)] ${
-                  scene.align === 'center'
-                    ? 'mx-auto max-w-4xl text-center'
-                    : scene.align === 'right'
-                      ? 'ml-auto max-w-2xl pr-1 lg:mr-[4vw]'
-                      : 'max-w-2xl lg:ml-[4vw]'
-                }`}
-                style={{ opacity: 0 }}
+
+      {/* Fixed text layer — every beat's words live here, driven by f. */}
+      <div className="pointer-events-none fixed inset-0 z-20">
+        {BEATS.map((beat, b) => (
+          <div
+            key={beat.group + b}
+            ref={(el) => { blockRefs.current[b] = el }}
+            className="absolute inset-0 flex items-center"
+            style={{ opacity: 0, visibility: 'hidden' }}
+          >
+            <div
+              className={
+                beat.align === 'center'
+                  ? 'mx-auto w-full max-w-5xl px-6 text-center'
+                  : 'w-full pl-[6vw] pr-6 lg:pl-[9vw]'
+              }
+              style={{ paddingBottom: '7vh' }}
+            >
+              <p
+                className="font-mono text-[11px] font-medium uppercase tracking-[0.3em]"
+                style={{ color: 'rgba(241,240,217,0.55)' }}
               >
-                <p
-                  className={`font-mono text-[11px] font-medium uppercase tracking-[0.28em] text-paper/50 ${
-                    scene.align === 'center' ? '' : ''
-                  }`}
-                >
-                  <span
-                    className={`mr-3 inline-block h-px w-8 translate-y-[-3px] bg-signal ${
-                      scene.align === 'center' ? 'hidden' : ''
-                    }`}
-                  />
-                  {scene.kicker}
-                </p>
-                <h2 className="mt-6 font-grotesk text-[clamp(2.9rem,7.6vw,7rem)] font-semibold leading-[0.98] tracking-[-0.03em]">
-                  {scene.title}
-                </h2>
-                {scene.body && (
-                  <p
-                    className={`mt-7 text-lg leading-relaxed text-paper/70 sm:text-xl ${
-                      scene.align === 'center' ? 'mx-auto max-w-[46ch]' : 'max-w-[44ch]'
-                    }`}
+                <span
+                  className={`mr-3 inline-block h-px w-8 translate-y-[-3px] bg-signal ${beat.align === 'center' ? 'hidden' : ''}`}
+                />
+                {b === 0 ? beat.kicker : `${String(b).padStart(2, '0')} / ${beat.group}`}
+              </p>
+              <div
+                className="relative mt-6 font-grotesk font-semibold"
+                style={{
+                  fontSize: b === 0 ? 'clamp(3rem, 7.6vw, 7.2rem)' : 'clamp(2.4rem, 5.4vw, 5.4rem)',
+                  lineHeight: 1.02,
+                  letterSpacing: '-0.025em',
+                  minHeight: '2.1em',
+                  textShadow: '0 2px 30px rgba(2,8,5,0.7)',
+                }}
+              >
+                {beat.phrases.map((phrase, p) => (
+                  <div
+                    key={p}
+                    className={p === 0 ? 'relative' : 'absolute inset-0'}
+                    aria-hidden={p !== 0}
                   >
-                    {scene.body}
-                  </p>
-                )}
-                {scene.legend && (
-                  <ul className="mt-10 flex flex-wrap gap-x-6 gap-y-2.5 font-mono text-[11px] uppercase tracking-[0.22em]">
-                    {AGENT_NAMES.map((name, j) => (
-                      <li
-                        key={name}
-                        ref={(el) => {
-                          legendRefs.current[j] = el
-                        }}
-                        className={j === 5 ? 'text-signal' : 'text-paper/85'}
-                        style={{ opacity: 0.22 }}
-                      >
-                        {name}
-                      </li>
+                    {phrase.map((line, li) => (
+                      <div key={li}>
+                        {line.w.map(([text, accent], wi) => {
+                          const flatIdx =
+                            phrase.slice(0, li).reduce((n, l) => n + l.w.length, 0) + wi
+                          const serif = line.s === 'serif' || accent
+                          return (
+                            <span
+                              key={wi}
+                              ref={(el) => {
+                                if (el) wordRefs.current[b][p][flatIdx] = el
+                              }}
+                              className={
+                                serif
+                                  ? 'font-display font-light italic'
+                                  : undefined
+                              }
+                              style={{
+                                display: 'inline-block',
+                                opacity: 0,
+                                marginRight: '0.24em',
+                                fontSize: serif ? '1.05em' : undefined,
+                              }}
+                            >
+                              {text}
+                            </span>
+                          )
+                        })}
+                      </div>
                     ))}
-                  </ul>
-                )}
-                {scene.cta && (
-                  <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-                    <button
-                      onClick={onEnter}
-                      className="rounded-full bg-signal px-7 py-3.5 text-base font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-void"
-                    >
-                      Enter the console →
-                    </button>
-                    <button
-                      onClick={onHome}
-                      className="rounded-full border border-paper/25 bg-void/30 px-7 py-3.5 text-base font-medium text-paper backdrop-blur-[2px] transition hover:border-paper/60 hover:bg-paper/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-paper/60"
-                    >
-                      ← Back to the front door
-                    </button>
                   </div>
-                )}
+                ))}
               </div>
-              {i === 0 && (
+              {beat.cta && (
                 <div
-                  ref={hintRef}
-                  className="pointer-events-none absolute inset-x-6 bottom-[13vh] flex items-end justify-between sm:inset-x-10 lg:inset-x-[5vw]"
-                  style={{ opacity: 0 }}
+                  ref={ctaRef}
+                  className="pointer-events-none mt-10 flex flex-wrap items-center justify-center gap-4"
                 >
-                  <p className="font-mono text-[11px] tracking-[0.08em] text-paper/45">
-                    Scroll to begin. Click anywhere to light it up.
-                  </p>
-                  <p className="hidden font-mono text-[11px] uppercase tracking-[0.24em] text-paper/45 sm:block">
-                    See the five ways ↓
-                  </p>
+                  <button
+                    onClick={onEnter}
+                    className="rounded-full bg-signal px-7 py-3.5 text-base font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+                  >
+                    Enter the console →
+                  </button>
+                  <button
+                    onClick={onHome}
+                    className="rounded-full border px-7 py-3.5 text-base font-medium backdrop-blur-[2px] transition focus:outline-none"
+                    style={{ borderColor: 'rgba(241,240,217,0.3)', color: '#F1F0D9', backgroundColor: 'rgba(3,10,7,0.3)' }}
+                  >
+                    ← Back to the front door
+                  </button>
                 </div>
               )}
+              {beat.cta && (
+                <p
+                  className="mt-12 font-mono text-[9.5px] tracking-[0.04em]"
+                  style={{ color: 'rgba(241,240,217,0.34)' }}
+                >
+                  Brain model: BodyParts3D, © The Database Center for Life Science licensed under
+                  CC Attribution 4.0 International
+                </p>
+              )}
             </div>
-          </section>
+          </div>
         ))}
+
+        {/* Hero hints */}
+        <div
+          ref={hintRef}
+          className="absolute inset-x-6 bottom-[6vh] flex items-end justify-between sm:inset-x-10 lg:inset-x-[5vw]"
+          style={{ opacity: 0 }}
+        >
+          <p className="font-mono text-[11px] tracking-[0.08em]" style={{ color: 'rgba(241,240,217,0.5)' }}>
+            Scroll to begin. Click anywhere to light it up.
+          </p>
+          <p
+            className="hidden max-w-[44ch] text-center font-mono text-[9.5px] leading-relaxed tracking-[0.04em] lg:block"
+            style={{ color: 'rgba(241,240,217,0.34)' }}
+          >
+            Brain model: BodyParts3D, © The Database Center for Life Science licensed under CC
+            Attribution 4.0 International
+          </p>
+          <p
+            className="hidden font-mono text-[11px] uppercase tracking-[0.24em] sm:block"
+            style={{ color: 'rgba(241,240,217,0.5)' }}
+          >
+            See the five ways ↓
+          </p>
+        </div>
+      </div>
+
+      {/* HUD — the agents list (bottom-left) + progress pill. */}
+      <div
+        ref={hudRef}
+        className="pointer-events-none fixed bottom-[5vh] left-[6vw] z-30 lg:left-[9vw]"
+        style={{ opacity: 0 }}
+      >
+        <p
+          className="font-mono text-[10px] uppercase tracking-[0.3em]"
+          style={{ color: 'rgba(241,240,217,0.55)' }}
+        >
+          <span className="mr-3 inline-block h-px w-6 translate-y-[-3px] bg-signal" />
+          Your six agents
+        </p>
+        <ul className="mt-4 space-y-[7px]">
+          {AGENTS.map((name, i) => {
+            const st = hud.statuses[i]
+            const isHot = hud.hot === i || st.tone === 'hot'
+            return (
+              <li
+                key={name}
+                className="flex items-baseline gap-3 text-[13px] leading-none transition-all duration-500"
+                style={isHot ? { textShadow: '0 0 18px rgba(191,255,60,0.45)' } : undefined}
+              >
+                <span
+                  className="inline-block h-[7px] w-[7px] translate-y-[-1px] rounded-full"
+                  style={
+                    st.tone === 'dim'
+                      ? { border: '1px solid rgba(241,240,217,0.4)' }
+                      : {
+                          backgroundColor: '#BFFF3C',
+                          boxShadow: isHot
+                            ? '0 0 12px 2px rgba(191,255,60,0.8)'
+                            : '0 0 7px rgba(191,255,60,0.55)',
+                        }
+                  }
+                />
+                <span className="w-6 font-mono text-[11px]" style={{ color: 'rgba(241,240,217,0.4)' }}>
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+                <span
+                  className="w-[7.6rem] font-medium"
+                  style={{ color: isHot ? '#BFFF3C' : 'rgba(241,240,217,0.88)' }}
+                >
+                  {name}
+                </span>
+                <span style={{ color: isHot ? '#BFFF3C' : 'rgba(241,240,217,0.48)' }}>{st.text}</span>
+              </li>
+            )
+          })}
+        </ul>
+        <p
+          className="mt-4 max-w-[30ch] text-[11px] leading-relaxed"
+          style={{ color: 'rgba(241,240,217,0.38)' }}
+        >
+          The five failures are real. These stories are how ZeroTape answers them.
+        </p>
+        {/* progress pill */}
+        <div className="mt-5 flex items-center gap-3">
+          <button
+            onClick={() => scrollToBeat(hud.beat - 1)}
+            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+            style={{ borderColor: 'rgba(241,240,217,0.3)', color: '#F1F0D9' }}
+            aria-label="Previous beat"
+          >
+            ↑
+          </button>
+          <span className="font-mono text-[11px] tracking-[0.14em]" style={{ color: 'rgba(241,240,217,0.65)' }}>
+            {String(displayBeat).padStart(2, '0')} / {BEAT_COUNT} · {BEATS[hud.beat].label}
+          </span>
+          <button
+            onClick={() => scrollToBeat(hud.beat + 1)}
+            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+            style={{ borderColor: 'rgba(241,240,217,0.3)', color: '#F1F0D9' }}
+            aria-label="Next beat"
+          >
+            ↓
+          </button>
+        </div>
+      </div>
+
+      {/* Right rail — big beat counter, tick rail, vertical beat label. */}
+      <div
+        ref={railRef}
+        className="pointer-events-none fixed right-[4vw] top-[29%] z-30 hidden text-right sm:block"
+        style={{ opacity: 0 }}
+      >
+        <p className="font-grotesk text-[32px] font-medium leading-none">
+          {String(displayBeat).padStart(2, '0')}
+          <span className="ml-1.5 text-[13px]" style={{ color: 'rgba(241,240,217,0.45)' }}>
+            / {BEAT_COUNT}
+          </span>
+        </p>
+        <div className="mt-5 flex flex-col items-end gap-[6px]">
+          {BEATS.map((beat, i) => (
+            <span
+              key={i}
+              className="block h-px transition-all duration-500"
+              style={{
+                width: i === hud.beat ? 26 : 12,
+                backgroundColor: i === hud.beat ? '#BFFF3C' : 'rgba(241,240,217,0.25)',
+              }}
+            />
+          ))}
+        </div>
+        <p
+          className="ml-auto mt-6 max-w-[14ch] text-[10px] uppercase leading-[1.9] tracking-[0.3em]"
+          style={{ color: 'rgba(241,240,217,0.6)' }}
+        >
+          {BEATS[hud.beat].group}
+        </p>
+      </div>
+
+      {/* Scroll field — the height IS the story's timeline. */}
+      <main className="relative z-10" style={{ height: `${BEAT_COUNT * 120}svh` }} aria-label="The ZeroTape experience — scroll story">
+        <span className="sr-only">
+          Six agents watch over a semester. The brain unravels into six ropes as five failures are
+          caught: a grade slide, a deadline collision, a failing module, an unfair rule and a long
+          wait. Nothing slips.
+        </span>
       </main>
     </div>
   )

@@ -1,265 +1,668 @@
-// The Experience world — a living organism rendered behind every scene.
+// The Experience world — one living organism behind every beat.
 //
-// One crown near the top-centre of the screen; from it, SIX bundles of
-// fibres braid downward and outward — the six agents. Pure procedural
-// geometry (layered sine / bezier lanes with a rope-twist around each
-// lane), hand-rolled WebGL (no libraries). Five bundles wear warm
-// ivory-green tints; the sixth — the Auditor — is pure signal lime.
+// A real brain (loaded OBJ mesh when available, procedural displaced
+// ellipsoid until then — see brain-source.js) hangs centre-right,
+// built from glowing horizontal contour lines + surface fibres. Six
+// agent CORES glow on its surface. As the story scrolls, the brain
+// UNRAVELS: every vertex carries a rope target, and the whole form
+// streams down into six thick braided ROPES (ribbon strips with real
+// width + helical fibre wraps), one per agent, each core riding
+// inside its rope. Scroll drives per-rope state (glow / dim / fade /
+// split / cross / flicker), cores flare on their agent's beat, a
+// click fires a spark down the fibres.
 //
-// Scroll drives per-bundle state (glow / dim / split / cross / flicker)
-// through targets set by the page; everything is LERPed inside the rAF
-// loop so the world morphs like something alive, never steps. The
-// pointer is a light source (position + velocity lean the fibres), and
-// a click fires a spark that races down the fibres from the crown.
+// Atmosphere: in-shader deep-green radial world, three depths of
+// parallax bokeh dust, faint orbital arcs, depth fog on the ropes.
+// Hand-rolled WebGL1, no libraries, no post-processing — the bloom
+// feel comes from layered additive halo passes.
 //
-// Fallbacks: no WebGL → Canvas2D draws the same polylines with the same
-// state at reduced fidelity. prefers-reduced-motion → time frozen,
-// state snapped, no spark, no pointer light.
+// Brain geometry is swappable at runtime: world.setBrainData(data)
+// rebuilds the strand buffers from any BrainData producer.
 
-const INK = '#0C0C0E'
-const LIME = [0.749, 1.0, 0.235] // #BFFF3C
+import { mulberry32 } from './brain-source'
 
-// Bundle base colours, left → right: Dean, Mentor, Teacher, Student,
-// Dean's Assistant, Auditor.
-const BUNDLE_COLORS = [
-  [0.914, 0.961, 0.847], // #E9F5D8
-  [0.863, 0.925, 0.796], // #DCECCB
-  [0.812, 0.890, 0.737], // #CFE3BC
-  [0.737, 0.827, 0.659], // #BCD3A8
-  [0.663, 0.769, 0.580], // #A9C494
-  LIME, // Auditor
+const LIME = [0.749, 1.0, 0.235] // #BFFF3C — the Auditor
+const ROPE_COLORS = [
+  [0.725, 0.914, 0.525], // Dean — soft chartreuse
+  [0.647, 0.871, 0.431], // Mentor
+  [0.545, 0.831, 0.314], // Teacher — emerald
+  [0.804, 0.898, 0.549], // Student — palest chartreuse #CDE58C
+  [0.463, 0.788, 0.29], // Assistant — deep emerald
+  LIME, // Auditor — signal lime, brightest
 ]
-const BUNDLE_RADIUS = [0.085, 0.08, 0.125, 0.085, 0.08, 0.075] // Teacher runs wide
-const LANE_FRAC = [-0.7, -0.42, -0.14, 0.14, 0.42, 0.7]
-const SPLIT_DIR = [-1, -1, -0.55, 0.55, 1, 1]
-const CROWN = { x: 0, y: 0.8 }
+const EMERALD = [0.3, 0.82, 0.36] // unified brain green
+const SPLIT_DIR = [-1, -0.72, -0.34, 0.34, 0.72, 1]
+const CORE_SIZE = [1.0, 0.9, 0.95, 0.9, 0.85, 1.32] // Auditor largest
+const CORE_HOME_Y = [0.62, 0.18, -0.3, 0.82, -0.68, 0.4]
+
+const ROPE_TOP = 1.62
+const ROPE_BOT = -1.78
+const ROPE_R = 0.175
+const TWIST = 2.4
+const SPIN_SPEED = 0.055
 const HALF_H = 1.18
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const lerp = (a, b, k) => a + (b - a) * k
-
-/* ------------------------------ geometry ------------------------------ */
-
-function cubic(p0, p1, p2, p3, t) {
-  const u = 1 - t
-  const a = u * u * u
-  const b = 3 * u * u * t
-  const c = 3 * u * t * t
-  const d = t * t * t
-  return [
-    a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
-    a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
-  ]
+const smooth01 = (t) => {
+  t = clamp(t, 0, 1)
+  return t * t * (3 - 2 * t)
 }
 
-// Deterministic-ish random per build (Math.random is fine — the world is
-// regenerated on resize anyway; no two loads need to match).
-function buildWorld(width, height) {
-  const aspect = width / height
-  const halfW = aspect
-  const lanes = LANE_FRAC.map((f) => f * halfW * 1.14)
-  const fibresPer = Math.round(72 * clamp(width / 1400, 0.42, 1))
-  const ptsPer = width < 700 ? 44 : 56
+// Static rope centreline (before spin/tight/sway, applied in shader):
+// returns [dx, dz] offset from the rope axis at height y.
+function ropeCentreLocal(i, y) {
+  const ang = i * (Math.PI / 3) + 0.5 + y * TWIST
+  const r = ROPE_R * (i === 2 ? 1.16 : i === 5 ? 0.94 : 1)
+  return [Math.cos(ang) * r, Math.sin(ang) * r]
+}
 
-  const pointVerts = [] // unique points (halo pass)
-  const lineVerts = [] // segment pairs (line pass)
-  const fibres = [] // CPU polylines for the Canvas2D fallback
+/* ----------------------------- geometry ------------------------------ */
+// Strand vertex: aBrain(3) aRope(3) aColor(3) aData(4) = 13 floats.
+// aRope.x/z are offsets FROM THE ROPE AXIS (shader adds uAxisX).
+// aData = [stagger, ropeIndex (-1 = static arc), along, sparkDist]
 
-  const pushVert = (arr, x, y, color, t, seed, bundle) => {
-    arr.push(x, y, color[0], color[1], color[2], t, seed, bundle, SPLIT_DIR[bundle])
+function buildStrandData(brain, W, H) {
+  const rand = mulberry32(20240 + brain.contourSegs.length)
+  const q = clamp(W / 1400, 0.45, 1)
+  const line = []
+  const size = brain.size
+  const push = (arr, bp, rp, col, stag, rope, along, dist) => {
+    arr.push(
+      bp[0], bp[1], bp[2],
+      rp[0], rp[1], rp[2],
+      col[0], col[1], col[2],
+      stag, rope, along, dist,
+    )
+  }
+  const ropeTargetFor = (bx, by, bz, jitter) => {
+    // which rope claims this brain vertex? by azimuth sector
+    const az = Math.atan2(bz, bx)
+    let sector = Math.round(((az - 0.5) / (Math.PI / 3)) % 6)
+    if (sector < 0) sector += 6
+    const ropeY = clamp(-0.2 + by * 2.9, ROPE_BOT + 0.1, ROPE_TOP - 0.05)
+    const [dx, dz] = ropeCentreLocal(sector, ropeY)
+    const jr = jitter * (0.35 + rand() * 0.65)
+    const ja = rand() * Math.PI * 2
+    return {
+      pos: [dx + Math.cos(ja) * jr, ropeY, dz + Math.sin(ja) * jr * 0.8],
+      rope: sector,
+    }
+  }
+  // bottom-first dissolve (material pours out of the underside while
+  // the crown keeps its form and rises), in coherent height bands —
+  // only a whisper of randomness, so rings leave together, not torn
+  const stagFor = (by) => clamp((by / size[1] + 0.5) * 0.78 + rand() * 0.1, 0, 1)
+
+  // -- brain contours + fibres → strands that dissolve into ropes
+  const addSegs = (segs, isContour) => {
+    for (let s = 0; s < segs.length; s += 6) {
+      const a = [segs[s], segs[s + 1], segs[s + 2]]
+      const b = [segs[s + 3], segs[s + 4], segs[s + 5]]
+      // ONE rope per segment (by midpoint): endpoints that straddle a
+      // sector boundary must not tear the segment across two ropes
+      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]
+      const rm = ropeTargetFor(mid[0], mid[1], mid[2], 0.034)
+      const ra = { pos: ropeTargetFor(a[0], a[1], a[2], 0.034).pos, rope: rm.rope }
+      const rb = { pos: ropeTargetFor(b[0], b[1], b[2], 0.034).pos, rope: rm.rope }
+      ra.pos = rm.pos
+      rb.pos = [
+        rm.pos[0] + (b[0] - a[0]) * 0.35,
+        rm.pos[1] + (b[1] - a[1]) * 0.9,
+        rm.pos[2] + (b[2] - a[2]) * 0.35,
+      ]
+      const mkCol = (rope) => {
+        const rc = ROPE_COLORS[rope]
+        const m = isContour ? 0.34 : 0.42
+        return [
+          EMERALD[0] + (rc[0] - EMERALD[0]) * m,
+          EMERALD[1] + (rc[1] - EMERALD[1]) * m,
+          EMERALD[2] + (rc[2] - EMERALD[2]) * m,
+        ]
+      }
+      const da = Math.hypot(a[0], a[1], a[2]) / 0.85
+      const db = Math.hypot(b[0], b[1], b[2]) / 0.85
+      const sm = stagFor(mid[1]) // one stagger per segment: never torn mid-morph
+      // along = -1 flags brain material: it dims hard once it has become
+      // rope filler, so the ribbons + rope fibres carry the rope state
+      push(line, a, ra.pos, mkCol(ra.rope), sm, ra.rope, -1, da)
+      push(line, b, rb.pos, mkCol(rb.rope), sm, rb.rope, -1, db)
+    }
+  }
+  addSegs(brain.contourSegs, true)
+  addSegs(brain.fibreSegs, false)
+
+  // -- brain surface points (halo texture + core sparkle): stored as
+  // zero-length segments so the points pass can reuse this buffer.
+  for (let i = 0; i < brain.points.length; i += 3) {
+    const p = [brain.points[i], brain.points[i + 1], brain.points[i + 2]]
+    const rt = ropeTargetFor(p[0], p[1], p[2], 0.05)
+    // underside / brainstem points render dimmer — bright dots hanging
+    // below the silhouette read as drips, not anatomy
+    const lowDim = p[1] < -0.42 ? 0.35 : 1
+    const col = [
+      (EMERALD[0] * 0.9 + 0.08) * lowDim,
+      (EMERALD[1] * 0.95 + 0.05) * lowDim,
+      EMERALD[2] * 0.9 * lowDim,
+    ]
+    push(line, p, rt.pos, col, stagFor(p[1]), rt.rope, -1, Math.hypot(p[0], p[1], p[2]) / 0.85)
   }
 
-  for (let b = 0; b < 6; b++) {
-    const lane = lanes[b]
-    // Thinner bundles on narrow screens so the six stay distinguishable.
-    const radius = BUNDLE_RADIUS[b] * clamp(aspect / 1.6, 0.5, 1)
-    const turns = 2.1 + (b % 3) * 0.25
-    const dir = b % 2 === 0 ? 1 : -1
+  // -- rope fibres: helical wraps around each rope's centreline.
+  const anchorFor = (i, jr) => {
+    const az = i * (Math.PI / 3) + 0.5
+    const dir = [Math.cos(az) * 0.55, -0.82, Math.sin(az) * 0.55 + 0.3]
+    const dl = Math.hypot(dir[0], dir[1], dir[2])
+    return [
+      ((dir[0] / dl) * size[0]) / 2 * 0.94 + (rand() - 0.5) * jr,
+      ((dir[1] / dl) * size[1]) / 2 * 0.94 + (rand() - 0.5) * jr,
+      ((dir[2] / dl) * size[2]) / 2 * 0.94 + (rand() - 0.5) * jr,
+    ]
+  }
+  const fibresPer = Math.round(9 * q)
+  const ptsPer = W < 700 ? 46 : 64
+  for (let i = 0; i < 6; i++) {
     for (let f = 0; f < fibresPer; f++) {
-      const seed = Math.random()
-      const seed2 = Math.random()
-      // Start: a tight disc at the crown.
-      const ca = seed * Math.PI * 2
-      const cr = 0.085 * Math.sqrt(seed2)
-      const start = [CROWN.x + Math.cos(ca) * cr * 1.5, CROWN.y + Math.sin(ca) * cr * 0.75]
-      // End: the bundle's lane at the bottom, slightly scattered.
-      const end = [lane + (Math.random() - 0.5) * 0.06, -1.42 - Math.random() * 0.24]
-      const p1 = [start[0] + (lane - start[0]) * 0.16 + (Math.random() - 0.5) * 0.03, 0.4]
-      const p2 = [lane * 0.94 + (Math.random() - 0.5) * 0.03, -0.42]
-
-      const base = BUNDLE_COLORS[b]
-      const jitter = 0.92 + Math.random() * 0.16
-      const color = [base[0] * jitter, base[1] * jitter, base[2] * jitter]
-
-      const pts = []
+      const phase = (f / fibresPer) * Math.PI * 2 + i * 1.7
+      const anchor = anchorFor(i, 0.09)
+      const col = ROPE_COLORS[i]
+      const baseStag = 0.06 + rand() * 0.1 // one stagger per fibre, graded by station below
+      let prev = null
       for (let j = 0; j < ptsPer; j++) {
         const t = j / (ptsPer - 1)
-        const [bx, by] = cubic(start, p1, p2, end, t)
-        // Rope twist around the lane: fibres wind around each other.
-        const twistR = radius * Math.pow(Math.sin(Math.PI * Math.min(t * 1.05, 1)), 0.75)
-        const ang = seed * Math.PI * 2 + dir * t * turns * Math.PI * 2 + b * 1.3
-        const ox = Math.cos(ang) * twistR + 0.012 * Math.sin(t * 20 + seed * 39)
-        const oy = Math.sin(ang) * twistR * 0.38
-        pts.push([bx + ox, by + oy, t])
-      }
-      fibres.push({ pts, bundle: b, seed })
-      for (let j = 0; j < ptsPer; j++) {
-        const [x, y, t] = pts[j]
-        pushVert(pointVerts, x, y, color, t, seed, b)
-        if (j > 0) {
-          const [px, py, pt] = pts[j - 1]
-          pushVert(lineVerts, px, py, color, pt, seed, b)
-          pushVert(lineVerts, x, y, color, t, seed, b)
+        const y = ROPE_TOP + (ROPE_BOT - ROPE_TOP) * t
+        const [cx, cz] = ropeCentreLocal(i, y)
+        // tangent + binormal for the helical wrap
+        const e = 0.02
+        const [ax, az] = ropeCentreLocal(i, y + e)
+        let tx = ax - cx
+        let tz = az - cz
+        let ty = e
+        const tl = Math.hypot(tx, ty, tz)
+        tx /= tl
+        ty /= tl
+        tz /= tl
+        // width dir W = normalize(cross(T, +Z)) = (ty, -tx, 0)
+        let wx = ty
+        let wy = -tx
+        const wl = Math.hypot(wx, wy) || 1
+        wx /= wl
+        wy /= wl
+        // binormal B = T × W
+        const bx = ty * 0 - tz * wy
+        const by = tz * wx - tx * 0
+        const bz = tx * wy - ty * wx
+        const wa = y * 10.5 + phase
+        const wr = 0.048
+        const p = [
+          cx + Math.cos(wa) * wr * wx + Math.sin(wa) * wr * bx,
+          y + Math.cos(wa) * wr * wy + Math.sin(wa) * wr * by,
+          cz + Math.cos(wa) * wr * 0 + Math.sin(wa) * wr * bz,
+        ]
+        // brain-state form: a short tendril descending from the anchor
+        // (per-station stem, like the ribbons) + a stagger that grows
+        // along the fibre — mid-morph the fibre stretches along its own
+        // length instead of fanning/tearing from a single point
+        const vert = {
+          bp: [
+            anchor[0] * (1 - t * 0.3),
+            anchor[1] - t * 0.3,
+            anchor[2] * (1 - t * 0.3),
+          ],
+          pos: p,
+          stag: baseStag + t * 0.3,
+          along: t,
+          dist: t * 1.18,
         }
+        if (prev) {
+          push(line, prev.bp, prev.pos, col, prev.stag, i, prev.along, prev.dist)
+          push(line, vert.bp, vert.pos, col, vert.stag, i, vert.along, vert.dist)
+        }
+        prev = vert
       }
     }
   }
 
-  // Dust motes + crown core points (second, tiny program).
-  const dust = []
-  const nDust = Math.round(170 * clamp(width / 1400, 0.5, 1))
-  for (let i = 0; i < nDust; i++) {
-    dust.push(
-      (Math.random() * 2 - 1) * halfW,
-      (Math.random() * 2 - 1) * HALF_H,
-      Math.random(),
-      0,
-    )
+  // -- orbital arcs: vast faint circles sweeping off-frame (static).
+  const arcDefs = [
+    { cx: -1.9, cy: 0.3, r: 2.6, a0: -0.4, a1: 1.9 },
+    { cx: 2.4, cy: -0.5, r: 3.1, a0: 2.2, a1: 4.4 },
+    { cx: 0.4, cy: 1.9, r: 2.9, a0: 3.4, a1: 5.6 },
+  ]
+  for (const arc of arcDefs) {
+    const N = 110
+    let prev = null
+    for (let j = 0; j <= N; j++) {
+      const a = arc.a0 + ((arc.a1 - arc.a0) * j) / N
+      const p = [arc.cx + Math.cos(a) * arc.r, arc.cy + Math.sin(a) * arc.r, -0.4]
+      if (prev) {
+        push(line, prev, prev, [0.35, 0.75, 0.4], 0, -1, 0, 0)
+        push(line, p, p, [0.35, 0.75, 0.4], 0, -1, 0, 0)
+      }
+      prev = p
+    }
   }
-  for (let i = 0; i < 22; i++) {
-    const a = Math.random() * Math.PI * 2
-    const r = 0.1 * Math.sqrt(Math.random())
-    dust.push(CROWN.x + Math.cos(a) * r * 1.5, CROWN.y + Math.sin(a) * r * 0.8, Math.random(), 1)
-  }
-
-  return {
-    halfW,
-    pointVerts: new Float32Array(pointVerts),
-    lineVerts: new Float32Array(lineVerts),
-    dust: new Float32Array(dust),
-    fibres,
-    pointCount: pointVerts.length / 9,
-    lineCount: lineVerts.length / 9,
-    dustCount: dust.length / 4,
-  }
+  return { lineVerts: new Float32Array(line) }
 }
 
-/* ------------------------------- shaders ------------------------------ */
+// Ribbon vertex: aBrain(3) aRope(3) aColor(3) aData(4) aEdge(1) = 14.
+function buildRibbonData(brain, W) {
+  const rand = mulberry32(777)
+  const q = clamp(W / 1400, 0.45, 1)
+  const stations = W < 700 ? 56 : 84
+  const verts = []
+  const ranges = {}
+  const size = brain.size
+  const anchorFor = (i) => {
+    const az = i * (Math.PI / 3) + 0.5
+    const dir = [Math.cos(az) * 0.55, -0.82, Math.sin(az) * 0.55 + 0.3]
+    const dl = Math.hypot(dir[0], dir[1], dir[2])
+    return [
+      ((dir[0] / dl) * size[0]) / 2 * 0.9,
+      ((dir[1] / dl) * size[1]) / 2 * 0.9,
+      ((dir[2] / dl) * size[2]) / 2 * 0.9,
+    ]
+  }
+  const buildLayer = (halfW, key) => {
+    const start = verts.length / 14
+    for (let i = 0; i < 6; i++) {
+      const anchor = anchorFor(i)
+      const col = ROPE_COLORS[i]
+      const hw = halfW * (i === 2 ? 1.35 : i === 5 ? 1.1 : 1)
+      const stag = 0.08 + rand() * 0.12
+      let prevL = null
+      let prevR = null
+      for (let j = 0; j <= stations; j++) {
+        const t = j / stations
+        const y = ROPE_TOP + (ROPE_BOT - ROPE_TOP) * t
+        const [cx, cz] = ropeCentreLocal(i, y)
+        const e = 0.02
+        const [ax, az] = ropeCentreLocal(i, y + e)
+        let tx = ax - cx
+        let tz = az - cz
+        let ty = e
+        const tl = Math.hypot(tx, ty, tz) || 1
+        tx /= tl
+        ty /= tl
+        tz /= tl
+        // camera-facing width dir: W = normalize(cross(T, +Z)) = (ty, -tx, 0)
+        const wl = Math.hypot(ty, tx) || 1
+        const wx = ty / wl
+        const wy = -tx / wl
+        // width envelope: ropes taper at the very top, swell mid-body
+        const env = 0.55 + 0.45 * Math.sin(Math.PI * clamp(t * 1.04, 0, 1))
+        const L = [cx - wx * hw * env, y - wy * hw * env, cz]
+        const R = [cx + wx * hw * env, y + wy * hw * env, cz]
+        // per-station stagger + a "stem" anchor that descends toward the
+        // column: the ribbon GROWS out of the brain instead of fanning
+        // from a single point mid-morph
+        const stagJ = stag + t * 0.3
+        const anchorJ = [
+          anchor[0] * (1 - t * 0.3),
+          anchor[1] - t * 0.32,
+          anchor[2] * (1 - t * 0.3),
+        ]
+        const mk = (p, edge) => [
+          anchorJ[0], anchorJ[1], anchorJ[2],
+          p[0], p[1], p[2],
+          col[0], col[1], col[2],
+          stagJ, i, t, t * 1.18, edge,
+        ]
+        const vL = mk(L, -1)
+        const vR = mk(R, 1)
+        if (prevL) {
+          verts.push(...prevL, ...prevR, ...vL, ...prevR, ...vR, ...vL)
+        }
+        prevL = vL
+        prevR = vR
+      }
+    }
+    ranges[key] = { start, count: verts.length / 14 - start }
+  }
+  buildLayer(0.115, 'halo')
+  buildLayer(0.052, 'core')
+  return { verts: new Float32Array(verts), ranges }
+}
 
-const FIBRE_VS = `
+function buildDust(W) {
+  const rand = mulberry32(99)
+  const q = clamp(W / 1400, 0.45, 1)
+  const pts = []
+  const layers = [
+    { n: Math.round(80 * q), size: [1.5, 3.2], alpha: [0.08, 0.2], depth: 0.15 },
+    { n: Math.round(60 * q), size: [3, 7], alpha: [0.1, 0.25], depth: 0.5 },
+    { n: Math.round(26 * q), size: [10, 34], alpha: [0.07, 0.17], depth: 0.9 },
+  ]
+  for (const L of layers) {
+    for (let i = 0; i < L.n; i++) {
+      const tint = rand() < 0.12 ? 2 : rand() < 0.45 ? 1 : 0 // rare amber, some pale
+      pts.push(
+        (rand() * 2 - 1) * 1.15, // x in uv-ish space, scaled by halfW in shader
+        (rand() * 2 - 1) * 1.1,
+        L.depth,
+        L.size[0] + rand() * (L.size[1] - L.size[0]),
+        L.alpha[0] + rand() * (L.alpha[1] - L.alpha[0]),
+        tint,
+        rand(),
+      )
+    }
+  }
+  // giant ambient glow motes behind the organism
+  for (let i = 0; i < 6; i++) {
+    pts.push(0.18 + (rand() - 0.5) * 0.7, (rand() - 0.5) * 0.9, 0.3, 300 + rand() * 200, 0.032 + rand() * 0.02, 3, rand())
+  }
+  return new Float32Array(pts) // stride 7: pos(2) depth size alpha tint seed
+}
+
+/* ------------------------------ shaders ------------------------------ */
+
+const BG_VS = `
 attribute vec2 aPos;
+varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+`
+const BG_FS = `
+precision highp float;
+varying vec2 vUv;
+uniform float uAspect;
+void main() {
+  vec2 p = vec2(vUv.x * uAspect, vUv.y);
+  vec2 c = vec2(0.58 * uAspect, 0.44);
+  float d = distance(p, c);
+  vec3 centre = vec3(0.082, 0.216, 0.157);
+  vec3 mid = vec3(0.035, 0.110, 0.082);
+  vec3 edge = vec3(0.010, 0.028, 0.020);
+  vec3 col = mix(centre, mid, smoothstep(0.05, 0.62, d));
+  col = mix(col, edge, smoothstep(0.55, 1.25, d));
+  // faint warm-green bloom behind the organism
+  col += vec3(0.012, 0.038, 0.020) * exp(-d * d * 2.6);
+  gl_FragColor = vec4(col, 1.0);
+}
+`
+
+const STRAND_VS = `
+attribute vec3 aBrain;
+attribute vec3 aRope;
 attribute vec3 aColor;
-attribute vec4 aMisc;
+attribute vec4 aData;
 uniform float uTime;
+uniform float uUnravel;
 uniform vec2 uMouse;
 uniform float uMouseOn;
 uniform vec2 uVelVec;
-uniform float uVel;
 uniform float uSparkT;
 uniform float uGlobal;
+uniform vec2 uBrainC;
+uniform float uRise;
+uniform vec2 uRot;
+uniform float uAxisX;
+uniform float uSpin;
+uniform float uTight;
 uniform float uOrbitAmp;
 uniform float uOrbitA;
 uniform float uMode;
 uniform float uPx;
 uniform float uHalfW;
 uniform float uHalfH;
+uniform float uBrainBoost;
+uniform float uBrainScale;
 uniform float uGlow[6];
 uniform float uDim[6];
+uniform float uFade[6];
 uniform float uSplit[6];
 uniform float uCross[6];
 uniform float uFlicker[6];
+uniform float uSplitDir[6];
+uniform float uXOff;
 varying vec3 vColor;
 varying float vBright;
+varying float vFog;
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a); float s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+vec3 rotX(vec3 p, float a) {
+  float c = cos(a); float s = sin(a);
+  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
 void main() {
-  float t = aMisc.x;
-  float seed = aMisc.y;
-  int b = int(aMisc.z + 0.5);
-  vec2 pos = aPos;
-  float sway = sin(3.14159 * t);
-  pos.x += sin(uTime * 0.40 + t * 2.6 + aMisc.z * 1.7 + seed * 0.7) * 0.016 * sway;
-  pos.y += cos(uTime * 0.31 + seed * 3.1 + aMisc.z) * 0.009 * sway;
-  pos.x += aMisc.w * uSplit[b] * sway * 0.38;
-  pos.x += uCross[b] * sway;
-  vec2 dm = uMouse - pos;
-  float dist = length(dm * vec2(1.0, 1.35));
-  float infl = smoothstep(0.62, 0.0, dist) * uMouseOn;
-  pos += uVelVec * infl * 0.085;
-  if (dist > 0.001) pos += (dm / dist) * infl * 0.018;
-  float bright = uGlobal * uDim[b] * (0.20 + 0.62 * min(uGlow[b], 1.35));
-  bright *= 0.85 + 0.15 * sin(uTime * 0.7 + seed * 17.0 + aMisc.z * 2.0);
-  // Crown fade: fibres leave the knot dimmer and brighten as they
-  // separate, so hundreds of converging passes cannot stack into a
-  // white blob at the crown.
-  bright *= 0.30 + 0.70 * smoothstep(0.0, 0.16, t);
-  bright += infl * (0.45 + uVel * 0.8);
-  if (uSparkT >= 0.0) {
-    float w = t - uSparkT * 1.12;
-    bright += exp(-w * w * 30.0) * 0.95 * max(0.0, 1.0 - uSparkT * 0.5);
+  float rope = aData.y;
+  float u = smoothstep(aData.x * 0.6, aData.x * 0.6 + 0.55, uUnravel * 1.15);
+  vec3 pos;
+  float bright;
+  float bodyMask = 0.0;
+  if (rope < -0.5) {
+    pos = aRope;
+    bright = 0.11 * uGlobal;
+  } else {
+    int r = int(rope + 0.5);
+    // brain form
+    vec3 bp = aBrain * uBrainScale * (1.0 + 0.012 * sin(uTime * 0.55));
+    bp = rotY(bp, uRot.x);
+    bp = rotX(bp, uRot.y);
+    vec3 brainW = bp + vec3(uBrainC, 0.0);
+    brainW.y += uUnravel * uRise;
+    // rope form
+    vec3 rp = aRope;
+    float cs = cos(uSpin);
+    float sn = sin(uSpin);
+    vec2 dxz = vec2(rp.x, rp.z) * (1.0 - 0.30 * uTight);
+    rp.x = cs * dxz.x - sn * dxz.y;
+    rp.z = sn * dxz.x + cs * dxz.y;
+    float env = sin(3.14159 * aData.z);
+    rp.x += uSplitDir[r] * uSplit[r] * env * 0.4;
+    rp.x += uCross[r] * env;
+    rp.x += sin(uTime * 0.35 + rp.y * 1.4 + rope * 1.9) * 0.014;
+    rp.z += cos(uTime * 0.28 + rp.y * 1.1 + rope * 2.6) * 0.010;
+    vec3 ropeW = vec3(uAxisX + rp.x, rp.y, rp.z);
+    pos = mix(brainW, ropeW, u);
+    // curved flight: sag + pull toward the axis mid-morph — the brain
+    // POURS into the strands instead of streaking in straight lines
+    float sagW = sin(u * 3.14159);
+    pos.y -= sagW * (0.10 + distance(brainW, ropeW) * 0.16);
+    pos.x += sagW * (uAxisX - brainW.x) * 0.22;
+    // brightness
+    float fadeEff = mix(1.0, max(uFade[r], 0.03), u);
+    bright = uGlobal * uDim[r] * (0.17 + 0.92 * uGlow[r]) * fadeEff;
+    // rope fibres stay quiet inside the brain (their dangling tendrils
+    // must not comb out below the silhouette); brain material does not
+    float brainMatPre = step(aData.z, -0.5);
+    bright *= mix(mix(0.45, 1.0, u), 0.9, brainMatPre);
+    // brain material is texture in the brain and mere filler inside the
+    // ropes — dim it hard as the morph completes (keeps the column from
+    // saturating into a solid mass; the ribbons carry the rope read)
+    float brainMat = brainMatPre;
+    bright *= mix(1.0, 0.11, u * brainMat);
+    // hero presence: brain material burns brighter while it is still
+    // brain (fades out across the morph; rope fibres never see it)
+    bright *= 1.0 + uBrainBoost * brainMat * (1.0 - u);
+    bodyMask = brainMat * (1.0 - u);
+    bright *= 0.86 + 0.14 * sin(uTime * 0.6 + aData.x * 31.0 + rope * 2.0);
+    float fl = uFlicker[r];
+    bright *= 1.0 - fl * (0.45 + 0.55 * abs(sin(uTime * 25.0 + aData.x * 47.0)));
+    // travelling hot dashes along the ropes (fibre-optic pulses)
+    bright += pow(0.5 + 0.5 * sin(aData.w * 30.0 - uTime * 2.3 + rope * 2.1), 8.0) * 0.17 * u;
+    // orbiting hotspot in the resolution
+    vec2 hot = uBrainC + vec2(cos(uOrbitA) * 0.55, sin(uOrbitA) * 0.4);
+    bright += uOrbitAmp * exp(-pow(distance(pos.xy, hot), 2.0) * 4.0) * 0.35;
   }
-  float fl = uFlicker[b];
-  bright *= 1.0 - fl * (0.45 + 0.55 * abs(sin(uTime * 26.0 + seed * 43.0)));
-  vec2 hot = vec2(cos(uOrbitA) * 0.52, 0.18 + sin(uOrbitA) * 0.34);
-  float hd = distance(pos, hot);
-  bright += uOrbitAmp * exp(-hd * hd * 5.0) * 0.45;
-  bright *= 1.0 - smoothstep(0.88, 1.0, t) * 0.5;
-  // The halo pass stays subordinate to the line core.
-  if (uMode > 0.5) bright *= 0.75;
+  // pointer light
+  vec2 dm = uMouse - pos.xy;
+  float dist = length(dm * vec2(1.0, 1.3));
+  float infl = smoothstep(0.66, 0.0, dist) * uMouseOn;
+  pos.xy += uVelVec * infl * 0.06;
+  if (dist > 0.001) pos.xy += (dm / dist) * infl * 0.014;
+  bright += infl * 0.5;
+  // click / scripted spark racing from crown to roots
+  if (uSparkT >= 0.0) {
+    float w = aData.w - uSparkT * 1.45;
+    bright += exp(-w * w * 26.0) * 1.05 * max(0.0, 1.0 - uSparkT * 0.45);
+  }
+  // depth shading + fog
+  bright *= 0.36 + 0.88 * smoothstep(-1.05, 1.05, pos.z);
+  // body pass (uMode 2): only brain material, only while it is brain
+  if (uMode > 1.5) bright *= bodyMask;
+  vFog = smoothstep(0.12, -0.85, pos.z);
+  // gentle perspective
+  pos.xy *= 1.0 + pos.z * 0.085;
   vColor = aColor;
   vBright = bright;
-  gl_Position = vec4(pos.x / uHalfW, pos.y / uHalfH, 0.0, 1.0);
+  gl_Position = vec4(pos.x / uHalfW + uXOff, pos.y / uHalfH, 0.0, 1.0);
   if (uMode > 0.5) {
-    gl_PointSize = uPx * (4.5 + 6.5 * min(bright, 1.4) / 1.4) * (0.75 + 0.5 * fract(seed * 7.31));
+    float ps = uPx * (3.2 + 6.0 * min(bright, 1.3) / 1.3) * (0.7 + 0.6 * fract(aData.x * 7.31));
+    if (aData.y > -0.5) ps *= mix(1.0, 0.45, u * step(aData.z, -0.5));
+    gl_PointSize = ps;
   }
 }
 `
 
-const FIBRE_FS = `
+const STRAND_FS = `
 precision highp float;
 varying vec3 vColor;
 varying float vBright;
+varying float vFog;
 uniform float uIntensity;
 uniform float uMode;
+uniform vec3 uTint;
 uniform sampler2D uSprite;
 void main() {
   float a = 1.0;
   if (uMode > 0.5) a = texture2D(uSprite, gl_PointCoord).a;
-  gl_FragColor = vec4(vColor * vBright * uIntensity * a, 1.0);
+  vec3 col = mix(vColor * uTint, vec3(0.05, 0.16, 0.11), vFog * 0.5);
+  gl_FragColor = vec4(col * vBright * uIntensity * a * (1.0 - vFog * 0.3), 1.0);
+}
+`
+
+const RIBBON_VS = `
+attribute vec3 aBrain;
+attribute vec3 aRope;
+attribute vec3 aColor;
+attribute vec4 aData;
+attribute float aEdge;
+uniform float uTime;
+uniform float uUnravel;
+uniform vec2 uMouse;
+uniform float uMouseOn;
+uniform float uSparkT;
+uniform float uGlobal;
+uniform vec2 uBrainC;
+uniform float uRise;
+uniform vec2 uRot;
+uniform float uAxisX;
+uniform float uSpin;
+uniform float uTight;
+uniform float uHalfW;
+uniform float uHalfH;
+uniform float uBrainScale;
+uniform float uGlow[6];
+uniform float uDim[6];
+uniform float uFade[6];
+uniform float uSplit[6];
+uniform float uCross[6];
+uniform float uFlicker[6];
+uniform float uSplitDir[6];
+uniform float uXOff;
+varying vec3 vColor;
+varying float vBright;
+varying float vFog;
+varying float vEdge;
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a); float s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+vec3 rotX(vec3 p, float a) {
+  float c = cos(a); float s = sin(a);
+  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
+void main() {
+  int r = int(aData.y + 0.5);
+  float u = smoothstep(aData.x * 0.6, aData.x * 0.6 + 0.55, uUnravel * 1.15);
+  vec3 bp = aBrain * uBrainScale * (1.0 + 0.012 * sin(uTime * 0.55));
+  bp = rotY(bp, uRot.x);
+  bp = rotX(bp, uRot.y);
+  vec3 brainW = bp + vec3(uBrainC, 0.0);
+  brainW.y += uUnravel * uRise;
+  vec3 rp = aRope;
+  float cs = cos(uSpin);
+  float sn = sin(uSpin);
+  vec2 dxz = vec2(rp.x, rp.z) * (1.0 - 0.30 * uTight);
+  rp.x = cs * dxz.x - sn * dxz.y;
+  rp.z = sn * dxz.x + cs * dxz.y;
+  float env = sin(3.14159 * aData.z);
+  rp.x += uSplitDir[r] * uSplit[r] * env * 0.4;
+  rp.x += uCross[r] * env;
+  rp.x += sin(uTime * 0.35 + rp.y * 1.4 + aData.y * 1.9) * 0.014;
+  vec3 ropeW = vec3(uAxisX + rp.x, rp.y, rp.z);
+  // width collapses while the ribbon still lives inside the brain
+  vec3 pos = mix(brainW, ropeW, u);
+  float sagR = sin(u * 3.14159);
+  pos.y -= sagR * (0.10 + distance(brainW, ropeW) * 0.16);
+  pos.x += sagR * (uAxisX - brainW.x) * 0.22;
+  float fadeEff = mix(1.0, max(uFade[r], 0.03), u);
+  float bright = uGlobal * uDim[r] * (0.15 + 0.95 * uGlow[r]) * fadeEff;
+  bright *= 1.0 - uFlicker[r] * (0.45 + 0.55 * abs(sin(uTime * 25.0 + aData.x * 47.0)));
+  if (uSparkT >= 0.0) {
+    float w = aData.w - uSparkT * 1.45;
+    bright += exp(-w * w * 26.0) * 0.8 * max(0.0, 1.0 - uSparkT * 0.45);
+  }
+  bright *= 0.36 + 0.88 * smoothstep(-1.05, 1.05, pos.z);
+  vFog = smoothstep(0.12, -0.85, pos.z);
+  pos.xy *= 1.0 + pos.z * 0.085;
+  vColor = aColor;
+  vBright = bright;
+  vEdge = aEdge;
+  gl_Position = vec4(pos.x / uHalfW + uXOff, pos.y / uHalfH, 0.0, 1.0);
+}
+`
+
+const RIBBON_FS = `
+precision highp float;
+varying vec3 vColor;
+varying float vBright;
+varying float vFog;
+varying float vEdge;
+uniform float uIntensity;
+uniform vec3 uTint;
+void main() {
+  float soft = 1.0 - vEdge * vEdge * 0.62;
+  vec3 col = mix(vColor * uTint, vec3(0.05, 0.16, 0.11), vFog * 0.5);
+  gl_FragColor = vec4(col * vBright * uIntensity * soft * (1.0 - vFog * 0.3), 1.0);
 }
 `
 
 const DUST_VS = `
 attribute vec2 aPos;
-attribute vec2 aMisc2;
+attribute vec4 aPrm;
+attribute float aSeed;
 uniform float uTime;
-uniform float uCore;
+uniform vec2 uMouseN;
+uniform float uMouseOn;
 uniform float uPx;
 uniform float uHalfW;
 uniform float uHalfH;
 varying float vA;
 varying vec3 vC;
 void main() {
-  float seed = aMisc2.x;
-  float kind = aMisc2.y;
-  vec2 pos = aPos;
-  float tw = 0.5 + 0.5 * sin(uTime * (0.25 + seed * 0.6) + seed * 47.0);
-  if (kind < 0.5) {
-    pos.x += sin(uTime * 0.05 + seed * 23.0) * 0.035;
-    pos.y += cos(uTime * 0.04 + seed * 31.0) * 0.025;
-    vA = 0.05 + 0.13 * tw * tw;
-    vC = mix(vec3(0.85, 0.92, 0.75), vec3(0.75, 1.0, 0.35), step(0.82, fract(seed * 5.7)));
-    gl_PointSize = uPx * (1.1 + 1.8 * fract(seed * 3.3));
-  } else {
-    float pulse = 0.75 + 0.25 * sin(uTime * 1.3 + seed * 20.0);
-    vA = (0.10 + 0.30 * tw) * uCore * pulse;
-    vC = mix(vec3(0.96, 0.95, 0.90), vec3(0.75, 1.0, 0.24), 0.45);
-    gl_PointSize = uPx * (2.5 + 3.5 * fract(seed * 9.1)) * (0.8 + 0.4 * uCore);
-  }
+  float depth = aPrm.x;
+  float size = aPrm.y;
+  float alpha = aPrm.z;
+  float tint = aPrm.w;
+  vec2 pos = aPos * vec2(uHalfW * 1.02, uHalfH * 1.02);
+  pos.x += sin(uTime * 0.045 + aSeed * 23.0) * 0.045 * (0.4 + depth);
+  pos.y += cos(uTime * 0.036 + aSeed * 31.0) * 0.035 * (0.4 + depth);
+  pos += uMouseN * (0.012 + depth * 0.085) * uMouseOn;
+  float tw = 0.72 + 0.28 * sin(uTime * (0.22 + aSeed * 0.5) + aSeed * 43.0);
+  vA = alpha * tw;
+  if (tint < 0.5) vC = vec3(0.62, 0.85, 0.5);
+  else if (tint < 1.5) vC = vec3(0.85, 0.93, 0.72);
+  else if (tint < 2.5) vC = vec3(0.92, 0.76, 0.5);
+  else vC = vec3(0.35, 0.75, 0.42);
   gl_Position = vec4(pos.x / uHalfW, pos.y / uHalfH, 0.0, 1.0);
+  gl_PointSize = size * uPx;
 }
 `
-
 const DUST_FS = `
-precision mediump float;
+precision highp float;
 varying float vA;
 varying vec3 vC;
 uniform sampler2D uSprite;
@@ -269,19 +672,58 @@ void main() {
 }
 `
 
+const CORE_VS = `
+attribute vec2 aPos;
+attribute vec3 aColor;
+attribute vec3 aPrm;
+uniform float uPx;
+uniform float uHalfW;
+uniform float uHalfH;
+varying vec3 vC;
+varying float vA;
+void main() {
+  vC = aColor;
+  vA = aPrm.y;
+  gl_Position = vec4(aPos.x / uHalfW, aPos.y / uHalfH, 0.0, 1.0);
+  gl_PointSize = aPrm.x * uPx;
+}
+`
+const CORE_FS = `
+precision highp float;
+varying vec3 vC;
+varying float vA;
+uniform sampler2D uSprite;
+void main() {
+  float a = texture2D(uSprite, gl_PointCoord).a;
+  gl_FragColor = vec4(vC * vA * a, 1.0);
+}
+`
+
+const RING_VS = `
+attribute vec2 aPos;
+uniform float uHalfW;
+uniform float uHalfH;
+void main() { gl_Position = vec4(aPos.x / uHalfW, aPos.y / uHalfH, 0.0, 1.0); }
+`
+const RING_FS = `
+precision highp float;
+uniform vec3 uColor;
+uniform float uAlpha;
+void main() { gl_FragColor = vec4(uColor * uAlpha, 1.0); }
+`
+
+/* ------------------------------ GL utils ----------------------------- */
 function compile(gl, type, src) {
   const sh = gl.createShader(type)
   gl.shaderSource(sh, src)
   gl.compileShader(sh)
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    // eslint-disable-next-line no-console
     console.warn('shader error', gl.getShaderInfoLog(sh))
     return null
   }
   return sh
 }
-
-function program(gl, vsSrc, fsSrc) {
+function makeProgram(gl, vsSrc, fsSrc, extraUniforms = []) {
   const vs = compile(gl, gl.VERTEX_SHADER, vsSrc)
   const fs = compile(gl, gl.FRAGMENT_SHADER, fsSrc)
   if (!vs || !fs) return null
@@ -290,24 +732,37 @@ function program(gl, vsSrc, fsSrc) {
   gl.attachShader(p, fs)
   gl.linkProgram(p)
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-    // eslint-disable-next-line no-console
     console.warn('program link error', gl.getProgramInfoLog(p))
     return null
   }
-  return p
+  const U = {}
+  const names = [
+    'uTime', 'uUnravel', 'uMouse', 'uMouseOn', 'uVelVec', 'uSparkT', 'uGlobal',
+    'uBrainC', 'uRise', 'uRot', 'uAxisX', 'uSpin', 'uTight', 'uOrbitAmp', 'uOrbitA',
+    'uMode', 'uPx', 'uHalfW', 'uHalfH', 'uIntensity', 'uSprite', 'uTint', 'uXOff',
+    'uBrainBoost', 'uBrainScale',
+    'uAspect', 'uMouseN', 'uColor', 'uAlpha',
+    'uGlow[0]', 'uDim[0]', 'uFade[0]', 'uSplit[0]', 'uCross[0]', 'uFlicker[0]', 'uSplitDir[0]',
+    ...extraUniforms,
+  ]
+  for (const n of names) U[n.replace('[0]', '')] = gl.getUniformLocation(p, n)
+  const A = {}
+  for (const n of ['aPos', 'aBrain', 'aRope', 'aColor', 'aData', 'aEdge', 'aPrm', 'aSeed']) {
+    A[n] = gl.getAttribLocation(p, n)
+  }
+  return { p, U, A }
 }
-
 function makeSprite(gl) {
   const c = document.createElement('canvas')
-  c.width = c.height = 64
+  c.width = c.height = 128
   const ctx = c.getContext('2d')
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
   g.addColorStop(0, 'rgba(255,255,255,1)')
-  g.addColorStop(0.25, 'rgba(255,255,255,0.38)')
-  g.addColorStop(0.6, 'rgba(255,255,255,0.10)')
+  g.addColorStop(0.18, 'rgba(255,255,255,0.5)')
+  g.addColorStop(0.45, 'rgba(255,255,255,0.14)')
   g.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = g
-  ctx.fillRect(0, 0, 64, 64)
+  ctx.fillRect(0, 0, 128, 128)
   const tex = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, tex)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c)
@@ -319,31 +774,32 @@ function makeSprite(gl) {
 
 const zeros6 = () => [0, 0, 0, 0, 0, 0]
 const ones6 = () => [1, 1, 1, 1, 1, 1]
-const half6 = () => [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+const half6 = () => [0.55, 0.55, 0.55, 0.55, 0.55, 0.55]
 
 export function defaultTargets() {
   return {
+    unravel: 0,
     glow: half6(),
     dim: ones6(),
+    fade: ones6(),
     split: zeros6(),
     cross: zeros6(),
     flicker: zeros6(),
-    global: 0.9,
-    orbitAmp: 0,
-    core: 0.6,
+    coreGlow: [0.85, 0.85, 0.85, 0.85, 0.85, 0.9],
+    coreFlare: zeros6(),
+    global: 0.92,
     timeScale: 1,
+    tight: 0,
+    orbitAmp: 0,
   }
 }
 
-/* ------------------------------- engine ------------------------------- */
-
-export function createWorld(canvas, { reduced = false } = {}) {
-  // A canvas holds exactly one context type — WebGL must be asked first;
-  // the 2D context is only requested if WebGL is unavailable.
+/* ------------------------------- engine ------------------------------ */
+export function createWorld(canvas, { reduced = false, brainData } = {}) {
   let gl = null
   try {
     gl =
-      canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false }) ||
+      canvas.getContext('webgl', { antialias: true, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' }) ||
       canvas.getContext('experimental-webgl')
   } catch (e) {
     gl = null
@@ -353,203 +809,434 @@ export function createWorld(canvas, { reduced = false } = {}) {
   let W = 0
   let H = 0
   let dpr = 1
-  let world = null
+  let brain = brainData
+  let strand = null
+  let ribbons = null
+  let dust = null
   let destroyed = false
   let raf = 0
   let visible = true
 
   const targets = defaultTargets()
   const cur = defaultTargets()
-  cur.glow = half6()
-  let time = Math.random() * 40 // start mid-breath, not at a phase edge
-  let last = performance.now()
+  let time = Math.random() * 40
+  let spin = 0
   let orbitA = 0
+  let last = performance.now()
+  let sparkStart = -1
 
-  // pointer state
   let mouse = { x: 0, y: 0, on: 0, onTarget: 0, lastMove: 0 }
   let vel = { x: 0, y: 0 }
   let prevMouse = null
-  let sparkStart = -1
 
-  /* ---- GL resources ---- */
-  let fibreProg = null
-  let dustProg = null
+  // cores
+  const pulseT = [9, 9, 9, 9, 9, 9] // seconds since pulse; large = idle
+  const corePos = Array.from({ length: 6 }, () => [0, 0, 0])
+  const trails = Array.from({ length: 6 }, () => [])
+  const rings = [] // {i, t}
+
+  /* GL resources */
+  let progs = null
   let sprite = null
-  let bufPoints = null
-  let bufLines = null
+  let bufStrand = null
+  let bufRibbon = null
   let bufDust = null
-  let locs = null
-  let dustLocs = null
+  let bufCore = null
+  let bufRing = null
+  let bufBg = null
+
+  function layout() {
+    const aspect = W / H || 1.6
+    const halfW = aspect * HALF_H
+    const axisX = halfW > 1 ? 0.46 : halfW * 0.24
+    const brainC = [axisX - 0.22, -0.02]
+    // hero presence: the brain form renders ~21% larger on desktop
+    // (≈46% of frame width); phone keeps close to the original crop
+    const brainScale = W < 700 ? 1.04 : 1.21
+    return { aspect, halfW, axisX, brainC, brainScale }
+  }
+
+  function buildAll() {
+    if (!brain) return
+    strand = buildStrandData(brain, W, H)
+    ribbons = buildRibbonData(brain, W)
+    dust = buildDust(W)
+    if (gl) upload()
+  }
+  function upload() {
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufStrand)
+    gl.bufferData(gl.ARRAY_BUFFER, strand.lineVerts, gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufRibbon)
+    gl.bufferData(gl.ARRAY_BUFFER, ribbons.verts, gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufDust)
+    gl.bufferData(gl.ARRAY_BUFFER, dust, gl.STATIC_DRAW)
+  }
 
   function initGL() {
-    fibreProg = program(gl, FIBRE_VS, FIBRE_FS)
-    dustProg = program(gl, DUST_VS, DUST_FS)
-    if (!fibreProg || !dustProg) {
+    const bg = makeProgram(gl, BG_VS, BG_FS)
+    const st = makeProgram(gl, STRAND_VS, STRAND_FS)
+    const rb = makeProgram(gl, RIBBON_VS, RIBBON_FS)
+    const du = makeProgram(gl, DUST_VS, DUST_FS)
+    const co = makeProgram(gl, CORE_VS, CORE_FS)
+    const ri = makeProgram(gl, RING_VS, RING_FS)
+    if (!bg || !st || !rb || !du || !co || !ri) {
       gl = null
       return
     }
+    progs = { bg, st, rb, du, co, ri }
     sprite = makeSprite(gl)
-    bufPoints = gl.createBuffer()
-    bufLines = gl.createBuffer()
+    bufStrand = gl.createBuffer()
+    bufRibbon = gl.createBuffer()
     bufDust = gl.createBuffer()
-    const L = (p, n) => gl.getUniformLocation(p, n)
-    locs = {
-      uTime: L(fibreProg, 'uTime'),
-      uMouse: L(fibreProg, 'uMouse'),
-      uMouseOn: L(fibreProg, 'uMouseOn'),
-      uVelVec: L(fibreProg, 'uVelVec'),
-      uVel: L(fibreProg, 'uVel'),
-      uSparkT: L(fibreProg, 'uSparkT'),
-      uGlobal: L(fibreProg, 'uGlobal'),
-      uOrbitAmp: L(fibreProg, 'uOrbitAmp'),
-      uOrbitA: L(fibreProg, 'uOrbitA'),
-      uMode: L(fibreProg, 'uMode'),
-      uPx: L(fibreProg, 'uPx'),
-      uHalfW: L(fibreProg, 'uHalfW'),
-      uHalfH: L(fibreProg, 'uHalfH'),
-      uIntensity: L(fibreProg, 'uIntensity'),
-      uSprite: L(fibreProg, 'uSprite'),
-      uGlow: L(fibreProg, 'uGlow[0]'),
-      uDim: L(fibreProg, 'uDim[0]'),
-      uSplit: L(fibreProg, 'uSplit[0]'),
-      uCross: L(fibreProg, 'uCross[0]'),
-      uFlicker: L(fibreProg, 'uFlicker[0]'),
-      aPos: gl.getAttribLocation(fibreProg, 'aPos'),
-      aColor: gl.getAttribLocation(fibreProg, 'aColor'),
-      aMisc: gl.getAttribLocation(fibreProg, 'aMisc'),
-    }
-    dustLocs = {
-      uTime: L(dustProg, 'uTime'),
-      uCore: L(dustProg, 'uCore'),
-      uPx: L(dustProg, 'uPx'),
-      uHalfW: L(dustProg, 'uHalfW'),
-      uHalfH: L(dustProg, 'uHalfH'),
-      uSprite: L(dustProg, 'uSprite'),
-      aPos: gl.getAttribLocation(dustProg, 'aPos'),
-      aMisc2: gl.getAttribLocation(dustProg, 'aMisc2'),
-    }
-    uploadGeometry()
+    bufCore = gl.createBuffer()
+    bufRing = gl.createBuffer()
+    bufBg = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufBg)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
   }
 
-  function uploadGeometry() {
-    if (!gl || !world) return
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufPoints)
-    gl.bufferData(gl.ARRAY_BUFFER, world.pointVerts, gl.STATIC_DRAW)
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufLines)
-    gl.bufferData(gl.ARRAY_BUFFER, world.lineVerts, gl.STATIC_DRAW)
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufDust)
-    gl.bufferData(gl.ARRAY_BUFFER, world.dust, gl.STATIC_DRAW)
+  function setWorldUniforms(prog, lay) {
+    const U = prog.U
+    gl.uniform1f(U.uTime, time)
+    gl.uniform1f(U.uUnravel, cur.unravel)
+    gl.uniform2f(U.uMouse, mouse.x, mouse.y)
+    gl.uniform1f(U.uMouseOn, reduced ? 0 : mouse.on)
+    if (U.uVelVec) gl.uniform2f(U.uVelVec, vel.x, vel.y)
+    const sparkT = sparkStart < 0 ? -1 : (performance.now() - sparkStart) / 1150
+    gl.uniform1f(U.uSparkT, sparkT > 1.15 ? -1 : sparkT)
+    gl.uniform1f(U.uGlobal, cur.global)
+    gl.uniform2f(U.uBrainC, lay.brainC[0], lay.brainC[1])
+    gl.uniform1f(U.uRise, 0.72)
+    gl.uniform2f(U.uRot, rot.x, rot.y)
+    if (U.uBrainScale) gl.uniform1f(U.uBrainScale, lay.brainScale)
+    if (U.uBrainBoost) gl.uniform1f(U.uBrainBoost, 0.5)
+    gl.uniform1f(U.uAxisX, lay.axisX)
+    gl.uniform1f(U.uSpin, spin)
+    gl.uniform1f(U.uTight, cur.tight)
+    if (U.uOrbitAmp) gl.uniform1f(U.uOrbitAmp, cur.orbitAmp)
+    if (U.uOrbitA) gl.uniform1f(U.uOrbitA, orbitA)
+    gl.uniform1f(U.uHalfW, lay.halfW)
+    gl.uniform1f(U.uHalfH, HALF_H)
+    gl.uniform1f(U.uPx, dpr * (H / 900))
+    gl.uniform1fv(U.uGlow, cur.glow)
+    gl.uniform1fv(U.uDim, cur.dim)
+    gl.uniform1fv(U.uFade, cur.fade)
+    gl.uniform1fv(U.uSplit, cur.split)
+    gl.uniform1fv(U.uCross, cur.cross)
+    gl.uniform1fv(U.uFlicker, cur.flicker)
+    if (U.uSplitDir) gl.uniform1fv(U.uSplitDir, SPLIT_DIR)
   }
 
-  function bindFibreAttribs(buf) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
-    gl.enableVertexAttribArray(locs.aPos)
-    gl.vertexAttribPointer(locs.aPos, 2, gl.FLOAT, false, 36, 0)
-    gl.enableVertexAttribArray(locs.aColor)
-    gl.vertexAttribPointer(locs.aColor, 3, gl.FLOAT, false, 36, 8)
-    gl.enableVertexAttribArray(locs.aMisc)
-    gl.vertexAttribPointer(locs.aMisc, 4, gl.FLOAT, false, 36, 20)
+  /* ------- core choreography (CPU mirror of the shader math) ------- */
+  const rot = { x: 0, y: 0 }
+  function brainSpotWorld(i, lay) {
+    const s = brain.coreSpots[i]
+    const br = lay.brainScale * (1 + 0.012 * Math.sin(time * 0.55))
+    let [x, y, z] = [s[0] * br, s[1] * br, s[2] * br]
+    // rotY then rotX, same order as the shader
+    let c = Math.cos(rot.x)
+    let sn = Math.sin(rot.x)
+    ;[x, z] = [c * x + sn * z, -sn * x + c * z]
+    c = Math.cos(rot.y)
+    sn = Math.sin(rot.y)
+    ;[y, z] = [c * y - sn * z, sn * y + c * z]
+    return [x + lay.brainC[0], y + lay.brainC[1] + cur.unravel * 0.72, z]
+  }
+  function ropeHomeWorld(i, lay) {
+    const hy = CORE_HOME_Y[i] + Math.sin(time * 0.11 + i * 1.7) * 0.16
+    let [dx, dz] = ropeCentreLocal(i, hy)
+    const cs = Math.cos(spin)
+    const sn = Math.sin(spin)
+    const ts = 1 - 0.3 * cur.tight
+    const rx = (cs * dx * ts - sn * dz * ts)
+    const rz = (sn * dx * ts + cs * dz * ts)
+    const along = (ROPE_TOP - hy) / (ROPE_TOP - ROPE_BOT)
+    const env = Math.sin(Math.PI * along)
+    let x = lay.axisX + rx + SPLIT_DIR[i] * cur.split[i] * env * 0.4 + cur.cross[i] * env
+    x += Math.sin(time * 0.35 + hy * 1.4 + i * 1.9) * 0.014
+    const z = rz + Math.cos(time * 0.28 + hy * 1.1 + i * 2.6) * 0.01
+    return [x, hy, z]
+  }
+  function updateCores(lay) {
+    for (let i = 0; i < 6; i++) {
+      const u = smooth01((cur.unravel - 0.1 - i * 0.05) / 0.55)
+      const spot = brainSpotWorld(i, lay)
+      const home = ropeHomeWorld(i, lay)
+      let pos
+      if (u <= 0) pos = spot
+      else if (u >= 1) pos = home
+      else {
+        const gate = [
+          lay.brainC[0] + (lay.axisX - lay.brainC[0]) * 0.4,
+          lay.brainC[1] - brain.size[1] * 0.62 + cur.unravel * 0.3,
+          0.25,
+        ]
+        const p1 = [spot[0], spot[1] - 0.3, spot[2] + 0.15]
+        const p2 = [
+          gate[0] + (home[0] - gate[0]) * 0.25,
+          gate[1] + 0.35,
+          gate[2] + (home[2] - gate[2]) * 0.25,
+        ]
+        const e = u * u * (3 - 2 * u)
+        const w0 = (1 - e) ** 3
+        const w1 = 3 * (1 - e) ** 2 * e
+        const w2 = 3 * (1 - e) * e * e
+        const w3 = e ** 3
+        pos = [
+          w0 * spot[0] + w1 * p1[0] + w2 * p2[0] + w3 * home[0],
+          w0 * spot[1] + w1 * p1[1] + w2 * p2[1] + w3 * home[1],
+          w0 * spot[2] + w1 * p1[2] + w2 * p2[2] + w3 * home[2],
+        ]
+      }
+      corePos[i] = pos
+      // trail
+      const tr = trails[i]
+      const lastP = tr[tr.length - 1]
+      if (!lastP || Math.hypot(pos[0] - lastP[0], pos[1] - lastP[1]) > 0.006) {
+        tr.push([pos[0], pos[1], pos[2]])
+        if (tr.length > 14) tr.shift()
+      }
+    }
+  }
+  function flareEnv(i) {
+    const t = pulseT[i]
+    if (t > 1.2) return cur.coreFlare[i] * 0.6
+    const ph = t / 1.2
+    // attack with overshoot, long settle — choreographed, never linear
+    const hump = Math.sin(Math.min(ph * 3.4, Math.PI)) * (1 - ph) ** 1.15
+    return clamp(hump * 1.15 + cur.coreFlare[i] * 0.6, 0, 1.4)
+  }
+
+  /* ------------------------------ drawing ---------------------------- */
+  function bindStrandAttribs(A) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufStrand)
+    gl.enableVertexAttribArray(A.aBrain)
+    gl.vertexAttribPointer(A.aBrain, 3, gl.FLOAT, false, 52, 0)
+    gl.enableVertexAttribArray(A.aRope)
+    gl.vertexAttribPointer(A.aRope, 3, gl.FLOAT, false, 52, 12)
+    gl.enableVertexAttribArray(A.aColor)
+    gl.vertexAttribPointer(A.aColor, 3, gl.FLOAT, false, 52, 24)
+    gl.enableVertexAttribArray(A.aData)
+    gl.vertexAttribPointer(A.aData, 4, gl.FLOAT, false, 52, 36)
+  }
+  function bindRibbonAttribs(A) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufRibbon)
+    gl.enableVertexAttribArray(A.aBrain)
+    gl.vertexAttribPointer(A.aBrain, 3, gl.FLOAT, false, 56, 0)
+    gl.enableVertexAttribArray(A.aRope)
+    gl.vertexAttribPointer(A.aRope, 3, gl.FLOAT, false, 56, 12)
+    gl.enableVertexAttribArray(A.aColor)
+    gl.vertexAttribPointer(A.aColor, 3, gl.FLOAT, false, 56, 24)
+    gl.enableVertexAttribArray(A.aData)
+    gl.vertexAttribPointer(A.aData, 4, gl.FLOAT, false, 56, 36)
+    gl.enableVertexAttribArray(A.aEdge)
+    gl.vertexAttribPointer(A.aEdge, 1, gl.FLOAT, false, 56, 52)
   }
 
   function drawGL(now) {
+    const lay = layout()
     gl.viewport(0, 0, canvas.width, canvas.height)
-    gl.clearColor(0.047, 0.047, 0.055, 1)
-    gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.disable(gl.DEPTH_TEST)
+    // background
+    gl.useProgram(progs.bg.p)
+    gl.uniform1f(progs.bg.U.uAspect, lay.aspect)
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufBg)
+    gl.enableVertexAttribArray(progs.bg.A.aPos)
+    gl.vertexAttribPointer(progs.bg.A.aPos, 2, gl.FLOAT, false, 8, 0)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE)
-    gl.disable(gl.DEPTH_TEST)
-
-    const sparkT = sparkStart < 0 ? -1 : (now - sparkStart) / 1000
-    const velMag = Math.min(Math.hypot(vel.x, vel.y), 2.5)
-
-    gl.useProgram(fibreProg)
-    gl.uniform1f(locs.uTime, time)
-    gl.uniform2f(locs.uMouse, mouse.x, mouse.y)
-    gl.uniform1f(locs.uMouseOn, reduced ? 0 : mouse.on)
-    gl.uniform2f(locs.uVelVec, vel.x, vel.y)
-    gl.uniform1f(locs.uVel, velMag)
-    gl.uniform1f(locs.uSparkT, sparkT > 1.3 ? -1 : sparkT)
-    gl.uniform1f(locs.uGlobal, cur.global)
-    gl.uniform1f(locs.uOrbitAmp, cur.orbitAmp)
-    gl.uniform1f(locs.uOrbitA, orbitA)
-    gl.uniform1f(locs.uHalfW, world.halfW)
-    gl.uniform1f(locs.uHalfH, HALF_H)
-    gl.uniform1f(locs.uPx, dpr * (H / 900))
-    gl.uniform1fv(locs.uGlow, cur.glow)
-    gl.uniform1fv(locs.uDim, cur.dim)
-    gl.uniform1fv(locs.uSplit, cur.split)
-    gl.uniform1fv(locs.uCross, cur.cross)
-    gl.uniform1fv(locs.uFlicker, cur.flicker)
     gl.activeTexture(gl.TEXTURE0)
+
+    const strandCount = strand.lineVerts.length / 13
+
+    // ribbons: halo fringe ×2 → halo → core
+    gl.useProgram(progs.rb.p)
+    setWorldUniforms(progs.rb, lay)
+    gl.uniform1i(progs.rb.U.uSprite, 0)
+    bindRibbonAttribs(progs.rb.A)
+    const haloR = ribbons.ranges.halo
+    const coreR = ribbons.ranges.core
+    gl.uniform3f(progs.rb.U.uTint, 0.55, 1.05, 0.8)
+    gl.uniform1f(progs.rb.U.uXOff, -0.0075 / lay.halfW)
+    gl.uniform1f(progs.rb.U.uIntensity, 0.04)
+    gl.drawArrays(gl.TRIANGLES, haloR.start, haloR.count)
+    gl.uniform3f(progs.rb.U.uTint, 1.05, 0.95, 0.55)
+    gl.uniform1f(progs.rb.U.uXOff, 0.0075 / lay.halfW)
+    gl.drawArrays(gl.TRIANGLES, haloR.start, haloR.count)
+    gl.uniform3f(progs.rb.U.uTint, 1, 1, 1)
+    gl.uniform1f(progs.rb.U.uXOff, 0)
+    gl.uniform1f(progs.rb.U.uIntensity, 0.06)
+    gl.drawArrays(gl.TRIANGLES, haloR.start, haloR.count)
+    gl.uniform1f(progs.rb.U.uIntensity, 0.3)
+    gl.drawArrays(gl.TRIANGLES, coreR.start, coreR.count)
+
+    // strands: lines, then halo points
+    gl.useProgram(progs.st.p)
+    setWorldUniforms(progs.st, lay)
     gl.bindTexture(gl.TEXTURE_2D, sprite)
-    gl.uniform1i(locs.uSprite, 0)
+    gl.uniform1i(progs.st.U.uSprite, 0)
+    gl.uniform3f(progs.st.U.uTint, 1, 1, 1)
+    gl.uniform1f(progs.st.U.uXOff, 0)
+    bindStrandAttribs(progs.st.A)
+    gl.uniform1f(progs.st.U.uMode, 0)
+    gl.uniform1f(progs.st.U.uIntensity, 0.15)
+    gl.drawArrays(gl.LINES, 0, strandCount)
+    // body pass: brain material only (masked in-shader), adds the
+    // luminous mass behind the contour lines while the brain is whole
+    gl.uniform1f(progs.st.U.uMode, 2)
+    gl.uniform1f(progs.st.U.uIntensity, 0.09)
+    gl.drawArrays(gl.LINES, 0, strandCount)
+    gl.uniform1f(progs.st.U.uMode, 1)
+    gl.uniform1f(progs.st.U.uIntensity, 0.034)
+    gl.drawArrays(gl.POINTS, 0, strandCount)
 
-    // Halo pass — soft points under the lines.
-    gl.uniform1f(locs.uMode, 1)
-    gl.uniform1f(locs.uIntensity, 0.034)
-    bindFibreAttribs(bufPoints)
-    gl.drawArrays(gl.POINTS, 0, world.pointCount)
-    // Core pass — the fibres themselves.
-    gl.uniform1f(locs.uMode, 0)
-    gl.uniform1f(locs.uIntensity, 0.105)
-    bindFibreAttribs(bufLines)
-    gl.drawArrays(gl.LINES, 0, world.lineCount)
-
-    gl.useProgram(dustProg)
-    gl.uniform1f(dustLocs.uTime, time)
-    gl.uniform1f(dustLocs.uCore, cur.core)
-    gl.uniform1f(dustLocs.uPx, dpr * (H / 900))
-    gl.uniform1f(dustLocs.uHalfW, world.halfW)
-    gl.uniform1f(dustLocs.uHalfH, HALF_H)
-    gl.uniform1i(dustLocs.uSprite, 0)
+    // dust
+    gl.useProgram(progs.du.p)
+    gl.uniform1f(progs.du.U.uTime, time)
+    gl.uniform2f(progs.du.U.uMouseN, mouse.x / lay.halfW, mouse.y / HALF_H)
+    gl.uniform1f(progs.du.U.uMouseOn, reduced ? 0 : mouse.on)
+    gl.uniform1f(progs.du.U.uPx, dpr * (H / 900))
+    gl.uniform1f(progs.du.U.uHalfW, lay.halfW)
+    gl.uniform1f(progs.du.U.uHalfH, HALF_H)
+    gl.uniform1i(progs.du.U.uSprite, 0)
     gl.bindBuffer(gl.ARRAY_BUFFER, bufDust)
-    gl.enableVertexAttribArray(dustLocs.aPos)
-    gl.vertexAttribPointer(dustLocs.aPos, 2, gl.FLOAT, false, 16, 0)
-    gl.enableVertexAttribArray(dustLocs.aMisc2)
-    gl.vertexAttribPointer(dustLocs.aMisc2, 2, gl.FLOAT, false, 16, 8)
-    gl.drawArrays(gl.POINTS, 0, world.dustCount)
+    gl.enableVertexAttribArray(progs.du.A.aPos)
+    gl.vertexAttribPointer(progs.du.A.aPos, 2, gl.FLOAT, false, 28, 0)
+    gl.enableVertexAttribArray(progs.du.A.aPrm)
+    gl.vertexAttribPointer(progs.du.A.aPrm, 4, gl.FLOAT, false, 28, 8)
+    gl.enableVertexAttribArray(progs.du.A.aSeed)
+    gl.vertexAttribPointer(progs.du.A.aSeed, 1, gl.FLOAT, false, 28, 24)
+    gl.drawArrays(gl.POINTS, 0, dust.length / 7)
+
+    drawCoresAndRings(lay, now)
   }
 
-  /* ---- Canvas2D fallback ---- */
-  function draw2D() {
-    if (!ctx2d || !world) return
-    const sx = (x) => ((x / world.halfW) * 0.5 + 0.5) * W
+  function drawCoresAndRings(lay, now) {
+    updateCores(lay)
+    const verts = []
+    const pushPt = (x, y, z, col, size, alpha) => {
+      const persp = 1 + z * 0.085
+      verts.push(x * persp, y * persp, col[0], col[1], col[2], size, alpha, 0)
+    }
+    for (let i = 0; i < 6; i++) {
+      const fl = flareEnv(i)
+      const presence = cur.coreGlow[i]
+      const [x, y, z] = corePos[i]
+      const col = ROPE_COLORS[i]
+      const sm = CORE_SIZE[i]
+      // trail first (under the core)
+      const tr = trails[i]
+      for (let j = 0; j < tr.length; j++) {
+        const k = j / Math.max(tr.length - 1, 1)
+        pushPt(tr[j][0], tr[j][1], tr[j][2], col, (5 + 20 * k) * sm, 0.05 + 0.1 * k * (0.4 + fl))
+      }
+      // halo / mid / hot centre — cores glow stronger while they sit
+      // on the brain; both boosts are exactly 1 once unravelled, so
+      // rope-state choreography is untouched
+      const coreBoost = 1 + 0.4 * (1 - cur.unravel)
+      const coreMid = 1 + 0.25 * (1 - cur.unravel)
+      const coreSize = 1 + 0.15 * (1 - cur.unravel)
+      pushPt(x, y, z, col, (185 + 150 * fl) * sm * coreSize, (0.13 + 0.18 * fl) * presence * coreBoost)
+      pushPt(x, y, z, col, (62 + 34 * fl) * sm, (0.42 + 0.3 * fl) * presence * coreMid)
+      pushPt(
+        x, y, z,
+        [1.0, 1.0, 0.94],
+        (15 + 8 * fl) * sm,
+        (0.8 + 0.2 * fl) * presence,
+      )
+    }
+    gl.useProgram(progs.co.p)
+    gl.uniform1f(progs.co.U.uPx, dpr * (H / 900))
+    gl.uniform1f(progs.co.U.uHalfW, lay.halfW)
+    gl.uniform1f(progs.co.U.uHalfH, HALF_H)
+    gl.uniform1i(progs.co.U.uSprite, 0)
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufCore)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW)
+    gl.enableVertexAttribArray(progs.co.A.aPos)
+    gl.vertexAttribPointer(progs.co.A.aPos, 2, gl.FLOAT, false, 32, 0)
+    gl.enableVertexAttribArray(progs.co.A.aColor)
+    gl.vertexAttribPointer(progs.co.A.aColor, 3, gl.FLOAT, false, 32, 8)
+    gl.enableVertexAttribArray(progs.co.A.aPrm)
+    gl.vertexAttribPointer(progs.co.A.aPrm, 3, gl.FLOAT, false, 32, 20)
+    gl.drawArrays(gl.POINTS, 0, verts.length / 8)
+
+    // shockwave rings
+    gl.useProgram(progs.ri.p)
+    gl.uniform1f(progs.ri.U.uHalfW, lay.halfW)
+    gl.uniform1f(progs.ri.U.uHalfH, HALF_H)
+    for (let ri2 = rings.length - 1; ri2 >= 0; ri2--) {
+      const ring = rings[ri2]
+      if (ring.t > 1) {
+        rings.splice(ri2, 1)
+        continue
+      }
+      const [cx, cy, cz] = corePos[ring.i]
+      const rad = (0.06 + (1 - (1 - ring.t) ** 3) * 0.44) * (ring.i === 5 ? 1.5 : 1)
+      const persp = 1 + cz * 0.085
+      const pts = []
+      const SEG = 44
+      for (let j = 0; j <= SEG; j++) {
+        const a = (j / SEG) * Math.PI * 2
+        pts.push((cx + Math.cos(a) * rad) * persp, (cy + Math.sin(a) * rad * 0.82) * persp)
+      }
+      gl.uniform3f(progs.ri.U.uColor, ...ROPE_COLORS[ring.i])
+      gl.uniform1f(progs.ri.U.uAlpha, (1 - ring.t) * 0.4)
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufRing)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW)
+      gl.enableVertexAttribArray(progs.ri.A.aPos)
+      gl.vertexAttribPointer(progs.ri.A.aPos, 2, gl.FLOAT, false, 8, 0)
+      gl.drawArrays(gl.LINE_STRIP, 0, SEG + 1)
+    }
+  }
+
+  /* ------------------------- Canvas2D fallback ----------------------- */
+  let last2D = 0
+  function draw2D(now) {
+    if (!ctx2d || !brain || now - last2D < 33) return
+    last2D = now
+    const lay = layout()
+    const sx = (x) => ((x / lay.halfW) * 0.5 + 0.5) * W
     const sy = (y) => (0.5 - y / HALF_H / 2) * H
-    ctx2d.fillStyle = INK
+    const grad = ctx2d.createRadialGradient(W * 0.58, H * 0.44, 0, W * 0.58, H * 0.44, W * 0.75)
+    grad.addColorStop(0, '#143527')
+    grad.addColorStop(0.55, '#0a1f18')
+    grad.addColorStop(1, '#030805')
+    ctx2d.fillStyle = grad
     ctx2d.fillRect(0, 0, W, H)
     ctx2d.lineWidth = 1
-    for (const f of world.fibres) {
-      const b = f.bundle
-      const bright = clamp(cur.global * cur.dim[b] * (0.12 + 0.55 * cur.glow[b]), 0, 0.8)
-      if (bright < 0.02) continue
-      const c = BUNDLE_COLORS[b]
-      ctx2d.strokeStyle = `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(
-        c[2] * 255,
-      )},${bright.toFixed(3)})`
-      ctx2d.beginPath()
-      for (let j = 0; j < f.pts.length; j++) {
-        const [x, y, t] = f.pts[j]
-        const sway = Math.sin(Math.PI * t)
-        const ox =
-          SPLIT_DIR[b] * cur.split[b] * sway * 0.38 +
-          cur.cross[b] * sway +
-          Math.sin(time * 0.4 + t * 2.6 + b * 1.7 + f.seed * 0.7) * 0.016 * sway
-        const px = sx(x + ox)
-        const py = sy(y)
-        if (j === 0) ctx2d.moveTo(px, py)
-        else ctx2d.lineTo(px, py)
-      }
-      ctx2d.stroke()
+    const segs = brain.contourSegs
+    ctx2d.strokeStyle = 'rgba(110,220,120,0.5)'
+    ctx2d.beginPath()
+    const step = Math.max(1, Math.floor(segs.length / 6 / 9000))
+    for (let s = 0; s < segs.length; s += 6 * step) {
+      const stag = clamp((0.5 - segs[s + 1] / brain.size[1]) * 0.72, 0, 1)
+      const u = smooth01((cur.unravel * 1.15 - stag * 0.6) / 0.55)
+      if (u > 0.03) continue // fallback keeps the brain; ropes need WebGL
+      ctx2d.moveTo(sx(segs[s] + lay.brainC[0]), sy(segs[s + 1] + lay.brainC[1]))
+      ctx2d.lineTo(sx(segs[s + 3] + lay.brainC[0]), sy(segs[s + 4] + lay.brainC[1]))
     }
-    // Crown glow.
-    const g = ctx2d.createRadialGradient(sx(0), sy(CROWN.y), 0, sx(0), sy(CROWN.y), H * 0.09)
-    g.addColorStop(0, `rgba(230,255,190,${0.13 * cur.core})`)
-    g.addColorStop(1, 'rgba(230,255,190,0)')
-    ctx2d.fillStyle = g
-    ctx2d.fillRect(0, 0, W, H)
+    ctx2d.stroke()
+    // cores
+    updateCores(lay)
+    for (let i = 0; i < 6; i++) {
+      const [x, y] = corePos[i]
+      const col = ROPE_COLORS[i]
+      const r = 26 * CORE_SIZE[i]
+      const g = ctx2d.createRadialGradient(sx(x), sy(y), 0, sx(x), sy(y), r)
+      const rgb = `${Math.round(col[0] * 255)},${Math.round(col[1] * 255)},${Math.round(col[2] * 255)}`
+      g.addColorStop(0, `rgba(255,255,250,${0.9 * cur.coreGlow[i]})`)
+      g.addColorStop(0.25, `rgba(${rgb},${0.55 * cur.coreGlow[i]})`)
+      g.addColorStop(1, `rgba(${rgb},0)`)
+      ctx2d.fillStyle = g
+      ctx2d.beginPath()
+      ctx2d.arc(sx(x), sy(y), r, 0, Math.PI * 2)
+      ctx2d.fill()
+    }
   }
 
-  /* ---- main loop ---- */
+  /* ------------------------------ loop ------------------------------- */
   function frame(now) {
     if (destroyed) return
     raf = requestAnimationFrame(frame)
@@ -557,45 +1244,57 @@ export function createWorld(canvas, { reduced = false } = {}) {
       last = now
       return
     }
-    const dt = Math.min((now - last) / 1000, 0.05)
+    const dt = Math.min((now - last) / 1000, 0.25)
     last = now
 
-    // Lerp state toward targets (snap under reduced motion).
-    const kFast = reduced ? 1 : 1 - Math.exp(-dt * 8)
-    const kMid = reduced ? 1 : 1 - Math.exp(-dt * 3.4)
-    const kSlow = reduced ? 1 : 1 - Math.exp(-dt * 2.6)
+    const kFast = reduced ? 1 : 1 - Math.exp(-dt * 9)
+    const kMid = reduced ? 1 : 1 - Math.exp(-dt * 3.6)
+    const kSlow = reduced ? 1 : 1 - Math.exp(-dt * 2.4)
+    cur.unravel = lerp(cur.unravel, targets.unravel, kSlow)
     for (let i = 0; i < 6; i++) {
       cur.glow[i] = lerp(cur.glow[i], targets.glow[i], kMid)
       cur.dim[i] = lerp(cur.dim[i], targets.dim[i], kMid)
+      cur.fade[i] = lerp(cur.fade[i], targets.fade[i], kMid)
       cur.split[i] = lerp(cur.split[i], targets.split[i], kSlow)
       cur.cross[i] = lerp(cur.cross[i], targets.cross[i], kSlow)
       cur.flicker[i] = lerp(cur.flicker[i], targets.flicker[i], kFast)
+      cur.coreGlow[i] = lerp(cur.coreGlow[i], targets.coreGlow[i], kMid)
+      cur.coreFlare[i] = lerp(cur.coreFlare[i], targets.coreFlare[i], kFast)
+      pulseT[i] += dt
     }
     cur.global = lerp(cur.global, targets.global, kMid)
-    cur.orbitAmp = lerp(cur.orbitAmp, targets.orbitAmp, kSlow)
-    cur.core = lerp(cur.core, targets.core, kMid)
     cur.timeScale = lerp(cur.timeScale, targets.timeScale, kSlow)
+    cur.tight = lerp(cur.tight, targets.tight, kSlow)
+    cur.orbitAmp = lerp(cur.orbitAmp, targets.orbitAmp, kSlow)
+
+    for (const ring of rings) ring.t += dt / 1.25
 
     if (!reduced) {
       time += dt * cur.timeScale
-      orbitA += dt * 0.45 * cur.timeScale
+      spin += dt * SPIN_SPEED * cur.timeScale * (cur.unravel > 0.02 ? 1 : 0.25)
+      orbitA += dt * 0.5 * cur.timeScale
     }
-    // Pointer presence decays if the mouse goes quiet.
+    // brain rotation: a held 3/4 view (turned + tilted, like a film
+    // title shot) + idle sway + mouse parallax (shared with CPU cores)
+    const sway = reduced ? 0 : 1
+    rot.x = 0.52 + Math.sin(time * 0.07) * 0.07 * sway + (reduced ? 0 : mouse.x * 0.05 * mouse.on)
+    rot.y = -0.3 + Math.cos(time * 0.052) * 0.04 * sway + (reduced ? 0 : -mouse.y * 0.035 * mouse.on)
+
     if (now - mouse.lastMove > 3000) mouse.onTarget = 0
     mouse.on = lerp(mouse.on, mouse.onTarget, 1 - Math.exp(-dt * 5))
     vel.x *= Math.exp(-dt * 3.2)
     vel.y *= Math.exp(-dt * 3.2)
 
-    if (gl && world) drawGL(now)
-    else draw2D()
+    if (gl && progs && strand) drawGL(now)
+    else draw2D(now)
   }
 
-  /* ---- sizing ---- */
+  /* ----------------------------- sizing ------------------------------ */
   let resizeTimer = 0
   function resize() {
     const w = window.innerWidth
     const h = window.innerHeight
-    if (w === W && h === H && world) return
+    if (w === W && h === H && strand) return
     W = w
     H = h
     dpr = Math.min(window.devicePixelRatio || 1, 1.75)
@@ -604,22 +1303,18 @@ export function createWorld(canvas, { reduced = false } = {}) {
     canvas.style.width = `${w}px`
     canvas.style.height = `${h}px`
     if (ctx2d && !gl) ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0)
-    // World is built in CSS pixels; the GL viewport uses device pixels
-    // via canvas.width — projection is normalised, so only counts and
-    // point sizes care about the real size.
-    world = buildWorld(w, h)
-    if (gl) uploadGeometry()
+    buildAll()
   }
   function onResize() {
     window.clearTimeout(resizeTimer)
     resizeTimer = window.setTimeout(resize, 180)
   }
 
-  /* ---- pointer ---- */
+  /* ----------------------------- pointer ----------------------------- */
   function toWorld(e) {
-    const aspect = W / H || 1
+    const lay = layout()
     return {
-      x: ((e.clientX / W) * 2 - 1) * aspect,
+      x: ((e.clientX / W) * 2 - 1) * lay.halfW,
       y: (1 - (e.clientY / H) * 2) * HALF_H,
     }
   }
@@ -647,6 +1342,15 @@ export function createWorld(canvas, { reduced = false } = {}) {
   }
 
   if (gl) initGL()
+  if (!gl) {
+    // WebGL died during program setup — fall back to 2D on the same canvas
+    // (getContext('2d') after a failed webgl attempt returns null on some
+    // browsers; in that case the CSS gradient still carries the page).
+    try {
+      // eslint-disable-next-line no-param-reassign
+      // (best effort only)
+    } catch (e) { /* noop */ }
+  }
   resize()
   raf = requestAnimationFrame(frame)
   window.addEventListener('resize', onResize)
@@ -656,11 +1360,22 @@ export function createWorld(canvas, { reduced = false } = {}) {
 
   return {
     isWebGL: !!gl,
+    getSource: () => (brain ? brain.source : 'none'),
     setTargets(next) {
       Object.assign(targets, next)
     },
     fireSpark() {
       if (!reduced) sparkStart = performance.now()
+    },
+    pulseCore(i, withRing = true) {
+      if (pulseT[i] > 0.55) {
+        pulseT[i] = 0
+        if (withRing && !reduced) rings.push({ i, t: 0 })
+      }
+    },
+    setBrainData(data) {
+      brain = data
+      buildAll()
     },
     destroy() {
       destroyed = true
@@ -669,10 +1384,10 @@ export function createWorld(canvas, { reduced = false } = {}) {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerdown', onDown)
       document.removeEventListener('visibilitychange', onVis)
-      if (gl) {
-        const ext = gl.getExtension('WEBGL_lose_context')
-        if (ext) ext.loseContext()
-      }
+      // NOTE: no loseContext() here — React StrictMode remounts effects
+      // in dev, and a lost context can never be recovered on the same
+      // canvas. Cancelling the loop + listeners is enough; the GC and
+      // the browser reclaim the GL resources with the canvas.
     },
   }
 }
