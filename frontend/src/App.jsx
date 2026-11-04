@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
 import Landing from './landing/Landing'
+import Experience from './experience/Experience'
 import Controller from './views/Controller'
 import Dean from './views/Dean'
 import Assistant from './views/Assistant'
@@ -35,13 +36,27 @@ const ROLE_LABELS = {
   developer: 'Developer',
 }
 
-// The front door is the default face of the app. "Enter the console"
-// switches to the working shell below — unchanged, exactly as it has
-// always behaved (roles, views, health polling and all).
+// The front door is the default face of the app. From it you can step
+// into the Experience (a separate scroll-world) or straight into the
+// working shell below — unchanged, exactly as it has always behaved
+// (roles, views, health polling and all).
 export default function App() {
-  const [entered, setEntered] = useState(false)
-  if (!entered) return <Landing onEnter={() => setEntered(true)} />
-  return <ConsoleApp />
+  const [screen, setScreen] = useState('landing')
+  if (screen === 'experience') {
+    return (
+      <Experience
+        onEnter={() => setScreen('console')}
+        onHome={() => setScreen('landing')}
+      />
+    )
+  }
+  if (screen === 'console') return <ConsoleApp />
+  return (
+    <Landing
+      onEnter={() => setScreen('console')}
+      onExperience={() => setScreen('experience')}
+    />
+  )
 }
 
 function ConsoleApp() {

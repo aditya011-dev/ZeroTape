@@ -619,7 +619,7 @@ function Proof({ health, onEnter }) {
 
 /* ------------------------------ bar + footer ------------------------------ */
 
-function TopBar({ onEnter }) {
+function TopBar({ onEnter, onExperience }) {
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-paper/10 bg-void/75 backdrop-blur-md">
       <div className="mx-auto flex w-full max-w-[1500px] items-center justify-between px-6 py-3.5 sm:px-10 lg:px-[5vw]">
@@ -629,14 +629,52 @@ function TopBar({ onEnter }) {
             ZeroTape<span className="text-signal">.</span>
           </span>
         </span>
-        <button
-          onClick={onEnter}
-          className="rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-        >
-          Enter the console →
-        </button>
+        <span className="flex items-center gap-2.5 sm:gap-4">
+          <button
+            onClick={onExperience}
+            className="rounded-full px-3 py-2.5 text-sm font-medium text-paper/75 transition hover:text-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-paper/60"
+          >
+            Experience ↗
+          </button>
+          <button
+            onClick={onEnter}
+            className="rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+          >
+            Enter the console →
+          </button>
+        </span>
       </div>
     </header>
+  )
+}
+
+function ExperienceBand({ onExperience }) {
+  return (
+    <section className="relative border-t border-paper/10">
+      <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-28">
+        <Reveal>
+          <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <Kicker>05 · The experience</Kicker>
+              <h2 className="mt-5 max-w-3xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.015em]">
+                Don&rsquo;t read about it.{' '}
+                <em className="font-light italic text-signal">Scroll through it.</em>
+              </h2>
+              <p className="mt-6 max-w-[52ch] text-lg leading-relaxed text-paper/65">
+                A two-minute journey through one semester — the six agents as living
+                light, and the five ways things quietly go wrong, caught in the act.
+              </p>
+            </div>
+            <button
+              onClick={onExperience}
+              className="shrink-0 rounded-full border border-signal/60 px-7 py-3.5 text-base font-semibold text-signal transition hover:bg-signal hover:text-void focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+            >
+              Enter the experience ↗
+            </button>
+          </div>
+        </Reveal>
+      </div>
+    </section>
   )
 }
 
@@ -674,11 +712,11 @@ function Footer({ onEnter }) {
 
 /* --------------------------------- page ---------------------------------- */
 
-export default function Landing({ onEnter }) {
+export default function Landing({ onEnter, onExperience }) {
   const healthQ = useApi('/system/health', { intervalMs: 20000 })
   return (
     <div className="min-h-screen bg-void font-sans text-paper antialiased selection:bg-signal selection:text-void">
-      <TopBar onEnter={onEnter} />
+      <TopBar onEnter={onEnter} onExperience={onExperience} />
       <main>
         <Hero
           health={healthQ.data}
@@ -690,6 +728,7 @@ export default function Landing({ onEnter }) {
         <Latency />
         <Agents />
         <Proof health={healthQ.data} onEnter={onEnter} />
+        <ExperienceBand onExperience={onExperience} />
       </main>
       <Footer onEnter={onEnter} />
     </div>
