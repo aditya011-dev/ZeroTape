@@ -39,8 +39,9 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **67 pytest tests, all passing · 57 API routes** (`docs/api-contract.md`).
-- **No frontend in this repo yet** — the frontend is a parallel track
-  (Pranjay) built against `docs/api-contract.md`; it lands as v2.0.0.
+- **Frontend: v2.0.0-beta.1 (Beta Phase 1)** — the official frontend lives
+  in `frontend/`: six dashboards wired to the real backend, built against
+  `docs/api-contract.md`.
 
 ## Quickstart (macOS)
 
@@ -100,7 +101,7 @@ Auth locally: header `X-ZT-Role: student|teacher|mentor|assistant|dean|developer
 | `v1.0.0-ai-core` (tag) | ZeroTape.ai V1 — AI core/backend, Groq live |
 | `v1.5.0-backend-complete` | Backend feature-complete (Tier A + B) |
 | `v1.6.x-brain-level-up` | Brain measurement + strengthening (latest: v1.6.5) |
-| `v2.0.0-frontend` | *Future* — frontend wired to this API (Pranjay's track) |
+| `v2.0.0-frontend` | **v2.0.0-beta.1 (Beta Phase 1)** — frontend in `frontend/`, six dashboards wired to this API |
 | `v3.0.0-deploy-ready` | *Future* — production: Postgres, real auth, CI/CD |
 | `v4.0.0-calling` | *Future* — staff-only calling, all safeguards passed |
 

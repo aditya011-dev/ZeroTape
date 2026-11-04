@@ -32,11 +32,14 @@
 1. **Complete the full, product-ready system (current focus)** — the goal
    is a complete working ZeroTape.ai, not demo polish (Aditya, 28 Oct 2026:
    demo work is parked until the whole system, frontend included, is built).
-   Next build = **Frontend v2.0.0 (Pranjay's parallel track)** — React + Vite
-   + Tailwind dashboards wired to the real backend, built against the frozen
-   contract in `docs/api-contract.md` (role switcher sends `X-ZT-Role`, WS
-   telemetry). Any API change = update `api-contract.md` + `decisions.md`
-   first. Production hardening follows as v3.0.0 (see Later).
+   Frontend v2 is now the **in-repo beta track: v2.0.0-beta.1 (Beta
+   Phase 1)** — the Claude-built app lives in `frontend/` (six dashboards
+   wired to the real backend against the frozen contract in
+   `docs/api-contract.md`; supersedes the PR #1 Lovable draft — see
+   `docs/decisions.md`, 2026-11-04). Next = **Phase B visual elevation
+   (notyourcollege.com level) in small steps**. Any API change = update
+   `api-contract.md` + `decisions.md` first. Production hardening follows
+   as v3.0.0 (see Later).
 2. **Optional live-fire check** — one paraphrase contract with the Second
    Referee on: expect REJECTED with no `second_referee_unavailable` event in
    `GET /telemetry/recent` (health already proves the config; this proves a
