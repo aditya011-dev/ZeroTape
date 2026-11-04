@@ -1,0 +1,697 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Building2,
+  Compass,
+  GraduationCap,
+  Inbox,
+  School,
+  ShieldCheck,
+} from 'lucide-react'
+import { useApi } from '../hooks'
+import { contractHeadline, plainOutcome, votesSummary } from '../plain'
+import RingMark from './RingMark'
+import HeroCanvas from './HeroCanvas'
+
+// ZeroTape's front door. Editorial voice (Fraunces + Inter + JetBrains
+// Mono), Ink & Signal palette, NYC discipline: giant headlines with ONE
+// italic accent, numbered sections, honesty captions, and every number on
+// the page either live from the brain or clearly labelled an illustration.
+// Plain words only — if a Dean can't get a section in five seconds, the
+// section is wrong.
+
+const REDUCED =
+  typeof window !== 'undefined' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function scrollToId(id) {
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' })
+}
+
+/* ---------------------------------- bits --------------------------------- */
+
+function Reveal({ children, className = '', delay = 0 }) {
+  const ref = useRef(null)
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    if (REDUCED) {
+      setShown(true)
+      return undefined
+    }
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setShown(true)
+          io.disconnect()
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -6% 0px' },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <div
+      ref={ref}
+      style={{ transitionDelay: `${delay}ms` }}
+      className={`fd-reveal ${shown ? 'fd-in' : ''} ${className}`}
+    >
+      {children}
+    </div>
+  )
+}
+
+function Kicker({ children, className = '' }) {
+  return (
+    <p
+      className={`font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-paper/45 ${className}`}
+    >
+      <span className="mr-3 inline-block h-px w-8 translate-y-[-3px] bg-signal" />
+      {children}
+    </p>
+  )
+}
+
+function SectionHead({ kicker, title, intro }) {
+  return (
+    <Reveal>
+      <Kicker>{kicker}</Kicker>
+      <h2 className="mt-5 max-w-4xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.015em]">
+        {title}
+      </h2>
+      {intro && (
+        <p className="mt-6 max-w-[54ch] text-lg leading-relaxed text-paper/65">{intro}</p>
+      )}
+    </Reveal>
+  )
+}
+
+/* ---------------------------------- hero --------------------------------- */
+
+function LiveStrip({ health, error, loading }) {
+  const offline = !health && !!error
+  const counts = health?.counts || {}
+  const paused = health?.controls?.paused
+  const secondChecker =
+    health?.services?.second_referee && health.services.second_referee !== 'off'
+  return (
+    <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-paper/10 pt-5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper/55 sm:text-xs">
+      <span className="flex items-center gap-2.5">
+        <span
+          className={`h-2 w-2 rounded-full ${
+            offline ? 'bg-[#FF8A75]' : health ? 'fd-live-dot bg-signal' : 'bg-paper/40'
+          }`}
+        />
+        {offline
+          ? 'The brain is asleep — start the backend to watch it live'
+          : health
+            ? 'Brain online'
+            : loading
+              ? 'Waking the brain…'
+              : 'Checking the brain…'}
+      </span>
+      {health && (
+        <>
+          <span>{paused ? 'Agents paused' : 'Agents running'}</span>
+          <span>
+            Fairness checks on{secondChecker ? ' · a second checker too' : ''}
+          </span>
+          <span>{counts.contracts ?? 0} decisions on record</span>
+          <span>{counts.audit ?? 0} steps written down</span>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Hero({ health, healthError, healthLoading, onEnter }) {
+  return (
+    <section className="relative flex min-h-[100svh] flex-col overflow-hidden">
+      <HeroCanvas className="absolute inset-0 h-full w-full" />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 90% 65% at 50% 42%, transparent 55%, rgba(12,12,14,0.55) 100%)',
+        }}
+      />
+      <div className="relative mx-auto flex w-full max-w-[1500px] flex-1 flex-col justify-center px-6 pb-12 pt-24 sm:px-10 lg:px-[5vw] lg:pt-24">
+        <div className="grid items-center gap-14 lg:grid-cols-[1.06fr_0.94fr] lg:gap-8">
+          <div>
+            <Reveal>
+              <Kicker>ZeroTape — The Autonomous University OS</Kicker>
+              <h1 className="mt-6 font-display text-[clamp(2.9rem,5.9vw,5.75rem)] font-medium leading-[0.99] tracking-[-0.015em]">
+                Universities don&rsquo;t fail students with bad intent. They fail them
+                with{' '}
+                <em className="font-light italic text-signal" style={{ fontSize: '1.05em' }}>
+                  latency.
+                </em>
+              </h1>
+              <p className="mt-7 max-w-[50ch] text-lg leading-relaxed text-paper/70 sm:text-xl">
+                Six agents watch over the university: they spot problems early, agree
+                fairly, act in minutes — and keep proof of everything.
+              </p>
+            </Reveal>
+            <Reveal delay={140}>
+              <div className="mt-9 flex flex-wrap items-center gap-4">
+                <button
+                  onClick={onEnter}
+                  className="rounded-full bg-signal px-7 py-3.5 text-base font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-void"
+                >
+                  Enter the console →
+                </button>
+                <button
+                  onClick={() => scrollToId('five-ways')}
+                  className="rounded-full border border-paper/25 px-7 py-3.5 text-base font-medium text-paper transition hover:border-paper/60 hover:bg-paper/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-paper/60"
+                >
+                  See how it works ↓
+                </button>
+              </div>
+            </Reveal>
+            <Reveal delay={240}>
+              <LiveStrip health={health} error={healthError} loading={healthLoading} />
+            </Reveal>
+          </div>
+          <Reveal delay={200} className="relative">
+            <div className="flex flex-col items-center">
+              <RingMark
+                size={560}
+                className="h-auto w-[min(80vw,380px)] sm:w-[min(60vw,460px)] lg:w-[min(38vw,560px)]"
+              />
+              <p className="mt-6 text-center font-mono text-[11px] uppercase tracking-[0.24em] text-paper/40">
+                Six agents · one ring · nothing slips
+              </p>
+            </div>
+          </Reveal>
+        </div>
+      </div>
+      <div className="relative pb-7 text-center">
+        <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-paper/35">
+          Scroll
+        </span>
+        <span className="fd-cue-dot mx-auto mt-2 block h-1.5 w-1.5 rounded-full bg-signal" />
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------- five ways ------------------------------- */
+
+const SCENES = [
+  {
+    title: 'The slow slide',
+    story:
+      'A student\u2019s marks dip a little every week. Each dip looks too small to mention — until the final grade is already lost.',
+    detail: 'ZeroTape spots the slide in the first week.',
+  },
+  {
+    title: 'The deadline pile-up',
+    story:
+      'Two major deadlines land on the same day. The student learns about the clash the night before, when nothing can move.',
+    detail: 'ZeroTape sees the clash weeks ahead.',
+  },
+  {
+    title: 'The module nobody could pass',
+    story:
+      'Half a class fails the same topic. It gets filed as fifty student problems, when it was one teaching problem.',
+    detail: 'ZeroTape sees one module struggling — not fifty students.',
+  },
+  {
+    title: 'The unfair shortcut',
+    story:
+      'A decision quietly leans on a student\u2019s health, or where they come from. Nobody notices, because nobody was checking.',
+    detail: 'ZeroTape\u2019s fairness guard stops it on the spot.',
+  },
+  {
+    title: 'The three-day signature',
+    story:
+      'Everyone already agrees. Nothing is controversial. The request still waits three days for one person\u2019s signature.',
+    detail: 'ZeroTape settles it in minutes — people step in only when it matters.',
+  },
+]
+
+const FLOW_STEPS = ['Spots it', 'The agents agree, fairly', 'Done in minutes — with proof']
+
+function Flow() {
+  return (
+    <div className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2.5">
+      {FLOW_STEPS.map((s, i) => (
+        <span key={s} className="flex items-center gap-3">
+          {i > 0 && <span className="text-lg text-signal">→</span>}
+          <span className="rounded-full border border-paper/15 bg-coal px-4 py-2 text-sm text-paper/85">
+            {s}
+          </span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function FiveWays() {
+  return (
+    <section id="five-ways" className="relative border-t border-paper/10">
+      <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
+        <SectionHead
+          kicker="01 · The problem"
+          title={
+            <>
+              Five ways a semester quietly <em className="font-light italic text-signal">goes wrong.</em>
+            </>
+          }
+          intro="None of these need bad people. They just need time — days of it — while nobody is watching."
+        />
+        <div className="mt-8">
+          {SCENES.map((scene, i) => (
+            <div key={scene.title} className="border-t border-paper/10 py-16 lg:py-20">
+              <Reveal>
+                <div
+                  className={`grid items-start gap-10 lg:grid-cols-12 ${
+                    i % 2 === 1 ? 'lg:[direction:rtl]' : ''
+                  }`}
+                >
+                  <div className="lg:col-span-5 lg:[direction:ltr]">
+                    <p className="font-display text-[clamp(5.5rem,10vw,9.5rem)] font-light leading-[0.8] text-paper/10">
+                      {String(i + 1).padStart(2, '0')}
+                    </p>
+                    <h3 className="mt-2 font-display text-3xl font-medium leading-tight sm:text-4xl">
+                      {scene.title}
+                    </h3>
+                  </div>
+                  <div className="lg:col-span-7 lg:[direction:ltr]">
+                    <p className="max-w-[46ch] text-xl leading-relaxed text-paper/70">
+                      {scene.story}
+                    </p>
+                    <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.24em] text-signal">
+                      With ZeroTape →
+                    </p>
+                    <p className="mt-3 font-display text-2xl font-light italic leading-snug text-paper sm:text-[1.7rem]">
+                      {scene.detail}
+                    </p>
+                    <Flow />
+                  </div>
+                </div>
+              </Reveal>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* -------------------------------- latency -------------------------------- */
+
+function Latency() {
+  return (
+    <section className="relative border-t border-paper/10">
+      <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
+        <SectionHead
+          kicker="02 · The cost of waiting"
+          title={
+            <>
+              Waiting, <em className="font-light italic text-signal">made visible.</em>
+            </>
+          }
+        />
+        <div className="mt-16 grid items-center gap-16 lg:grid-cols-2 lg:gap-10">
+          <Reveal>
+            <div>
+              <div className="grid max-w-[520px] grid-cols-12 gap-2.5 sm:gap-3">
+                {Array.from({ length: 72 }).map((_, i) => (
+                  <span key={i} className="h-2 w-2 rounded-full bg-paper/15 sm:h-2.5 sm:w-2.5" />
+                ))}
+              </div>
+              <p className="mt-7 max-w-[40ch] text-lg leading-relaxed text-paper/65">
+                One dot = one hour a routine decision can wait today. Seventy-two of
+                them is <span className="text-paper">three working days</span> — gone,
+                before anyone has even said no.
+              </p>
+            </div>
+          </Reveal>
+          <Reveal delay={140}>
+            <div className="flex flex-col items-start lg:items-center lg:text-center">
+              <span className="fd-dot-glow block h-14 w-14 rounded-full bg-signal sm:h-16 sm:w-16" />
+              <p className="mt-9 font-display text-[clamp(2rem,3.4vw,3.1rem)] font-medium leading-[1.08]">
+                With ZeroTape: <em className="font-light italic text-signal">under an hour.</em>
+              </p>
+              <p className="mt-4 max-w-[38ch] text-lg leading-relaxed text-paper/65">
+                Usually minutes. The agents don&rsquo;t sleep, and they don&rsquo;t queue.
+              </p>
+            </div>
+          </Reveal>
+        </div>
+        <Reveal delay={120}>
+          <p className="mt-20 border-t border-paper/10 pt-5 font-mono text-[11px] leading-relaxed tracking-[0.06em] text-paper/40">
+            *The 72 dots illustrate a typical wait — not a measured promise. Today&rsquo;s
+            real numbers are live inside the console, one click away.
+          </p>
+        </Reveal>
+      </div>
+    </section>
+  )
+}
+
+/* --------------------------------- agents -------------------------------- */
+
+const AGENTS = [
+  {
+    icon: Building2,
+    name: 'Dean',
+    tag: 'The whole picture',
+    line: 'Watches the entire university. Brings in a person only when a decision is too big, or too close to call.',
+  },
+  {
+    icon: Compass,
+    name: 'Mentor',
+    tag: 'The early warning',
+    line: 'Follows each student\u2019s progress week by week, and speaks up while a small slip is still small.',
+  },
+  {
+    icon: School,
+    name: 'Teacher',
+    tag: 'The classroom eye',
+    line: 'Watches classes and results. When a whole topic trips everyone up, it says so — loudly, and early.',
+  },
+  {
+    icon: GraduationCap,
+    name: 'Student',
+    tag: 'The student\u2019s voice',
+    line: 'Argues the student\u2019s side in every discussion — workload, clashes, fairness. No decision happens without it.',
+  },
+  {
+    icon: Inbox,
+    name: "Dean's Assistant",
+    tag: "The Dean's office",
+    line: 'A role of its own — not a smaller Dean. Keeps every queue moving and every decision on schedule.',
+  },
+  {
+    icon: ShieldCheck,
+    name: 'Auditor',
+    tag: 'The fairness guard',
+    line: 'Checks every decision for fairness. If one leans on a student\u2019s background, health or identity, it stops it. It answers to no one.',
+  },
+]
+
+function Agents() {
+  return (
+    <section className="relative border-t border-paper/10">
+      <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
+        <SectionHead
+          kicker="03 · Who does the work"
+          title={
+            <>
+              Meet the <em className="font-light italic text-signal">six agents.</em>
+            </>
+          }
+          intro="Each one has exactly one job, said in plain words. Together they watch everything, so people only handle what truly needs a person."
+        />
+        <Reveal delay={100}>
+          <div className="mt-16 grid gap-px overflow-hidden rounded-2xl border border-paper/10 bg-paper/10 md:grid-cols-2 lg:grid-cols-3">
+            {AGENTS.map((a, i) => {
+              const Icon = a.icon
+              return (
+                <div key={a.name} className="bg-void p-8 transition-colors hover:bg-coal sm:p-9">
+                  <div className="flex items-start justify-between">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-full border border-signal/40 text-signal">
+                      <Icon size={19} strokeWidth={1.8} />
+                    </span>
+                    <span className="font-mono text-xs text-paper/35">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <h3 className="mt-7 font-display text-[1.65rem] font-medium leading-none">
+                    {a.name}
+                  </h3>
+                  <p className="mt-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-signal/90">
+                    {a.tag}
+                  </p>
+                  <p className="mt-4 leading-relaxed text-paper/65">{a.line}</p>
+                </div>
+              )
+            })}
+          </div>
+        </Reveal>
+        <Reveal delay={120}>
+          <div className="mt-10 flex flex-col gap-5 rounded-2xl border border-paper/10 bg-coal px-7 py-7 lg:flex-row lg:items-center">
+            <p className="shrink-0 font-mono text-[11px] uppercase tracking-[0.24em] text-paper/45">
+              How they line up
+            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 text-[15px]">
+              {['Dean', 'Mentor', 'Teacher', 'Student'].map((n, i, arr) => (
+                <span key={n} className="flex items-center gap-3">
+                  <span className="rounded-full border border-paper/20 px-4 py-1.5">{n}</span>
+                  {i < arr.length - 1 && <span className="text-signal">→</span>}
+                </span>
+              ))}
+              <span className="text-paper/50">(Mentor and Teacher stand nearly level.)</span>
+            </div>
+            <p className="leading-relaxed text-paper/60 lg:ml-auto lg:max-w-[34ch]">
+              The Dean&rsquo;s Assistant stands apart — the Dean&rsquo;s office, its own
+              role. The Auditor stands outside the line entirely: it can stop
+              anyone&rsquo;s decision.
+            </p>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  )
+}
+
+/* ---------------------------------- proof -------------------------------- */
+
+function timeAgo(ts) {
+  if (!ts) return ''
+  const d = new Date(String(ts).replace(' ', 'T'))
+  if (Number.isNaN(d.getTime())) return ''
+  const s = Math.max(0, (Date.now() - d.getTime()) / 1000)
+  if (s < 90) return 'just now'
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`
+  const days = Math.round(s / 86400)
+  return days === 1 ? '1 day ago' : `${days} days ago`
+}
+
+function outcomeTone(outcome) {
+  if (outcome === 'approved') return 'border-signal/50 text-signal'
+  if (outcome.startsWith('blocked')) return 'border-[#FF8A75]/50 text-[#FF9A86]'
+  if (outcome.startsWith('waiting')) return 'border-paper/40 text-paper'
+  return 'border-paper/25 text-paper/60'
+}
+
+function ReceiptCard({ c }) {
+  const outcome = plainOutcome(c)
+  const votes = votesSummary(c)
+  const when = timeAgo(c.updated_at || c.created_at)
+  return (
+    <article className="flex flex-col rounded-2xl border border-paper/10 bg-coal p-6 transition-colors hover:border-paper/25">
+      <div className="flex items-center justify-between gap-3">
+        <span
+          className={`rounded-full border px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.14em] ${outcomeTone(outcome)}`}
+        >
+          {outcome}
+        </span>
+        {when && <span className="font-mono text-[11px] text-paper/40">{when}</span>}
+      </div>
+      <h3 className="mt-4 text-[1.05rem] font-medium leading-snug text-paper">
+        {contractHeadline(c)}
+      </h3>
+      {votes && <p className="mt-3 text-sm leading-relaxed text-paper/50">{votes}</p>}
+      <p className="mt-auto pt-5 font-mono text-[10.5px] tracking-[0.08em] text-paper/35">
+        RECEIPT {c.contract_id}
+      </p>
+    </article>
+  )
+}
+
+function Proof({ health, onEnter }) {
+  const { data, error, loading, refresh } = useApi('/contracts', { intervalMs: 30000 })
+  const contracts = Array.isArray(data) ? data : null
+  const recent = contracts
+    ? [...contracts]
+        .sort((a, b) =>
+          String(b.updated_at || b.created_at || '').localeCompare(
+            String(a.updated_at || a.created_at || ''),
+          ),
+        )
+        .slice(0, 6)
+    : []
+  const offline = !contracts && !!error
+  const counts = health?.counts || {}
+
+  return (
+    <section className="relative border-t border-paper/10">
+      <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
+        <SectionHead
+          kicker="04 · The receipts"
+          title={
+            <>
+              Proof, not <em className="font-light italic text-signal">promises.</em>
+            </>
+          }
+        />
+        <Reveal delay={80}>
+          <p className="mt-14 max-w-4xl font-display text-[clamp(1.85rem,3.6vw,3.15rem)] font-light leading-[1.18]">
+            A decision that uses a student&rsquo;s background, health or identity is
+            stopped automatically.{' '}
+            <em className="italic text-signal">Every time.</em>
+          </p>
+        </Reveal>
+
+        <div className="mt-16 flex flex-wrap items-baseline justify-between gap-3">
+          <h3 className="font-mono text-[11px] uppercase tracking-[0.24em] text-paper/45">
+            Decided recently — live from the system
+          </h3>
+          {contracts && (
+            <p className="font-mono text-[11px] tracking-[0.08em] text-paper/40">
+              {counts.contracts ?? contracts.length} decisions ·{' '}
+              {counts.audit ?? '—'} steps written down, so far
+            </p>
+          )}
+        </div>
+
+        <div className="mt-6">
+          {loading && !contracts && !offline && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-44 animate-pulse rounded-2xl bg-paper/5" />
+              ))}
+            </div>
+          )}
+          {offline && (
+            <div className="rounded-2xl border border-paper/12 bg-coal px-7 py-10 sm:px-10">
+              <p className="font-display text-2xl font-light italic text-paper">
+                The brain is asleep right now.
+              </p>
+              <p className="mt-3 max-w-[52ch] leading-relaxed text-paper/60">
+                Start the backend and this space fills with real decisions, as they
+                happen. Nothing here is ever faked — an empty space is more honest
+                than a made-up one.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3.5">
+                <button
+                  onClick={refresh}
+                  className="rounded-full border border-paper/25 px-5 py-2.5 text-sm font-medium transition hover:border-paper/60 hover:bg-paper/5"
+                >
+                  Check again
+                </button>
+                <button
+                  onClick={onEnter}
+                  className="rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-void transition hover:bg-[#cfff66]"
+                >
+                  Enter the console anyway →
+                </button>
+              </div>
+            </div>
+          )}
+          {contracts && recent.length === 0 && (
+            <div className="rounded-2xl border border-paper/12 bg-coal px-7 py-10 sm:px-10">
+              <p className="font-display text-2xl font-light italic text-paper">
+                Nothing decided yet.
+              </p>
+              <p className="mt-3 max-w-[52ch] leading-relaxed text-paper/60">
+                The system is awake and watching. The moment the agents settle
+                something, its receipt appears here — what was asked, how it ended,
+                and when.
+              </p>
+            </div>
+          )}
+          {recent.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {recent.map((c) => (
+                <ReceiptCard key={c.contract_id} c={c} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <p className="mt-10 font-mono text-[11px] leading-relaxed tracking-[0.06em] text-paper/40">
+          *Pulled live from ZeroTape&rsquo;s brain just now. This demo runs on practice
+          data — a real university connects its own records, and every receipt can be
+          checked.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------ bar + footer ------------------------------ */
+
+function TopBar({ onEnter }) {
+  return (
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-paper/10 bg-void/75 backdrop-blur-md">
+      <div className="mx-auto flex w-full max-w-[1500px] items-center justify-between px-6 py-3.5 sm:px-10 lg:px-[5vw]">
+        <span className="flex items-center gap-3">
+          <RingMark size={30} orbit={false} />
+          <span className="text-[17px] font-semibold tracking-tight">
+            ZeroTape<span className="text-signal">.</span>
+          </span>
+        </span>
+        <button
+          onClick={onEnter}
+          className="rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+        >
+          Enter the console →
+        </button>
+      </div>
+    </header>
+  )
+}
+
+function Footer({ onEnter }) {
+  return (
+    <footer className="border-t border-paper/10">
+      <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-12 px-6 py-16 sm:px-10 lg:flex-row lg:items-end lg:justify-between lg:px-[5vw]">
+        <div>
+          <span className="flex items-center gap-3.5">
+            <RingMark size={46} orbit={false} />
+            <span className="font-display text-2xl font-medium tracking-tight">
+              ZeroTape<span className="text-signal">.</span>
+            </span>
+          </span>
+          <p className="mt-5 max-w-[44ch] leading-relaxed text-paper/55">
+            The Autonomous University OS — built by Aditya Sharma &amp; Pranjay Gurung,
+            on the Chitkara University × York University pathway.
+          </p>
+        </div>
+        <div className="flex flex-col items-start gap-5 lg:items-end">
+          <button
+            onClick={onEnter}
+            className="rounded-full bg-signal px-7 py-3.5 text-base font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+          >
+            Enter the console →
+          </button>
+          <p className="font-mono text-[11px] tracking-[0.08em] text-paper/40">
+            STUDENTS HEAR FROM ZEROTAPE BY EMAIL ONLY — NEVER A CALL, NEVER A TEXT.
+          </p>
+        </div>
+      </div>
+    </footer>
+  )
+}
+
+/* --------------------------------- page ---------------------------------- */
+
+export default function Landing({ onEnter }) {
+  const healthQ = useApi('/system/health', { intervalMs: 20000 })
+  return (
+    <div className="min-h-screen bg-void font-sans text-paper antialiased selection:bg-signal selection:text-void">
+      <TopBar onEnter={onEnter} />
+      <main>
+        <Hero
+          health={healthQ.data}
+          healthError={healthQ.error}
+          healthLoading={healthQ.loading}
+          onEnter={onEnter}
+        />
+        <FiveWays />
+        <Latency />
+        <Agents />
+        <Proof health={healthQ.data} onEnter={onEnter} />
+      </main>
+      <Footer onEnter={onEnter} />
+    </div>
+  )
+}

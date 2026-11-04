@@ -13,10 +13,18 @@ export default {
           cyan: '#22d3ee',
           teal: '#2dd4bf',
         },
+        // Front-door ("Ink & Signal") tokens — additive; the console palette
+        // above is untouched.
+        void: '#0C0C0E',
+        coal: '#121214',
+        coal2: '#17171A',
+        paper: '#F4F1E6',
+        signal: '#BFFF3C',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        display: ['Fraunces', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
     },
   },

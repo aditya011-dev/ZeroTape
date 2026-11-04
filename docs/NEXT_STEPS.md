@@ -32,14 +32,18 @@
 1. **Complete the full, product-ready system (current focus)** — the goal
    is a complete working ZeroTape.ai, not demo polish (Aditya, 28 Oct 2026:
    demo work is parked until the whole system, frontend included, is built).
-   Frontend v2 is now the **in-repo beta track: v2.0.0-beta.1 (Beta
-   Phase 1)** — the Claude-built app lives in `frontend/` (six dashboards
-   wired to the real backend against the frozen contract in
-   `docs/api-contract.md`; supersedes the PR #1 Lovable draft — see
-   `docs/decisions.md`, 2026-11-04). Next = **Phase B visual elevation
-   (notyourcollege.com level) in small steps**. Any API change = update
-   `api-contract.md` + `decisions.md` first. Production hardening follows
-   as v3.0.0 (see Later).
+   Frontend v2 is now the **in-repo beta track: v2.0.0-beta.3** — the
+   app lives in `frontend/`: the Phase B front door (a
+   notyourcollege.com-grade landing in the locked Ink & Signal identity —
+   living ring mark with an orbiting lime triangle, cursor-reactive
+   particle swarm, five-scene scroll story, live brain data with an
+   honest offline state) in front of the six dashboards wired to the real
+   backend against the frozen contract in `docs/api-contract.md`. The
+   backend also carries Courses & Subjects management (POST/PATCH
+   /modules for staff roles). Next = **rebuild the six dashboards in the
+   new identity, including the Courses screens for Assistant / Teacher /
+   Mentor**. Any API change = update `api-contract.md` + `decisions.md`
+   first. Production hardening follows as v3.0.0 (see Later).
 2. **Optional live-fire check** — one paraphrase contract with the Second
    Referee on: expect REJECTED with no `second_referee_unavailable` event in
    `GET /telemetry/recent` (health already proves the config; this proves a

@@ -9,6 +9,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
+import Landing from './landing/Landing'
 import Controller from './views/Controller'
 import Dean from './views/Dean'
 import Assistant from './views/Assistant'
@@ -34,7 +35,16 @@ const ROLE_LABELS = {
   developer: 'Developer',
 }
 
+// The front door is the default face of the app. "Enter the console"
+// switches to the working shell below — unchanged, exactly as it has
+// always behaved (roles, views, health polling and all).
 export default function App() {
+  const [entered, setEntered] = useState(false)
+  if (!entered) return <Landing onEnter={() => setEntered(true)} />
+  return <ConsoleApp />
+}
+
+function ConsoleApp() {
   const [role, setRole] = useState(getRole)
   const [view, setView] = useState('controller')
   const [health, setHealth] = useState(null)
