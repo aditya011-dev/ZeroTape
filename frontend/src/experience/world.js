@@ -32,7 +32,7 @@ const ROPE_COLORS = [
 ]
 const EMERALD = [0.3, 0.82, 0.36] // unified brain green
 const SPLIT_DIR = [-1, -0.72, -0.34, 0.34, 0.72, 1]
-const CORE_SIZE = [1.25, 1.125, 1.1875, 1.125, 1.0625, 1.65] // ×1.25 presence; Auditor largest
+const CORE_SIZE = [1.75, 1.575, 1.6625, 1.575, 1.4875, 2.31] // ×1.4 again in beta.9 — the orbs are fibre knots now, not dots; Auditor largest
 const CORE_HOME_Y = [0.62, 0.18, -0.3, 0.82, -0.68, 0.4]
 
 const ROPE_TOP = 1.62
@@ -110,7 +110,10 @@ function zAnchorWorld(zl, i) {
 }
 
 /* ----------------------------- geometry ------------------------------ */
-// Strand vertex: aBrain(3) aRope(3) aColor(3) aData(4) aZ(3) aZS(1) = 17.
+// Strand vertex: aBrain(3) aRope(3) aColor(3) aData(4) aZ(3) aZS(1)
+// aMisc(1) = 18. aMisc is a per-strand pulse seed (0 = no pulse):
+// rope fibres carry a random seed so each strand pulses on its own
+// phase/speed in the shader; everything else passes 0.
 // aRope.x/z are offsets FROM THE ROPE AXIS (shader adds uAxisX).
 // aData = [stagger, ropeIndex (-1 = static arc), along, sparkDist]
 // aZ/aZS = the finale letter: world-space target point + arc parameter.
@@ -121,13 +124,13 @@ function buildStrandData(brain, W, H) {
   const line = []
   const size = brain.size
   const zl = zLayout(W / H)
-  const push = (arr, bp, rp, col, stag, rope, along, dist, zp, zs) => {
+  const push = (arr, bp, rp, col, stag, rope, along, dist, zp, zs, misc = 0) => {
     arr.push(
       bp[0], bp[1], bp[2],
       rp[0], rp[1], rp[2],
       col[0], col[1], col[2],
       stag, rope, along, dist,
-      zp[0], zp[1], zp[2], zs,
+      zp[0], zp[1], zp[2], zs, misc,
     )
   }
   // a Z target at arc parameter s: the point lands anywhere across a
@@ -140,7 +143,23 @@ function buildStrandData(brain, W, H) {
   const zFor = (s, bandHalf) => {
     const p = zPathPoint(zl, s)
     const tg = zPathTangent(zl, s)
-    const off = (rand() + rand() - 1) * bandHalf
+    let off = (rand() + rand() - 1) * bandHalf
+    // tighten the band near the stroke joints: a fibre whose arc
+    // parameter sits on a corner must land ON the corner — with the
+    // full band width it sprays past the joint (the bottom-right
+    // corner dripped fibres below the bottom bar). The perpendicular
+    // offset tapers toward the joint; mid-stroke keeps the full fat
+    // band. The second joint sits at arc distance w + diag.
+    const diagLen = Math.hypot(zl.w, zl.h)
+    const totalLen = zl.w * 2 + diagLen
+    const arc = clamp(s, 0, 1) * totalLen
+    const dJoint = Math.min(
+      arc,
+      Math.abs(arc - zl.w),
+      Math.abs(arc - (zl.w + diagLen)),
+      totalLen - arc,
+    )
+    off *= clamp(dJoint / (bandHalf * 1.5), 0.08, 1)
     return {
       pos: [p[0] - tg[1] * off, p[1] + tg[0] * off, (rand() - 0.5) * 0.09 * zl.s],
       s,
@@ -232,9 +251,13 @@ function buildStrandData(brain, W, H) {
   }
 
   // -- rope fibres: helical wraps around each rope's centreline.
-  // Two layers: the main wrap (twist +) and a finer counter-twist wrap
-  // (twist −, tighter radius) — together they read as braided
-  // micro-texture instead of a smooth tube.
+  // Three layers (beta.9, chasing the NYC zoom): the main wrap
+  // (twist +), a finer counter-twist wrap (twist −, tighter radius),
+  // and a set of gentle FLOW strands on a slow twist at a wider
+  // radius — the long flowing lines in the reference. Together:
+  // 26 + 16 + 8 = 50 individually drawn strands per rope, each with
+  // its own colour variance and its own pulse seed (aMisc), so at a
+  // 100% crop the rope is countable strands, not a glowing tube.
   const anchorFor = (i, jr) => {
     const az = i * (Math.PI / 3) + 0.5
     const dir = [Math.cos(az) * 0.55, -0.82, Math.sin(az) * 0.55 + 0.3]
@@ -245,18 +268,20 @@ function buildStrandData(brain, W, H) {
       ((dir[2] / dl) * size[2]) / 2 * 0.94 + (rand() - 0.5) * jr,
     ]
   }
-  const ptsPer = W < 700 ? 46 : 64
-  const addWrapLayer = (i, per, wr, twistRate, colMul) => {
+  const addWrapLayer = (i, per, wr, twistRate, colMul, pts) => {
     for (let f = 0; f < per; f++) {
       const phase = (f / per) * Math.PI * 2 + i * 1.7 + twistRate
       const anchor = anchorFor(i, 0.09)
       const rc = ROPE_COLORS[i]
-      const col = [rc[0] * colMul, rc[1] * colMul, rc[2] * colMul]
+      // per-strand brightness variance — no two strands alike
+      const vm = colMul * (0.7 + rand() * 0.55)
+      const col = [rc[0] * vm, rc[1] * vm, rc[2] * vm]
+      const seed = 0.15 + rand() * 0.85 // this strand's pulse seed
       const baseStag = 0.06 + rand() * 0.1 // one stagger per fibre, graded by station below
       const sBase = rand() // this fibre's home on the finale letter
       let prev = null
-      for (let j = 0; j < ptsPer; j++) {
-        const t = j / (ptsPer - 1)
+      for (let j = 0; j < pts; j++) {
+        const t = j / (pts - 1)
         const y = ROPE_TOP + (ROPE_BOT - ROPE_TOP) * t
         const [cx, cz] = ropeCentreLocal(i, y)
         // tangent + binormal for the helical wrap
@@ -301,18 +326,22 @@ function buildStrandData(brain, W, H) {
           along: t,
           dist: t * 1.18,
           zp: zFor(zs, 0.098 * zl.s),
+          misc: seed,
         }
         if (prev) {
-          push(line, prev.bp, prev.pos, col, prev.stag, i, prev.along, prev.dist, prev.zp.pos, prev.zp.s)
-          push(line, vert.bp, vert.pos, col, vert.stag, i, vert.along, vert.dist, vert.zp.pos, vert.zp.s)
+          push(line, prev.bp, prev.pos, col, prev.stag, i, prev.along, prev.dist, prev.zp.pos, prev.zp.s, prev.misc)
+          push(line, vert.bp, vert.pos, col, vert.stag, i, vert.along, vert.dist, vert.zp.pos, vert.zp.s, vert.misc)
         }
         prev = vert
       }
     }
   }
+  const ptsMain = W < 700 ? 46 : 64
+  const ptsFine = W < 700 ? 36 : 48
   for (let i = 0; i < 6; i++) {
-    addWrapLayer(i, Math.round(14 * q), 0.048, 10.5, 1) // main wrap
-    addWrapLayer(i, Math.round(9 * q), 0.03, -8.2, 0.8) // fine counter-twist
+    addWrapLayer(i, Math.round(26 * q), 0.048, 10.5, 1, ptsMain) // main wrap
+    addWrapLayer(i, Math.round(16 * q), 0.03, -8.2, 0.8, ptsFine) // fine counter-twist
+    addWrapLayer(i, Math.round(8 * q), 0.062, 2.4, 0.92, ptsMain) // flow strands — slow twist, wide radius
   }
 
   // -- orbital arcs: vast faint circles sweeping off-frame (static).
@@ -447,6 +476,66 @@ function buildDust(W) {
   return new Float32Array(pts) // stride 7: pos(2) depth size alpha tint seed
 }
 
+/* --------------------------- core knots ------------------------------ */
+// Knot vertex: aLocal(3) aInfo(4) = 7 floats.
+// aInfo = [coreIndex, loopPhase, alongLoop, brightnessJitter].
+// Each agent core is a small spherical bundle of fibre loops —
+// dozens of short curved line segments on varied tilted planes
+// around the centre — drawn by the KNOT program and positioned
+// per-frame from the very corePos the sprite heart uses. At a 100%
+// crop a core reads as a woven knot of fibre with a glowing heart
+// inside, not a plain glow dot.
+function buildKnotData(W) {
+  const rand = mulberry32(4242)
+  const loopsPer = W < 700 ? 20 : 30
+  const SEG = 12
+  const verts = []
+  for (let i = 0; i < 6; i++) {
+    for (let l = 0; l < loopsPer; l++) {
+      // a random loop plane: normal n, in-plane basis (u, v)
+      const th = rand() * Math.PI * 2
+      const zz = rand() * 2 - 1
+      const rr = Math.sqrt(Math.max(0, 1 - zz * zz))
+      const n = [rr * Math.cos(th), zz, rr * Math.sin(th)]
+      const a = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+      let u = [
+        a[1] * n[2] - a[2] * n[1],
+        a[2] * n[0] - a[0] * n[2],
+        a[0] * n[1] - a[1] * n[0],
+      ]
+      const ul = Math.hypot(u[0], u[1], u[2]) || 1
+      u = [u[0] / ul, u[1] / ul, u[2] / ul]
+      const v = [
+        n[1] * u[2] - n[2] * u[1],
+        n[2] * u[0] - n[0] * u[2],
+        n[0] * u[1] - n[1] * u[0],
+      ]
+      const rad = 0.78 + rand() * 0.3 // loop radius jitter — a woven ball, not a wire sphere
+      const off = (rand() - 0.5) * 0.16 // loop centre offset from the core centre
+      const phase = rand()
+      const bri = 0.65 + rand() * 0.55
+      let prev = null
+      for (let j = 0; j <= SEG; j++) {
+        const ang = (j / SEG) * Math.PI * 2
+        const ca = Math.cos(ang) * rad
+        const sa = Math.sin(ang) * rad
+        const p = [
+          u[0] * ca + v[0] * sa + n[0] * off,
+          u[1] * ca + v[1] * sa + n[1] * off,
+          u[2] * ca + v[2] * sa + n[2] * off,
+        ]
+        const vert = { p, along: j / SEG, bri: bri * (0.9 + rand() * 0.2) }
+        if (prev) {
+          verts.push(...prev.p, i, phase, prev.along, prev.bri)
+          verts.push(...vert.p, i, phase, vert.along, vert.bri)
+        }
+        prev = vert
+      }
+    }
+  }
+  return new Float32Array(verts)
+}
+
 /* ------------------------------ shaders ------------------------------ */
 
 const BG_VS = `
@@ -480,6 +569,7 @@ attribute vec3 aColor;
 attribute vec4 aData;
 attribute vec3 aZ;
 attribute float aZS;
+attribute float aMisc;
 uniform float uTime;
 uniform float uUnravel;
 uniform vec2 uMouse;
@@ -581,8 +671,18 @@ void main() {
     bright *= 0.86 + 0.14 * sin(uTime * 0.6 + aData.x * 31.0 + rope * 2.0);
     float fl = uFlicker[r];
     bright *= 1.0 - fl * (0.45 + 0.55 * abs(sin(uTime * 25.0 + aData.x * 47.0)));
-    // travelling hot dashes along the ropes (fibre-optic pulses)
-    bright += pow(0.5 + 0.5 * sin(aData.w * 30.0 - uTime * 2.3 + rope * 2.1), 8.0) * 0.17 * u;
+    // broad travelling shimmer shared by the whole rope
+    bright += pow(0.5 + 0.5 * sin(aData.w * 30.0 - uTime * 2.3 + rope * 2.1), 8.0) * 0.10 * u;
+    // per-strand light pulses — the NYC signature: a bright dash
+    // racing along ONE strand, every strand on its own phase and
+    // speed (aMisc is the strand's seed; 0 = no pulse). Rope fibres
+    // only (along >= 0); they wake as the brain unravels (× u).
+    if (aMisc > 0.001 && aData.z > -0.5) {
+      float pph = fract(aMisc * 7.31) * 6.28318;
+      float psp = 1.5 + fract(aMisc * 3.77) * 1.5;
+      float pu = pow(0.5 + 0.5 * sin(aData.w * 24.0 - uTime * psp + pph), 14.0);
+      bright += pu * 0.6 * u;
+    }
     // orbiting hotspot in the resolution
     vec2 hot = uBrainC + vec2(cos(uOrbitA) * 0.55, sin(uOrbitA) * 0.4);
     bright += uOrbitAmp * exp(-pow(distance(pos.xy, hot), 2.0) * 4.0) * 0.35;
@@ -650,7 +750,7 @@ void main() {
       ps *= mix(1.0, 0.45, u * step(aData.z, -0.5));
       // brain state: smaller, tighter dots — fine striations that read
       // as individual fibres, not a soft halo (glow stays in the lines)
-      ps *= 1.0 - 0.38 * step(aData.z, -0.5) * (1.0 - u);
+      ps *= 1.0 - 0.44 * step(aData.z, -0.5) * (1.0 - u);
     }
     gl_PointSize = ps;
   }
@@ -858,6 +958,56 @@ void main() {
 }
 `
 
+const KNOT_VS = `
+attribute vec3 aLocal;
+attribute vec4 aInfo;
+uniform float uTime;
+uniform float uHalfW;
+uniform float uHalfH;
+uniform vec3 uCorePos[6];
+uniform vec3 uCoreCol[6];
+uniform vec4 uCorePrm[6];
+varying vec3 vC;
+varying float vB;
+vec3 rotYK(vec3 p, float a) {
+  float c = cos(a); float s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+vec3 rotXK(vec3 p, float a) {
+  float c = cos(a); float s = sin(a);
+  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
+void main() {
+  int idx = int(aInfo.x + 0.5);
+  vec4 prm = uCorePrm[idx]; // x radius · y alpha · z burn · w spare
+  float ph = aInfo.y;
+  // slow tumble, every loop on its own rate — the knot feels alive
+  vec3 lp = aLocal;
+  lp = rotYK(lp, uTime * (0.22 + fract(ph * 7.0) * 0.25) + ph * 39.0);
+  lp = rotXK(lp, uTime * (0.16 + fract(ph * 3.0) * 0.2) + ph * 21.0);
+  vec3 cpos = uCorePos[idx];
+  vec3 pos = cpos + lp * prm.x * (1.0 + 0.05 * sin(uTime * 0.9 + ph * 40.0));
+  float tw = 0.7 + 0.3 * sin(uTime * (1.0 + ph) + ph * 43.0 + aInfo.z * 6.28318);
+  float depth = 0.45 + 0.75 * smoothstep(-1.05, 1.05, cpos.z + lp.z * prm.x);
+  // a burning core's own fibres catch the fire (they sit at distance
+  // ~0 from the burn centre, so they take the core's full ramp) and
+  // brighten hard with it
+  vB = prm.y * tw * aInfo.w * depth * (1.0 + prm.z * 0.9);
+  vC = uCoreCol[idx];
+  pos.xy *= 1.0 + pos.z * 0.085;
+  gl_Position = vec4(pos.x / uHalfW, pos.y / uHalfH, 0.0, 1.0);
+}
+`
+const KNOT_FS = `
+precision highp float;
+varying vec3 vC;
+varying float vB;
+uniform float uIntensity;
+void main() {
+  gl_FragColor = vec4(vC * vB * uIntensity, 1.0);
+}
+`
+
 const RING_VS = `
 attribute vec2 aPos;
 uniform float uHalfW;
@@ -901,13 +1051,14 @@ function makeProgram(gl, vsSrc, fsSrc, extraUniforms = []) {
     'uMode', 'uPx', 'uHalfW', 'uHalfH', 'uIntensity', 'uSprite', 'uTint', 'uXOff',
     'uBrainBoost', 'uBrainScale',
     'uZ', 'uZDraw', 'uZGlow', 'uBurnPos', 'uBurn', 'uBurnRad',
+    'uCorePos[0]', 'uCoreCol[0]', 'uCorePrm[0]',
     'uAspect', 'uMouseN', 'uColor', 'uAlpha',
     'uGlow[0]', 'uDim[0]', 'uFade[0]', 'uSplit[0]', 'uCross[0]', 'uFlicker[0]', 'uSplitDir[0]',
     ...extraUniforms,
   ]
   for (const n of names) U[n.replace('[0]', '')] = gl.getUniformLocation(p, n)
   const A = {}
-  for (const n of ['aPos', 'aBrain', 'aRope', 'aColor', 'aData', 'aEdge', 'aPrm', 'aSeed', 'aZ', 'aZS']) {
+  for (const n of ['aPos', 'aBrain', 'aRope', 'aColor', 'aData', 'aEdge', 'aPrm', 'aSeed', 'aZ', 'aZS', 'aMisc', 'aLocal', 'aInfo']) {
     A[n] = gl.getAttribLocation(p, n)
   }
   return { p, U, A }
@@ -976,6 +1127,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
   let strand = null
   let ribbons = null
   let dust = null
+  let knot = null
   let destroyed = false
   let raf = 0
   let visible = true
@@ -1008,6 +1160,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
   let bufStrand = null
   let bufRibbon = null
   let bufDust = null
+  let bufKnot = null
   let bufCore = null
   let bufRing = null
   let bufBg = null
@@ -1028,6 +1181,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     strand = buildStrandData(brain, W, H)
     ribbons = buildRibbonData(brain, W)
     dust = buildDust(W)
+    knot = buildKnotData(W)
     if (gl) upload()
   }
   function upload() {
@@ -1037,6 +1191,8 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     gl.bufferData(gl.ARRAY_BUFFER, ribbons.verts, gl.STATIC_DRAW)
     gl.bindBuffer(gl.ARRAY_BUFFER, bufDust)
     gl.bufferData(gl.ARRAY_BUFFER, dust, gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufKnot)
+    gl.bufferData(gl.ARRAY_BUFFER, knot, gl.STATIC_DRAW)
   }
 
   function initGL() {
@@ -1045,16 +1201,18 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     const rb = makeProgram(gl, RIBBON_VS, RIBBON_FS)
     const du = makeProgram(gl, DUST_VS, DUST_FS)
     const co = makeProgram(gl, CORE_VS, CORE_FS)
+    const kn = makeProgram(gl, KNOT_VS, KNOT_FS)
     const ri = makeProgram(gl, RING_VS, RING_FS)
-    if (!bg || !st || !rb || !du || !co || !ri) {
+    if (!bg || !st || !rb || !du || !co || !kn || !ri) {
       gl = null
       return
     }
-    progs = { bg, st, rb, du, co, ri }
+    progs = { bg, st, rb, du, co, kn, ri }
     sprite = makeSprite(gl)
     bufStrand = gl.createBuffer()
     bufRibbon = gl.createBuffer()
     bufDust = gl.createBuffer()
+    bufKnot = gl.createBuffer()
     bufCore = gl.createBuffer()
     bufRing = gl.createBuffer()
     bufBg = gl.createBuffer()
@@ -1207,17 +1365,19 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
   function bindStrandAttribs(A) {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufStrand)
     gl.enableVertexAttribArray(A.aBrain)
-    gl.vertexAttribPointer(A.aBrain, 3, gl.FLOAT, false, 68, 0)
+    gl.vertexAttribPointer(A.aBrain, 3, gl.FLOAT, false, 72, 0)
     gl.enableVertexAttribArray(A.aRope)
-    gl.vertexAttribPointer(A.aRope, 3, gl.FLOAT, false, 68, 12)
+    gl.vertexAttribPointer(A.aRope, 3, gl.FLOAT, false, 72, 12)
     gl.enableVertexAttribArray(A.aColor)
-    gl.vertexAttribPointer(A.aColor, 3, gl.FLOAT, false, 68, 24)
+    gl.vertexAttribPointer(A.aColor, 3, gl.FLOAT, false, 72, 24)
     gl.enableVertexAttribArray(A.aData)
-    gl.vertexAttribPointer(A.aData, 4, gl.FLOAT, false, 68, 36)
+    gl.vertexAttribPointer(A.aData, 4, gl.FLOAT, false, 72, 36)
     gl.enableVertexAttribArray(A.aZ)
-    gl.vertexAttribPointer(A.aZ, 3, gl.FLOAT, false, 68, 52)
+    gl.vertexAttribPointer(A.aZ, 3, gl.FLOAT, false, 72, 52)
     gl.enableVertexAttribArray(A.aZS)
-    gl.vertexAttribPointer(A.aZS, 1, gl.FLOAT, false, 68, 64)
+    gl.vertexAttribPointer(A.aZS, 1, gl.FLOAT, false, 72, 64)
+    gl.enableVertexAttribArray(A.aMisc)
+    gl.vertexAttribPointer(A.aMisc, 1, gl.FLOAT, false, 72, 68)
   }
   function bindRibbonAttribs(A) {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufRibbon)
@@ -1249,7 +1409,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     gl.blendFunc(gl.ONE, gl.ONE)
     gl.activeTexture(gl.TEXTURE0)
 
-    const strandCount = strand.lineVerts.length / 17
+    const strandCount = strand.lineVerts.length / 18
 
     // the burn tracks the strongest flare right now; corePos lags one
     // frame (cores update after the strands) — invisible at 60 fps
@@ -1298,7 +1458,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     gl.uniform1f(progs.st.U.uXOff, 0)
     bindStrandAttribs(progs.st.A)
     gl.uniform1f(progs.st.U.uMode, 0)
-    gl.uniform1f(progs.st.U.uIntensity, 0.16)
+    gl.uniform1f(progs.st.U.uIntensity, 0.17)
     gl.drawArrays(gl.LINES, 0, strandCount)
     // body pass: brain material only (masked in-shader), adds the
     // luminous mass behind the contour lines while the brain is whole
@@ -1332,6 +1492,40 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
 
   function drawCoresAndRings(lay, now) {
     updateCores(lay)
+    // fibre knots first (the sprite heart draws over their centre):
+    // woven loop bundles riding the same corePos, sized by CORE_SIZE,
+    // coloured by the same burn ramp as everything else core-bound
+    if (knot && progs.kn) {
+      const posArr = new Float32Array(18)
+      const colArr = new Float32Array(18)
+      const prmArr = new Float32Array(24)
+      for (let i = 0; i < 6; i++) {
+        const fl = flareEnv(i)
+        const flN = Math.min(fl, 1.2)
+        const burnB = clamp(fl, 0, 1)
+        posArr.set(corePos[i], i * 3)
+        colArr.set(burnColFor(ROPE_COLORS[i], burnB), i * 3)
+        const coreSizeB = 1 + 0.15 * (1 - cur.unravel)
+        prmArr[i * 4] = 0.05 * CORE_SIZE[i] * (1 + 0.9 * flN) * coreSizeB
+        prmArr[i * 4 + 1] = (0.5 + 0.5 * flN) * cur.coreGlow[i] * (1 + 0.25 * (1 - cur.unravel))
+        prmArr[i * 4 + 2] = burnB
+        prmArr[i * 4 + 3] = 0
+      }
+      gl.useProgram(progs.kn.p)
+      gl.uniform1f(progs.kn.U.uTime, time)
+      gl.uniform1f(progs.kn.U.uHalfW, lay.halfW)
+      gl.uniform1f(progs.kn.U.uHalfH, HALF_H)
+      gl.uniform1f(progs.kn.U.uIntensity, 0.85)
+      gl.uniform3fv(progs.kn.U.uCorePos, posArr)
+      gl.uniform3fv(progs.kn.U.uCoreCol, colArr)
+      gl.uniform4fv(progs.kn.U.uCorePrm, prmArr)
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufKnot)
+      gl.enableVertexAttribArray(progs.kn.A.aLocal)
+      gl.vertexAttribPointer(progs.kn.A.aLocal, 3, gl.FLOAT, false, 28, 0)
+      gl.enableVertexAttribArray(progs.kn.A.aInfo)
+      gl.vertexAttribPointer(progs.kn.A.aInfo, 4, gl.FLOAT, false, 28, 12)
+      gl.drawArrays(gl.LINES, 0, knot.length / 7)
+    }
     const verts = []
     const pushPt = (x, y, z, col, size, alpha) => {
       const persp = 1 + z * 0.085
@@ -1358,14 +1552,16 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
         const k = j / Math.max(tr.length - 1, 1)
         pushPt(tr[j][0], tr[j][1], tr[j][2], col, (5 + 20 * k) * sm, 0.05 + 0.1 * k * (0.4 + fl))
       }
-      // halo / mid / hot centre — cores glow stronger while they sit
-      // on the brain; both boosts are exactly 1 once unravelled, so
-      // rope-state choreography is untouched
+      // halo / mid / hot centre — the SPRITE is now just the glowing
+      // heart inside the fibre knot, so the halo and mid run smaller
+      // and softer than the old plain-dot era; cores still glow
+      // stronger while they sit on the brain (boosts are exactly 1
+      // once unravelled, so rope-state choreography is untouched)
       const coreBoost = 1 + 0.4 * (1 - cur.unravel)
       const coreMid = 1 + 0.25 * (1 - cur.unravel)
       const coreSize = 1 + 0.15 * (1 - cur.unravel)
-      pushPt(x, y, z, col, (185 + 150 * fl) * sm * coreSize * grow, (0.13 + 0.62 * flN) * presence * coreBoost)
-      pushPt(x, y, z, col, (62 + 34 * fl) * sm * grow, (0.42 + 0.5 * flN) * presence * coreMid)
+      pushPt(x, y, z, col, (128 + 104 * fl) * sm * coreSize * grow, (0.08 + 0.4 * flN) * presence * coreBoost)
+      pushPt(x, y, z, col, (46 + 28 * fl) * sm * grow, (0.36 + 0.46 * flN) * presence * coreMid)
       pushPt(
         x, y, z,
         // near-white hot centre, warming as the burn peaks
