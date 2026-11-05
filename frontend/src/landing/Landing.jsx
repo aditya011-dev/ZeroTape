@@ -530,6 +530,7 @@ function DevCard({ photo, initials, accent, name, role, delay = 0, children }) {
             initials={initials}
             accent={accent}
             mono
+            target={6000}
             label={`${name} — a portrait in particles. Move across it.`}
             className="block aspect-[4/3] w-full"
           />

@@ -49,7 +49,9 @@ function samplePhoto(img, cols, rows, mono = false) {
     sh = iw / aspect
     sy = Math.max(0, (ih - sh) * 0.38)
   }
-  const S = 176 // sampling resolution — plenty for a 150px source
+  // Sampling resolution grows with the grid so finer grids (the `target`
+  // prop on the big developer portraits) get real detail, not upscaling.
+  const S = Math.round(Math.max(176, Math.min(352, cols * 2.75)))
   const off = document.createElement('canvas')
   off.width = Math.round(S * aspect)
   off.height = S
@@ -178,6 +180,7 @@ export default function ParticlePortrait({
   initials = '',
   accent = 0.4,
   mono = false,
+  target = TARGET,
   className = '',
   label = '',
 }) {
@@ -202,8 +205,8 @@ export default function ParticlePortrait({
 
     function gridFor() {
       const aspect = w / h || 1
-      const c = Math.max(30, Math.round(Math.sqrt(TARGET * aspect)))
-      const r = Math.max(24, Math.round(TARGET / c))
+      const c = Math.max(30, Math.round(Math.sqrt(target * aspect)))
+      const r = Math.max(24, Math.round(target / c))
       return [c, r]
     }
 
@@ -380,7 +383,7 @@ export default function ParticlePortrait({
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointerleave', onLeave)
     }
-  }, [src, initials, accent, mono])
+  }, [src, initials, accent, mono, target])
 
   return (
     <canvas
