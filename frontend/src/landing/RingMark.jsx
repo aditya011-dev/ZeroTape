@@ -4,9 +4,10 @@ import { useEffect, useRef } from 'react'
 // the official vector asset (~/workspace/zerotape-design/identity/final/
 // logo.svg, pixel-measured from the approved render): a ring of
 // warm-paper segments with ONE lime segment sitting slightly proud at
-// the upper right. On the website the owner asked for a small lime
+// the upper right. On the website the owner asked for a small RED
 // TRIANGLE that keeps travelling around the ring — that orbit lives
-// here. The triangle rides a circle just outside the ring, tip pointing
+// here (red accent, beta.13: #FF4030 with a matching glow). The
+// triangle rides a circle just outside the ring, tip pointing
 // along its direction of travel, one lap every ~8 seconds.
 //
 // Motion care: pauses while the tab is hidden or the mark is off-screen,
@@ -106,9 +107,9 @@ export default function RingMark({ size = 320, orbit = true, className = '' }) {
         <g
           ref={triRef}
           transform={triangleTransform(REST_ANGLE)}
-          style={{ filter: 'drop-shadow(0 0 4.5px rgba(191,255,60,0.85))' }}
+          style={{ filter: 'drop-shadow(0 0 4.5px rgba(255,64,48,0.85))' }}
         >
-          <polygon points="7.2,0 -4.8,-4.6 -4.8,4.6" fill="#BFFF3C" />
+          <polygon points="7.2,0 -4.8,-4.6 -4.8,4.6" fill="#FF4030" />
         </g>
       )}
     </svg>

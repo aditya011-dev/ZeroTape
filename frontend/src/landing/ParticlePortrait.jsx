@@ -13,6 +13,11 @@ import { useEffect, useRef } from 'react'
 // today, and a real photo dropped at the same path later simply
 // becomes them, no code change needed.
 //
+// With `mono`, the photo renders in true black-and-white: brightness
+// comes only from pixel luminance and every particle is a pure grey —
+// no palette tint at all. The four people portraits use it (their
+// photos are B&W cut-outs on black).
+//
 // Care, same as the hero canvas: DPR-aware (capped), ~4k particles,
 // pauses off-screen and when the tab hides, and renders one still
 // frame under prefers-reduced-motion.
@@ -26,7 +31,7 @@ const LIME = [191, 255, 60]
 const DEEP = [38, 56, 26] // deep green-ink for the darkest samples
 const TARGET = 4200 // particle budget per portrait
 
-function samplePhoto(img, cols, rows) {
+function samplePhoto(img, cols, rows, mono = false) {
   // Cover-crop the photo to the canvas's aspect, then average each
   // grid cell. Faces sit a touch above centre, so the crop leans up.
   const aspect = cols / rows
@@ -77,19 +82,24 @@ function samplePhoto(img, cols, rows) {
       g /= n
       b /= n
       const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-      // A whisper of the palette: brightest samples lean ivory (a few
-      // toward lime), the deepest shadows lean green-ink. The photo's
-      // own colours always lead.
-      const hi = Math.max(0, (lum - 0.6) / 0.4)
-      const lo = Math.max(0, (0.2 - lum) / 0.2)
-      r += (IVORY[0] - r) * 0.13 * hi + (DEEP[0] - r) * 0.16 * lo
-      g += (IVORY[1] - g) * 0.13 * hi + (DEEP[1] - g) * 0.16 * lo
-      b += (IVORY[2] - b) * 0.13 * hi + (DEEP[2] - b) * 0.16 * lo
-      if (lum > 0.86) {
-        const k = 0.1 * ((lum - 0.86) / 0.14)
-        r += (LIME[0] - r) * k
-        g += (LIME[1] - g) * k
-        b += (LIME[2] - b) * k
+      if (mono) {
+        // True monochrome: the grey IS the luminance, nothing else.
+        r = g = b = lum * 255
+      } else {
+        // A whisper of the palette: brightest samples lean ivory (a few
+        // toward lime), the deepest shadows lean green-ink. The photo's
+        // own colours always lead.
+        const hi = Math.max(0, (lum - 0.6) / 0.4)
+        const lo = Math.max(0, (0.2 - lum) / 0.2)
+        r += (IVORY[0] - r) * 0.13 * hi + (DEEP[0] - r) * 0.16 * lo
+        g += (IVORY[1] - g) * 0.13 * hi + (DEEP[1] - g) * 0.16 * lo
+        b += (IVORY[2] - b) * 0.13 * hi + (DEEP[2] - b) * 0.16 * lo
+        if (lum > 0.86) {
+          const k = 0.1 * ((lum - 0.86) / 0.14)
+          r += (LIME[0] - r) * k
+          g += (LIME[1] - g) * k
+          b += (LIME[2] - b) * k
+        }
       }
       out.push({
         nx: (gx + 0.5) / cols,
@@ -167,6 +177,7 @@ export default function ParticlePortrait({
   src,
   initials = '',
   accent = 0.4,
+  mono = false,
   className = '',
   label = '',
 }) {
@@ -323,7 +334,7 @@ export default function ParticlePortrait({
     const img = new Image()
     img.onload = () => {
       if (dead) return
-      sampler = (c, r) => samplePhoto(img, c, r)
+      sampler = (c, r) => samplePhoto(img, c, r, mono)
       particles = []
       resize()
       start()
@@ -369,7 +380,7 @@ export default function ParticlePortrait({
       canvas.removeEventListener('pointerdown', onDown)
       canvas.removeEventListener('pointerleave', onLeave)
     }
-  }, [src, initials, accent])
+  }, [src, initials, accent, mono])
 
   return (
     <canvas

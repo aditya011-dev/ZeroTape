@@ -529,6 +529,7 @@ function DevCard({ photo, initials, accent, name, role, delay = 0, children }) {
             src={photo}
             initials={initials}
             accent={accent}
+            mono
             label={`${name} — a portrait in particles. Move across it.`}
             className="block aspect-[4/3] w-full"
           />
@@ -554,6 +555,7 @@ function MentorCard({ photo, initials, accent, name, role, delay = 0, children }
             src={photo}
             initials={initials}
             accent={accent}
+            mono
             label={`${name} — a portrait in particles. Move across it.`}
             className="block aspect-square w-full"
           />
@@ -667,7 +669,7 @@ function TopBar({ onEnter, onExperience }) {
         <span className="flex items-center gap-3">
           <RingMark size={30} orbit={false} />
           <span className="text-[17px] font-semibold tracking-tight">
-            ZeroTape<span className="text-signal">.</span>
+            ZeroTape<span className="text-[#FF4030]">.</span>
           </span>
         </span>
         <span className="flex items-center gap-2.5 sm:gap-4">
@@ -727,7 +729,7 @@ function Footer({ onEnter }) {
           <span className="flex items-center gap-3.5">
             <RingMark size={46} orbit={false} />
             <span className="font-display text-2xl font-medium tracking-tight">
-              ZeroTape<span className="text-signal">.</span>
+              ZeroTape<span className="text-[#FF4030]">.</span>
             </span>
           </span>
           <p className="mt-5 max-w-[44ch] leading-relaxed text-paper/55">
