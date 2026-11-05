@@ -11,6 +11,7 @@ import { useApi } from '../hooks'
 import { contractHeadline, plainOutcome, votesSummary } from '../plain'
 import RingMark from './RingMark'
 import HeroCanvas from './HeroCanvas'
+import ParticlePortrait from './ParticlePortrait'
 
 // ZeroTape's front door. Editorial voice (Fraunces + Inter + JetBrains
 // Mono), Ink & Signal palette, NYC discipline: giant headlines with ONE
@@ -507,6 +508,156 @@ function Proof({ health, onEnter }) {
   )
 }
 
+/* ------------------------------ developers ------------------------------ */
+
+// Portraits live in /public/people/. A real photo dropped at one of
+// these paths simply becomes the person — until then, the portrait
+// engine draws their initials in particles instead.
+const PEOPLE = {
+  aditya: '/people/aditya.jpg',
+  pranjay: '/people/pranjay.jpg',
+  priya: '/people/priya-sadna.jpg',
+  preeti: '/people/preeti-sharma.jpg',
+}
+
+function DevCard({ photo, initials, accent, name, role, delay = 0, children }) {
+  return (
+    <Reveal delay={delay} className="h-full">
+      <article className="flex h-full flex-col rounded-2xl border border-paper/10 bg-coal p-6 transition-colors hover:border-paper/25 sm:p-8">
+        <div className="relative overflow-hidden rounded-xl bg-void">
+          <ParticlePortrait
+            src={photo}
+            initials={initials}
+            accent={accent}
+            label={`${name} — a portrait in particles. Move across it.`}
+            className="block aspect-[4/3] w-full"
+          />
+        </div>
+        <h3 className="mt-7 font-display text-[1.9rem] font-medium leading-none">
+          {name}
+        </h3>
+        <p className="mt-2.5 font-mono text-[10.5px] uppercase tracking-[0.2em] text-signal/90">
+          {role}
+        </p>
+        <div className="mt-4 leading-relaxed text-paper/65">{children}</div>
+      </article>
+    </Reveal>
+  )
+}
+
+function MentorCard({ photo, initials, accent, name, role, delay = 0, children }) {
+  return (
+    <Reveal delay={delay} className="h-full">
+      <article className="flex h-full flex-col gap-6 rounded-2xl border border-paper/10 bg-coal p-6 transition-colors hover:border-paper/25 sm:flex-row sm:items-center sm:p-7">
+        <div className="relative w-full flex-none overflow-hidden rounded-xl bg-void sm:w-40">
+          <ParticlePortrait
+            src={photo}
+            initials={initials}
+            accent={accent}
+            label={`${name} — a portrait in particles. Move across it.`}
+            className="block aspect-square w-full"
+          />
+        </div>
+        <div>
+          <h3 className="font-display text-[1.5rem] font-medium leading-none">{name}</h3>
+          <p className="mt-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-signal/90">
+            {role}
+          </p>
+          <p className="mt-3.5 leading-relaxed text-paper/65">{children}</p>
+        </div>
+      </article>
+    </Reveal>
+  )
+}
+
+function Developers() {
+  return (
+    <section className="relative border-t border-paper/10">
+      <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
+        <SectionHead
+          kicker="04 · The developers"
+          title={
+            <>
+              Built by <em className="font-light italic text-signal">two students.</em>
+            </>
+          }
+          intro="Everything before this point was designed, built and checked by the two of us — one of us on the brain, one of us on the face. Our portraits are made of the same particles as the rest of ZeroTape. Run a hand across one."
+        />
+        <div className="mt-16 grid gap-4 lg:grid-cols-2">
+          <DevCard
+            photo={PEOPLE.aditya}
+            initials="AS"
+            accent={0.3}
+            name="Aditya Sharma"
+            role="Backend, APIs & the AI brain"
+          >
+            ZeroTape&rsquo;s brain is his. Aditya designed the six agents and the
+            contract protocol that lets them argue, vote and settle a question
+            fairly — no single voice decides. He built the Fairness Firewall that
+            stops a biased decision cold, the tamper-proof audit chain behind
+            every receipt, and the APIs the whole system runs on. The AI
+            modelling at the centre of it is his craft.
+          </DevCard>
+          <DevCard
+            photo={PEOPLE.pranjay}
+            initials="PG"
+            accent={0.45}
+            name="Pranjay Gurung"
+            role="Frontend, graphics & 3-D"
+            delay={120}
+          >
+            The face is his. Every screen you have seen, the living particle
+            world, the 3-D and the motion — the frontend and the graphics of
+            ZeroTape are Pranjay&rsquo;s work, completely. He also builds on the
+            Python and backend side of the system, so the face and the brain are
+            never strangers to each other.
+          </DevCard>
+        </div>
+
+        <div className="mt-24 lg:mt-28">
+          <Reveal>
+            <Kicker>With gratitude</Kicker>
+            <h3 className="mt-5 max-w-3xl font-display text-[clamp(1.9rem,3.4vw,3rem)] font-medium leading-[1.08]">
+              Special thanks to{' '}
+              <em className="font-light italic text-signal">our mentors.</em>
+            </h3>
+            <p className="mt-5 max-w-[56ch] text-lg leading-relaxed text-paper/65">
+              Good systems stand on good teaching. Two teachers, especially, are
+              written into how ZeroTape was built — this is us saying it out loud.
+            </p>
+          </Reveal>
+          <div className="mt-12 grid gap-4 lg:grid-cols-2">
+            <MentorCard
+              photo={PEOPLE.priya}
+              initials="PS"
+              accent={0.55}
+              name="Dr Priya Sadna"
+              role="Python mentor"
+            >
+              Thank you for Python — the fundamentals, patiently taught, and the
+              way of thinking that came with them. The idea for ZeroTape took
+              shape on those foundations, and the brain still runs on them today.
+            </MentorCard>
+            <MentorCard
+              photo={PEOPLE.preeti}
+              initials="PS"
+              accent={0.85}
+              name="Dr Preeti Sharma"
+              role="Open source & source code management"
+              delay={120}
+            >
+              Thank you for open source. You taught us how code is shared,
+              versioned and improved together — commits, branches, contributions,
+              credit where it is due. That is exactly how ZeroTape itself was
+              built, and how it will keep being built.
+            </MentorCard>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 /* ------------------------------ bar + footer ------------------------------ */
 
 function TopBar({ onEnter, onExperience }) {
@@ -545,7 +696,7 @@ function ExperienceBand({ onExperience }) {
         <Reveal>
           <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <Kicker>04 · The experience</Kicker>
+              <Kicker>05 · The experience</Kicker>
               <h2 className="mt-5 max-w-3xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.015em]">
                 Don&rsquo;t read about it.{' '}
                 <em className="font-light italic text-signal">Scroll through it.</em>
@@ -623,6 +774,7 @@ export default function Landing({ onEnter, onExperience }) {
         <Latency />
         <Agents />
         <Proof health={healthQ.data} onEnter={onEnter} />
+        <Developers />
         <ExperienceBand onExperience={onExperience} />
       </main>
       <Footer onEnter={onEnter} />

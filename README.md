@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **86 pytest tests, all passing · 59 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.10** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.11** — the official frontend lives in `frontend/`:
   an NYC-grade public front door (Ink & Signal identity, the exact final
   ring mark with its orbiting triangle, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -47,8 +47,10 @@ decision takes minutes, and can be proved later.
   loose individual strands with light pulses travelling along them, agent
   cores woven from fibre that flare and burn red-orange on their beats, a
   word-by-word story, a rope-strand Z finale and a plain-words guide, all
-  tracked by a film-style HUD — in front of six dashboards wired to the
-  real backend, built against `docs/api-contract.md`.
+  tracked by a film-style HUD — and a Developers section whose portraits
+  are made of particles that clear around the visitor's cursor — in front
+  of six dashboards wired to the real backend, built against
+  `docs/api-contract.md`.
 
 ## Quickstart (macOS)
 
@@ -108,7 +110,7 @@ Auth locally: header `X-ZT-Role: student|teacher|mentor|assistant|dean|developer
 | `v1.0.0-ai-core` (tag) | ZeroTape.ai V1 — AI core/backend, Groq live |
 | `v1.5.0-backend-complete` | Backend feature-complete (Tier A + B) |
 | `v1.6.x-brain-level-up` | Brain measurement + strengthening (latest: v1.6.5) |
-| `v2.0.0-frontend` | **v2.0.0-beta.10** — front door + Experience (NYC-replica strands, rope-built Z, exact logo) + six dashboards in `frontend/`, wired to this API |
+| `v2.0.0-frontend` | **v2.0.0-beta.11** — front door (incl. Developers section with particle portraits) + Experience (NYC-replica strands, rope-built Z, exact logo) + six dashboards in `frontend/`, wired to this API |
 | `v3.0.0-deploy-ready` | *Future* — production: Postgres, real auth, CI/CD |
 | `v4.0.0-calling` | *Future* — staff-only calling, all safeguards passed |
 

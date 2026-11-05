@@ -32,7 +32,7 @@
 1. **Complete the full, product-ready system (current focus)** — the goal
    is a complete working ZeroTape.ai, not demo polish (Aditya, 28 Oct 2026:
    demo work is parked until the whole system, frontend included, is built).
-   Frontend v2 is now the **in-repo beta track: v2.0.0-beta.10** — the
+   Frontend v2 is now the **in-repo beta track: v2.0.0-beta.11** — the
    app lives in `frontend/`: the Phase B front door (a
    notyourcollege.com-grade landing in the locked Ink & Signal identity —
    living ring mark with an orbiting lime triangle, cursor-reactive
