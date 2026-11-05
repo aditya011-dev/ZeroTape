@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { BookOpen, PencilLine, Plus, X } from 'lucide-react'
+import { PencilLine, Plus, X } from 'lucide-react'
 import { api, getRole } from '../api'
 import { useApi } from '../hooks'
-import { ActionButton, Panel, PanelState, fmtNum } from './ui'
+import { ActionButton, ChunkBar, Panel, PanelState, fmtNum } from './ui'
 
 // Courses & Subjects (GET/POST/PATCH /modules). The module id IS the course
 // code. Staff roles (dean, assistant, teacher, mentor, developer) can add a
@@ -17,7 +17,7 @@ const inputCls =
   'w-full rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-100 outline-none focus:border-zt-cyan/60'
 const labelCls = 'mb-1 block text-[11px] uppercase tracking-wide text-slate-500'
 
-export default function CoursesPanel({ title = 'Courses & subjects' }) {
+export default function CoursesPanel({ title = 'Courses & subjects', kicker }) {
   const { data, error, loading, refresh } = useApi('/modules')
   const modules = Array.isArray(data) ? data : []
   const canEdit = EDITORS.includes(getRole())
@@ -27,7 +27,7 @@ export default function CoursesPanel({ title = 'Courses & subjects' }) {
   return (
     <Panel
       title={title}
-      icon={BookOpen}
+      kicker={kicker}
       right={
         <>
           {canEdit && (
@@ -60,7 +60,7 @@ export default function CoursesPanel({ title = 'Courses & subjects' }) {
       />
       {showAdd && canEdit && <AddCourseForm onDone={() => { setShowAdd(false); refresh() }} />}
       {modules.length > 0 && (
-        <ul className="space-y-4">
+        <ul className="divide-y divide-line">
           {modules.map((m) => (
             <CourseRow key={m.id} m={m} canEdit={canEdit} asPct={asPct} onSaved={refresh} />
           ))}
@@ -75,17 +75,20 @@ function CourseRow({ m, canEdit, asPct, onSaved }) {
   const pct = asPct(m.fail_rate)
   const thr = asPct(m.threshold)
   return (
-    <li>
+    <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
         <span className="font-mono font-semibold text-zt-teal">{m.id}</span>
-        <span className="text-sm text-slate-100">{m.name}</span>
+        <span className="text-base font-medium text-slate-100">{m.name}</span>
         <span className="text-slate-500">
           {[m.cohort, m.semester ? `semester ${m.semester}` : null, m.credits != null ? `${m.credits} credits` : null]
             .filter(Boolean)
             .join(' · ')}
         </span>
         <span className="ml-auto text-slate-400">
-          {Math.round(pct)}% failing · {fmtNum(m.students)} students
+          <span className={`text-base font-semibold ${m.alert ? 'text-zt-rose' : 'text-slate-100'}`}>
+            {Math.round(pct)} out of 100
+          </span>{' '}
+          failing · {fmtNum(m.students)} students
         </span>
         {canEdit && (
           <button
@@ -97,24 +100,17 @@ function CourseRow({ m, canEdit, asPct, onSaved }) {
         )}
       </div>
       <div
-        className="relative mt-1.5 h-2.5 w-full rounded-full bg-ink"
+        className="mt-2"
         role="img"
-        aria-label={`${m.name}: ${Math.round(pct)}% failing, intervention line at ${Math.round(thr)}%`}
+        aria-label={`${m.name}: ${Math.round(pct)} out of 100 students failing, help line at ${Math.round(thr)} out of 100`}
       >
-        <div
-          className={`h-full rounded-full ${m.alert ? 'bg-zt-rose' : 'bg-zt-teal'}`}
-          style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-        />
-        <span
-          className="absolute -top-[3px] h-4 w-0.5 bg-slate-100/80"
-          style={{ left: `${Math.min(100, Math.max(0, thr))}%` }}
-        />
+        <ChunkBar pct={pct} tone={m.alert ? 'rose' : 'lime'} tickPct={thr} />
       </div>
-      <p className="mt-1 text-[11px] text-slate-500">
+      <p className="mt-1.5 text-[11px] text-slate-500">
         {m.alert ? (
-          <span className="text-zt-rose">Past the intervention line ({Math.round(thr)}%) — needs attention.</span>
+          <span className="text-zt-rose">Past the help line ({Math.round(thr)} out of 100 failing) — needs attention.</span>
         ) : (
-          <>Intervention line: {Math.round(thr)}%</>
+          <>Help line: {Math.round(thr)} out of 100</>
         )}
         {(m.teacher || m.mentor) && (
           <>
@@ -174,8 +170,8 @@ function EditCourseForm({ m, onDone }) {
     <form onSubmit={save} className="mt-3 space-y-2.5 rounded-lg border border-line bg-panel2 p-3">
       <p className="text-xs text-slate-400">
         Course code <span className="font-mono font-semibold text-zt-teal">{m.id}</span> — the code
-        never changes. Fail rate and student count are measured by the system, so they are not
-        editable.
+        never changes. How many students are failing, and how many are enrolled, are measured by
+        the system — they can&apos;t be typed in.
       </p>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <label className="block">
@@ -203,7 +199,7 @@ function EditCourseForm({ m, onDone }) {
           <input value={f.mentor} onChange={set('mentor')} placeholder="mentor-1" className={inputCls} />
         </label>
         <label className="block sm:col-span-2">
-          <span className={labelCls}>Intervention line — fail rate that triggers help (0 to 1)</span>
+          <span className={labelCls}>Help line — how many out of 100 students failing triggers help (0.2 means 20)</span>
           <input type="number" min="0" max="1" step="0.05" value={f.threshold} onChange={set('threshold')} className={inputCls} />
         </label>
         <label className="block sm:col-span-2">
@@ -216,7 +212,7 @@ function EditCourseForm({ m, onDone }) {
         <ActionButton busy={busy} tone="approve" className="py-2">
           Save changes
         </ActionButton>
-        <span className="text-[11px] text-slate-500">Saving writes the change into the permanent audit record.</span>
+        <span className="text-[11px] text-slate-500">Saving writes the change into the permanent record.</span>
       </div>
     </form>
   )
@@ -291,7 +287,7 @@ function AddCourseForm({ onDone }) {
           <input type="number" min="0" step="0.5" value={f.credits} onChange={set('credits')} className={inputCls} />
         </label>
         <label className="block">
-          <span className={labelCls}>Intervention line (0 to 1)</span>
+          <span className={labelCls}>Help line (0 to 1 — 0.2 means 20 out of 100)</span>
           <input type="number" min="0" max="1" step="0.05" value={f.threshold} onChange={set('threshold')} className={inputCls} />
         </label>
         <label className="block">

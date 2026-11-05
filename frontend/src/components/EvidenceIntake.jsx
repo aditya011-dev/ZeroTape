@@ -22,7 +22,7 @@ function aliasOf(name) {
   return name.replace(/\.[^.]+$/, '')
 }
 
-export default function EvidenceIntake({ onCreated }) {
+export default function EvidenceIntake({ onCreated, kicker }) {
   const [files, setFiles] = useState([])
   const [busy, setBusy] = useState(false)
   const [fail, setFail] = useState(null)
@@ -83,12 +83,13 @@ export default function EvidenceIntake({ onCreated }) {
   const skipped = files.filter((f) => !f.kind)
 
   return (
-    <Panel title="Submit work for comparison — Evidence Engine" icon={Upload}>
+    <Panel title="Submit work for comparison — Evidence Engine" kicker={kicker}>
       <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Teachers submit the class set; students never upload. The engine reports{' '}
-        <span className="text-slate-300">similarity evidence per method — never a single “copying
-        percentage” and never a verdict</span>. You review the evidence in the queue below and
-        decide; the usual next step is a short viva. Supported files:{' '}
+        Teachers submit the class set; students never upload. ZeroTape reports{' '}
+        <span className="text-slate-300">how similar the work looks, one check at a time — never a
+        single “copying percentage” and never a verdict</span>. You review the evidence in the
+        queue below and decide; the usual next step is a short viva (a brief talk). Supported
+        files:{' '}
         <span className="font-mono">.py · .ipynb · .txt · .md</span>. Submitted code is never
         executed.
       </p>
@@ -146,8 +147,8 @@ export default function EvidenceIntake({ onCreated }) {
         )}
         {skipped.length > 0 && (
           <p className="text-xs text-slate-500">
-            {skipped.length} file(s) use a type the engine cannot read and will be skipped — the
-            same rule the backend&apos;s safe ZIP intake applies.
+            {skipped.length} file(s) use a type ZeroTape cannot read and will be skipped — the
+            same rule the safe ZIP upload applies.
           </p>
         )}
         <ActionButton busy={busy} className="py-2" disabled={files.filter((f) => f.kind).length === 0}>

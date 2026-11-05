@@ -18,12 +18,12 @@ is ever made by this module — the suggested next step is a conversation
 from __future__ import annotations
 import ast, io, json, re, zipfile
 
-DISCLAIMER = ("Similarity is evidence for human review only. It is not a determination "
-              "about any student's work, and these separate method scores must never be "
-              "combined into a single percentage.")
-SUGGESTED_NEXT_STEP = ("Suggested next step: hold a short viva / spot-check conversation with the "
-                       "student(s) involved and ask them to explain their work before drawing any "
-                       "conclusion. Similarity alone does not establish how the work was produced.")
+DISCLAIMER = ("These similarity scores are evidence for human review only. They do not "
+              "decide anything about any student's work, and the separate score for each "
+              "check must never be added up into a single percentage.")
+SUGGESTED_NEXT_STEP = ("Hold a short viva (a brief talk) with the student(s) involved and ask them "
+                       "to explain their work before deciding anything. Work looking similar "
+                       "does not show how the work was made.")
 
 # ---------------- tokenisers ----------------
 def _tokens_text(content: str) -> list[str]:
@@ -76,9 +76,9 @@ def _excerpt(a_content: str, b_content: str, kind: str) -> str:
 def _parse_status(s: dict) -> str:
     kind = s.get("kind", "text")
     if kind == "notebook":
-        return "ok" if _notebook_text(s.get("content", "")) is not None else "error: invalid notebook JSON"
+        return "ok" if _notebook_text(s.get("content", "")) is not None else "could not read it: not a proper notebook file"
     if kind == "code":
-        return "ok" if _ast_tokens(s.get("content", "")) is not None else "ok (AST unavailable: not parseable Python)"
+        return "ok" if _ast_tokens(s.get("content", "")) is not None else "ok (code structure not checked — the file is not readable Python code)"
     return "ok"
 
 def compare(submissions: list[dict], threshold: float = 0.30) -> dict:
@@ -116,13 +116,13 @@ def compare(submissions: list[dict], threshold: float = 0.30) -> dict:
                     **scores,
                     "matched_excerpt": _excerpt(a.get("content", ""), b.get("content", ""), kind) if kind in {"text", "code"} else "",
                     "review_priority": "high" if best >= 0.6 else "medium",
-                    "methods_note": "Scores are per-method and must not be combined into a single figure."}
+                    "methods_note": "Each score stands on its own — never add them up into one number."}
             pairs.append(pair)
     pairs.sort(key=lambda p: -max(v for k, v in p.items() if k.endswith("_similarity")))
     return {"pairs": pairs, "excluded_starter": excluded,
-            "excluded_boilerplate_note": (f"{len(excluded)} starter/boilerplate submission(s) were excluded from comparison: {excluded}. "
-                                          "Shared starter code would otherwise make every pair look similar.") if excluded else
-                                         "No starter/boilerplate submissions were supplied with this job.",
+            "excluded_boilerplate_note": (f"{len(excluded)} starter/template submission(s) were excluded from comparison: {excluded}. "
+                                          "Everyone starts from the same starter code, so counting it would make every pair look alike.") if excluded else
+                                         "No starter or template files were sent with this job.",
             "inventory": inventory,
             "methods_available": ["text_similarity", "code_similarity", "ast_similarity", "notebook_similarity"],
             "suggested_next_step": SUGGESTED_NEXT_STEP,
@@ -142,24 +142,24 @@ def intake_zip(data: bytes) -> dict:
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
-        raise ValueError("not a valid ZIP archive")
+        raise ValueError("not a valid ZIP file")
     infos = [i for i in zf.infolist() if not i.is_dir()]
     if len(infos) > ZIP_MAX_ENTRIES:
-        raise ValueError(f"too many files in ZIP ({len(infos)} > {ZIP_MAX_ENTRIES})")
+        raise ValueError(f"too many files in the ZIP ({len(infos)} — the limit is {ZIP_MAX_ENTRIES})")
     total = 0
     submissions, skipped = [], []
     for info in infos:
         name = info.filename.replace("\\", "/")
         parts = [p for p in name.split("/") if p not in {"", "."}]
         if name.startswith("/") or ".." in parts:
-            raise ValueError(f"path traversal entry rejected: {info.filename}")
+            raise ValueError(f"a file path in the ZIP tries to leave its folder — rejected: {info.filename}")
         total += info.file_size
         if info.file_size > ZIP_MAX_FILE_BYTES:
-            raise ValueError(f"file too large: {info.filename} ({info.file_size} bytes > {ZIP_MAX_FILE_BYTES})")
+            raise ValueError(f"a file in the ZIP is too large: {info.filename}")
         if total > ZIP_MAX_TOTAL_BYTES:
-            raise ValueError(f"ZIP expands beyond the {ZIP_MAX_TOTAL_BYTES}-byte safety cap")
+            raise ValueError("the ZIP is too big once unpacked (the limit is 5 MB)")
         if info.compress_size > 0 and info.file_size / info.compress_size > ZIP_MAX_RATIO:
-            raise ValueError(f"suspicious compression ratio (possible zip bomb): {info.filename}")
+            raise ValueError(f"a file in the ZIP grows far too much when unpacked (possible zip bomb) — rejected: {info.filename}")
         base = parts[-1] if parts else name
         ext = "." + base.rsplit(".", 1)[-1].lower() if "." in base else ""
         kind = _EXT_KIND.get(ext)

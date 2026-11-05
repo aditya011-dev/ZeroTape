@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  BookOpen,
   Building2,
   Gauge,
   GraduationCap,
   Inbox,
   Radio,
+  Scale,
+  ScanLine,
   School,
 } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
@@ -17,6 +20,9 @@ import Assistant from './views/Assistant'
 import Student from './views/Student'
 import Teacher from './views/Teacher'
 import Telemetry from './views/Telemetry'
+import Challenges from './views/Challenges'
+import RuleBook from './views/RuleBook'
+import ReceiptChecker from './views/ReceiptChecker'
 
 const VIEWS = [
   { id: 'controller', label: 'Controller', short: 'Control', icon: Gauge },
@@ -24,8 +30,19 @@ const VIEWS = [
   { id: 'assistant', label: 'Assistant', short: 'Decide', icon: Inbox },
   { id: 'student', label: 'Student', short: 'Student', icon: GraduationCap },
   { id: 'teacher', label: 'Teacher · Mentor', short: 'Teach', icon: School },
-  { id: 'telemetry', label: 'Telemetry', short: 'Stream', icon: Radio },
+  { id: 'telemetry', label: 'Live stream', short: 'Stream', icon: Radio },
 ]
+
+// Second set of doors (beta.17): the human-loop pages. They sit under a
+// divider in the sidebar and in a chip row on mobile, so the six main
+// views stay exactly as they were.
+const EXTRA_VIEWS = [
+  { id: 'challenges', label: 'Challenges', short: 'Challenges', icon: Scale },
+  { id: 'rulebook', label: 'Rule book', short: 'Rules', icon: BookOpen },
+  { id: 'receipt-check', label: 'Check a receipt', short: 'Check', icon: ScanLine },
+]
+
+const ALL_VIEWS = [...VIEWS, ...EXTRA_VIEWS]
 
 const ROLE_LABELS = {
   student: 'Student',
@@ -94,14 +111,14 @@ function ConsoleApp({ onHome }) {
         ? 'bg-zt-yellow'
         : 'bg-zt-teal'
   const dotText = healthError
-    ? 'backend unreachable'
+    ? 'cannot reach the system'
     : !health
-      ? 'checking backend…'
+      ? 'checking…'
       : health.controls?.paused
-        ? 'backend up · swarm paused'
+        ? 'system up · agents paused'
         : health.controls?.safe_mode
-          ? 'backend up · safe mode'
-          : 'backend live'
+          ? 'system up · safe mode'
+          : 'system live'
 
   return (
     <div className="min-h-screen bg-ink font-grotesk text-slate-200">
@@ -117,6 +134,14 @@ function ConsoleApp({ onHome }) {
           {VIEWS.map((v) => (
             <NavButton key={v.id} v={v} active={view === v.id} onClick={() => setView(v.id)} />
           ))}
+          <div className="border-t border-line pt-3">
+            <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+              The human loop
+            </p>
+            {EXTRA_VIEWS.map((v) => (
+              <NavButton key={v.id} v={v} active={view === v.id} onClick={() => setView(v.id)} />
+            ))}
+          </div>
         </nav>
         <div className="border-t border-line p-4">
           <RoleSwitcher role={role} onChange={changeRole} />
@@ -146,19 +171,41 @@ function ConsoleApp({ onHome }) {
         <div className="border-t border-line px-4 py-2.5">
           <RoleSwitcher role={role} onChange={changeRole} compact />
         </div>
+        <div className="flex gap-1.5 overflow-x-auto border-t border-line px-4 py-2">
+          {EXTRA_VIEWS.map((v) => {
+            const Icon = v.icon
+            const active = view === v.id
+            return (
+              <button
+                key={v.id}
+                onClick={() => setView(v.id)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'border-zt-teal/50 bg-zt-teal/10 text-zt-teal'
+                    : 'border-line bg-panel2 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icon size={13} /> {v.label}
+              </button>
+            )
+          })}
+        </div>
       </header>
 
       {/* Main */}
       <main className="w-full px-3 pb-24 pt-4 sm:px-5 lg:pb-10 lg:pl-[17rem] lg:pr-8">
         <div className="mx-auto w-full max-w-[1440px]">
-          <h1 className="mb-1 hidden text-lg font-semibold text-slate-50 lg:block">
-            {VIEWS.find((v) => v.id === view)?.label}
-            <span className="ml-2 text-sm font-normal text-slate-500">
+          <p className="mb-1 hidden text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal lg:block">
+            ZeroTape console
+          </p>
+          <h1 className="mb-1 hidden text-[28px] font-semibold leading-tight tracking-tight text-slate-50 lg:block">
+            {ALL_VIEWS.find((v) => v.id === view)?.label}
+            <span className="ml-2.5 text-base font-normal text-slate-500">
               viewing as {ROLE_LABELS[role]}
             </span>
           </h1>
           <p className="mb-4 text-xs text-slate-500 lg:hidden">
-            {VIEWS.find((v) => v.id === view)?.label} · viewing as {ROLE_LABELS[role]}
+            {ALL_VIEWS.find((v) => v.id === view)?.label} · viewing as {ROLE_LABELS[role]}
           </p>
 
           {/* key={role} forces every view to refetch under the new role */}
@@ -171,6 +218,9 @@ function ConsoleApp({ onHome }) {
             {view === 'student' && <Student />}
             {view === 'teacher' && <Teacher />}
             {view === 'telemetry' && <Telemetry />}
+            {view === 'challenges' && <Challenges />}
+            {view === 'rulebook' && <RuleBook />}
+            {view === 'receipt-check' && <ReceiptChecker />}
           </div>
 
           <footer className="mt-8 border-t border-line pt-3 pb-2 text-center text-[11px] leading-relaxed text-slate-600">
@@ -252,7 +302,8 @@ function RoleSwitcher({ role, onChange, compact = false }) {
         ))}
       </select>
       <span className="mt-1.5 block text-[11px] leading-relaxed text-slate-600">
-        Sent as the X-ZT-Role header. The backend enforces permissions — this switcher is not the security boundary.
+        The system checks what each role is allowed to do — this switcher only changes whose
+        eyes you are looking through.
       </span>
     </label>
   )

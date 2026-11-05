@@ -1,6 +1,6 @@
-import { Newspaper, Printer } from 'lucide-react'
+import { Printer } from 'lucide-react'
 import { useApi } from '../hooks'
-import { Panel, PanelState } from './ui'
+import { ChunkBar, Panel, PanelState } from './ui'
 
 // The weekly digest — designed as a report card for a busy teacher, the
 // easiest thing in the product to read (~20 seconds):
@@ -14,19 +14,14 @@ import { Panel, PanelState } from './ui'
 
 function Dot({ tone }) {
   const cls = tone === 'rose' ? 'bg-zt-rose' : tone === 'amber' ? 'bg-zt-yellow' : 'bg-zt-teal'
-  return <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${cls}`} aria-hidden="true" />
+  return <span className={`mt-2 h-3 w-3 shrink-0 rounded-full ${cls}`} aria-hidden="true" />
 }
 
 function Bar({ pct, tone }) {
-  const cls = tone === 'rose' ? 'bg-zt-rose' : tone === 'amber' ? 'bg-zt-yellow' : 'bg-zt-teal'
-  return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-ink">
-      <div className={`h-full rounded-full ${cls}`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
-    </div>
-  )
+  return <ChunkBar pct={pct} tone={tone === 'rose' ? 'rose' : tone === 'amber' ? 'amber' : 'lime'} />
 }
 
-export default function DigestPanel() {
+export default function DigestPanel({ kicker }) {
   const digestQ = useApi('/learning/digest')
   const riskQ = useApi('/students/at-risk')
   const modulesQ = useApi('/modules')
@@ -64,7 +59,7 @@ export default function DigestPanel() {
   return (
     <Panel
       title="Your week at a glance"
-      icon={Newspaper}
+      kicker={kicker}
       className="digest-print"
       right={
         <>
@@ -85,7 +80,7 @@ export default function DigestPanel() {
         <div className="space-y-5">
           {/* Headline */}
           {atRisk.length > 0 ? (
-            <p className="flex items-start gap-2.5 text-base font-semibold leading-snug text-slate-50">
+            <p className="flex items-start gap-2.5 text-xl font-semibold leading-snug text-slate-50">
               <Dot tone="rose" />
               <span>
                 {atRisk.length} student{atRisk.length === 1 ? ' is' : 's are'} slipping this week —{' '}
@@ -93,7 +88,7 @@ export default function DigestPanel() {
               </span>
             </p>
           ) : (
-            <p className="flex items-start gap-2.5 text-base font-semibold leading-snug text-slate-50">
+            <p className="flex items-start gap-2.5 text-xl font-semibold leading-snug text-slate-50">
               <Dot tone="lime" />
               <span>Nobody is slipping this week. Every student&apos;s workload and grades look steady.</span>
             </p>
@@ -111,11 +106,11 @@ export default function DigestPanel() {
                   const failPct = m ? Math.round((m.fail_rate <= 1 ? m.fail_rate * 100 : m.fail_rate)) : null
                   return (
                     <li key={code}>
-                      <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-200">
+                      <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] text-slate-200">
                         <span className="font-mono font-semibold text-zt-teal">{code}</span>
                         <span>
                           {n} student{n === 1 ? '' : 's'} slipping
-                          {failPct !== null && <> · {failPct}% of the class is failing overall</>}
+                          {failPct !== null && <> · {failPct} out of 100 students in the class are failing overall</>}
                         </span>
                       </p>
                       <div className="mt-1.5">
@@ -142,7 +137,7 @@ export default function DigestPanel() {
               <ul className="space-y-3">
                 {clusters.slice(0, 3).map((c) => (
                   <li key={c.cluster_id}>
-                    <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-200">
+                    <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] text-slate-200">
                       <span className="font-mono font-semibold text-zt-teal">{c.module}</span>
                       <span>
                         {c.size} student{c.size === 1 ? '' : 's'} missed the same question — {c.topic}

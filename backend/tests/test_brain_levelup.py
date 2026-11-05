@@ -168,7 +168,7 @@ def test_precedents_attach_and_stay_informational(client):
     assert [p["contract_id"] for p in b["precedents"]] == [a["contract_id"]]
     p = b["precedents"][0]
     assert p["proposer"] == "Dean" and p["action"] == "request_extension" and p["status"] == "COMMITTED" and "rounds" in p
-    assert b["precedent_note"] == "1 similar past contract: 1 committed"
+    assert b["precedent_note"] == "1 similar past contract: 1 approved"
     other = client.post("/contracts", json={"proposer": "Student", "action": "book_mentor",
                                             "params": {"student": "s-001", "topic": "recursion"},
                                             "rationale": "Needs help with recursion"},

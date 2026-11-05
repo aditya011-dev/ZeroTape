@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, Inbox, ShieldQuestion, XCircle } from 'lucide-react'
+import { CheckCircle2, ShieldQuestion, XCircle } from 'lucide-react'
 import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState } from '../components/ui'
@@ -7,31 +7,28 @@ import { ContractCard, ReceiptModal } from '../components/ContractCard'
 import CoursesPanel from '../components/CoursesPanel'
 import TasksPanel from '../components/TasksPanel'
 import AskPanel from '../components/AskPanel'
-import { plainVeto } from '../plain'
+import SeeMore from '../components/SeeMore'
+import { CanDoPanel, StatusLine, WatchesStrip, WhatsHappening } from '../components/Seamless'
+import { plainVeto, statusWord } from '../plain'
 
-// Decision Queue: contracts the swarm could not settle (status ESCALATED)
-// wait here for a named human. Decisions go through
-// POST /contracts/{cid}/decision with { decision, by }.
+// The Dean's office desk, seamless (beta.17): one status line, then the
+// decisions that need a person — this desk is where they are decided —
+// then what is happening and what ZeroTape watches. Office tools live
+// behind one "See more" door. Decision Queue: contracts the helpers could
+// not settle (status ESCALATED) wait here for a named human; decisions go
+// through POST /contracts/{cid}/decision with { decision, by }.
 export default function Assistant() {
   const { data, error, loading, refresh } = useApi('/contracts?status=ESCALATED')
   const [receiptFor, setReceiptFor] = useState(null)
   const queue = Array.isArray(data) ? [...data].reverse() : []
 
   return (
-    <div className="space-y-4">
-      {!loading && !error && queue.length === 0 && (
-        <p className="rounded-xl border border-zt-teal/40 bg-zt-teal/5 px-4 py-3 text-sm text-zt-teal">
-          ✓ Nothing needs you right now — the agents are handling things.
-        </p>
-      )}
-      {!loading && !error && queue.length > 0 && (
-        <p className="rounded-xl border border-zt-rose/50 bg-zt-rose/10 px-4 py-3 text-sm font-medium text-zt-rose">
-          ⚠ {queue.length} decision{queue.length === 1 ? '' : 's'} need you — listed below ↓
-        </p>
-      )}
+    <div className="space-y-5">
+      <StatusLine needs={!loading && !error ? queue.length : 0} />
+
       <Panel
-        title="These need your decision"
-        icon={Inbox}
+        title="Needs you — decisions waiting for a person"
+        kicker="Your desk"
         right={
           <button onClick={refresh} className="text-xs text-slate-400 transition hover:text-zt-cyan">
             Refresh
@@ -39,7 +36,7 @@ export default function Assistant() {
         }
       >
         <p className="mb-3 text-sm leading-relaxed text-slate-400">
-          The agents could not agree on these, so they stopped and are waiting for you. Read what was
+          The helpers could not agree on these, so they stopped and are waiting for you. Read what was
           asked and why, then choose below. Every decision you make is written into a permanent
           record that cannot be quietly changed later.
         </p>
@@ -47,7 +44,7 @@ export default function Assistant() {
           loading={loading}
           error={error}
           empty={!loading && !error && queue.length === 0}
-          emptyText="Nothing needs you right now. When the agents can't agree on something, it lands here for your decision."
+          emptyText="Nothing needs you right now. When the helpers can't agree on something, it lands here for your decision."
           onRetry={refresh}
         />
         {queue.length > 0 && (
@@ -58,11 +55,23 @@ export default function Assistant() {
           </div>
         )}
       </Panel>
-      <TasksPanel title="Your office tasks" ownerFilter="assistant" />
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+
+      <Panel title="What is happening" kicker="The latest, in plain words">
+        <WhatsHappening />
+      </Panel>
+
+      <Panel title="What ZeroTape watches for you" kicker="Always watching">
+        <WatchesStrip />
+      </Panel>
+
+      <CanDoPanel />
+
+      <SeeMore label="Your office tools">
+        <TasksPanel title="Your office tasks" ownerFilter="assistant" />
         <CoursesPanel />
         <AskPanel />
-      </div>
+      </SeeMore>
+
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )
@@ -83,7 +92,7 @@ function QueueItem({ contract: c, onOpenReceipt, onDecided }) {
       })
       setFeedback({
         ok: true,
-        text: `Decision saved — you chose “${decision}”. The contract is now ${out.status} and will leave this queue on refresh.`,
+        text: `Decision saved — you chose “${decision}”. It is now: ${statusWord(out.status)}. It will leave this queue on refresh.`,
       })
       onDecided()
     } catch (e) {

@@ -1,6 +1,6 @@
-import { Radio } from 'lucide-react'
 import { useApi } from '../hooks'
 import { Panel, PanelState, fmtTs } from '../components/ui'
+import { kindWord } from '../plain'
 
 const KIND_STYLES = {
   proposal: 'text-zt-cyan',
@@ -11,6 +11,7 @@ const KIND_STYLES = {
   reject: 'text-red-300',
   escalate: 'text-zt-yellow',
   fallback: 'text-zt-yellow',
+  shadow: 'text-zt-yellow',
   error: 'text-red-400',
   incident: 'text-red-300',
   thought: 'text-slate-400',
@@ -23,14 +24,14 @@ export default function Telemetry() {
   const events = Array.isArray(data) ? [...data].reverse() : []
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <Panel
-        title="Telemetry — recent agent events"
-        icon={Radio}
+        title="Live stream — what the agents just did"
+        kicker="01 · Live stream"
         right={
           <span className="flex items-center gap-1.5 text-xs text-slate-500">
             <span className={`h-2 w-2 rounded-full ${error ? 'bg-red-400' : 'bg-zt-teal'}`} />
-            {error ? 'stream unreachable' : 'polling every 5s'}
+            {error ? 'cannot reach the stream' : 'refreshing every 5 seconds'}
           </span>
         }
       >
@@ -38,16 +39,16 @@ export default function Telemetry() {
           loading={loading}
           error={error}
           empty={!loading && !error && events.length === 0}
-          emptyText="No telemetry events yet. Run a demo scenario from the System Controller and the negotiation will appear here."
+          emptyText="Nothing has happened yet. When the agents discuss or decide something, it appears here."
           onRetry={refresh}
         />
         {events.length > 0 && (
           <ol className="zt-scroll max-h-[60vh] space-y-1 overflow-y-auto pr-1">
             {events.map((ev, i) => (
-              <li key={`${ev.ts}-${i}`} className="flex gap-2 rounded-md bg-panel2 px-2.5 py-1.5 text-xs leading-relaxed">
-                <span className="shrink-0 font-mono text-slate-500">{fmtTs(ev.ts)}</span>
-                <span className="w-16 shrink-0 font-semibold text-slate-200">{ev.agent}</span>
-                <span className={`w-16 shrink-0 font-mono ${KIND_STYLES[ev.kind] || 'text-slate-400'}`}>{ev.kind}</span>
+              <li key={`${ev.ts}-${i}`} className="flex gap-2 rounded-md bg-panel2 px-3 py-2 text-[13px] leading-relaxed">
+                <span className="shrink-0 font-mono text-xs text-slate-500">{fmtTs(ev.ts)}</span>
+                <span className="w-20 shrink-0 font-semibold text-slate-200">{ev.agent}</span>
+                <span className={`w-24 shrink-0 text-xs font-medium ${KIND_STYLES[ev.kind] || 'text-slate-400'}`}>{kindWord(ev.kind)}</span>
                 <span className="min-w-0 text-slate-300">
                   {ev.text}
                   {ev.contract_id && <span className="ml-1 font-mono text-[10px] text-slate-500">[{ev.contract_id}]</span>}
@@ -57,7 +58,8 @@ export default function Telemetry() {
           </ol>
         )}
         <p className="mt-3 text-xs text-slate-600">
-          Source: GET /telemetry/recent. A live WebSocket stream is available at /ws/telemetry for the Developer view in a later milestone.
+          This list refreshes itself every 5 seconds. Every line is a real thing an agent just did
+          — nothing here is made up.
         </p>
       </Panel>
     </div>

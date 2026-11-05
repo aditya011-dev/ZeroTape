@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ListChecks, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState } from './ui'
@@ -68,7 +68,7 @@ const OWNER_LABELS = {
   developer: 'Developer',
 }
 
-export default function TasksPanel({ title = 'Tasks', ownerFilter = null }) {
+export default function TasksPanel({ title = 'Tasks', ownerFilter = null, kicker }) {
   const { data, error, loading, refresh } = useApi('/tasks')
   const all = Array.isArray(data) ? data : []
   const tasks = ownerFilter ? all.filter((t) => t.owner_role === ownerFilter) : all
@@ -78,7 +78,7 @@ export default function TasksPanel({ title = 'Tasks', ownerFilter = null }) {
   return (
     <Panel
       title={title}
-      icon={ListChecks}
+      kicker={kicker}
       right={
         <>
           <span className="text-xs text-slate-500">
@@ -109,7 +109,7 @@ export default function TasksPanel({ title = 'Tasks', ownerFilter = null }) {
       />
       {showAdd && <NewTaskForm onDone={() => { setShowAdd(false); refresh() }} />}
       {tasks.length > 0 && (
-        <ul className="space-y-2.5">
+        <ul className="divide-y divide-line">
           {tasks.map((t) => (
             <TaskRow key={t.id} t={t} onChanged={refresh} />
           ))}
@@ -138,14 +138,14 @@ function TaskRow({ t, onChanged }) {
   }
 
   return (
-    <li className="rounded-lg border border-line bg-panel2 p-3">
+    <li className="py-3.5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusTone(t.status)}`}
+          className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusTone(t.status)}`}
         >
           {TASK_LABELS[t.status] || t.status}
         </span>
-        <span className="min-w-0 text-sm font-medium text-slate-100">{t.title}</span>
+        <span className="min-w-0 text-[15px] font-medium text-slate-100">{t.title}</span>
         <span className="ml-auto flex items-center gap-2 text-[11px] text-slate-500">
           {t.priority === 'high' && <span className="font-semibold text-zt-yellow">high priority</span>}
           <span>

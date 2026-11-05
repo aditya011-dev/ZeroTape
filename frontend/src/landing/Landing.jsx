@@ -101,7 +101,7 @@ function LiveStrip({ health, error, loading }) {
           }`}
         />
         {offline
-          ? 'The brain is asleep — start the backend to watch it live'
+          ? 'The brain is asleep — start ZeroTape on your computer to watch it live'
           : health
             ? 'Brain online'
             : loading
@@ -457,9 +457,9 @@ function Proof({ health, onEnter }) {
                 The brain is asleep right now.
               </p>
               <p className="mt-3 max-w-[52ch] leading-relaxed text-paper/60">
-                Start the backend and this space fills with real decisions, as they
-                happen. Nothing here is ever faked — an empty space is more honest
-                than a made-up one.
+                Start ZeroTape on your computer and this space fills with real
+                decisions, as they happen. Nothing here is ever faked — an empty
+                space is more honest than a made-up one.
               </p>
               <div className="mt-6 flex flex-wrap gap-3.5">
                 <button

@@ -1,24 +1,44 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AlertOctagon, ChevronDown, ChevronUp, FileCheck2, X } from 'lucide-react'
-import { api } from '../api'
-import { PanelState, StatusChip, VoteChip } from './ui'
-import { contractHeadline, journeySteps, plainPolicy, plainVeto, voteSegments, votesSummary } from '../plain'
+import { StatusChip, VoteChip } from './ui'
+import ReceiptBlock from './ReceiptBlock'
+import ChallengeBox from './ChallengeBox'
+import { contractHeadline, journeySteps, plainPolicy, plainVeto, statusWord, voteSegments, votesSummary } from '../plain'
 
-// Vote bar: one horizontal bar split by outcome — teal approved, amber
-// objected, red blocked (veto), grey still waiting. Segments are sized by
+// One plain line from the precedents the brain attaches to every decision:
+// what happened the last time this same kind of ask came up. Informational
+// only — it never changed the outcome, and the line must never pretend it
+// did. Falls back to the backend's own note when no list is present.
+function precedentLine(c) {
+  const list = Array.isArray(c?.precedents) ? c.precedents : []
+  if (list.length > 0) {
+    const w = statusWord(list[0]?.status)
+    if (w) {
+      return `Last time this came up, it was ${w}.${
+        list.length > 1 ? ` There have been ${list.length} earlier decisions like this one.` : ''
+      }`
+    }
+  }
+  const note = typeof c?.precedent_note === 'string' ? c.precedent_note : ''
+  if (note && !/^no similar/i.test(note)) return note
+  return null
+}
+
+// Vote bar: one chunky pill bar split by outcome — lime approved, amber
+// objected, rose blocked (veto), grey still waiting. Segments are sized by
 // the real counts from plain.js; the legend line under it says the numbers.
 function VoteBar({ contract: c }) {
   const seg = voteSegments(c)
   if (seg.total === 0) return null
   const parts = [
     { n: seg.approved, cls: 'bg-zt-teal', label: 'approved' },
-    { n: seg.objected, cls: 'bg-amber-400', label: 'objected' },
+    { n: seg.objected, cls: 'bg-zt-yellow', label: 'objected' },
     { n: seg.vetoed, cls: 'bg-zt-rose', label: 'blocked' },
-    { n: seg.waiting, cls: 'bg-slate-700', label: 'waiting' },
+    { n: seg.waiting, cls: 'bg-slate-500', label: 'waiting' },
   ].filter((p) => p.n > 0)
   return (
     <div
-      className="mt-2.5 flex h-2 w-full gap-px overflow-hidden rounded-full"
+      className="mt-3 flex h-3.5 w-full gap-[2px] overflow-hidden rounded-full bg-ink"
       role="img"
       aria-label={votesSummary(c) || 'Vote results'}
     >
@@ -64,8 +84,8 @@ function JourneyStepper({ contract: c }) {
               </span>
             )}
             <span className="flex items-center gap-1.5">
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full border-2 ${dotCls}`} />
-              <span className={`text-[10px] font-medium ${s.state === 'todo' ? 'text-slate-500' : 'text-slate-300'}`}>
+              <span className={`h-3 w-3 shrink-0 rounded-full border-2 ${dotCls}`} />
+              <span className={`text-[11px] font-medium ${s.state === 'todo' ? 'text-slate-500' : 'text-slate-300'}`}>
                 {s.label}
               </span>
             </span>
@@ -81,7 +101,7 @@ function subjectOf(c) {
   const bits = []
   if (p.module) bits.push(p.module)
   if (p.student) bits.push(`student ${p.student}`)
-  if (p.tas !== undefined) bits.push(`${p.tas} TA${p.tas === 1 ? '' : 's'}`)
+  if (p.tas !== undefined) bits.push(`${p.tas} helper teacher${p.tas === 1 ? '' : 's'}`)
   if (p.weeks !== undefined) bits.push(`${p.weeks} weeks`)
   if (p.days !== undefined) bits.push(`${p.days} days`)
   if (p.topic) bits.push(p.topic)
@@ -93,7 +113,7 @@ function subjectOf(c) {
 // raw negotiation detail — contract id, raw action, individual votes and
 // objection text — lives behind the "Details" toggle and in the Receipt.
 // Developer surfaces (Controller / Telemetry) keep the full raw view.
-export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
+export function ContractCard({ contract: c, onOpenReceipt, footer = null, challenge = true }) {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const objections = c.objections || []
   const votes = c.votes || {}
@@ -101,10 +121,13 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
   const concerns = objections.filter((o) => !o.hard_veto)
   const summary = votesSummary(c)
   const subject = subjectOf(c)
+  const settled = c.status === 'COMMITTED' || c.status === 'REJECTED'
+  const appealable = settled || c.status === 'ESCALATED'
+  const precedent = precedentLine(c)
   return (
-    <article className="rounded-lg border border-line bg-panel2 p-3.5">
+    <article className="rounded-lg border border-line bg-panel2 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 text-sm font-semibold leading-snug text-slate-100">{contractHeadline(c)}</h3>
+        <h3 className="min-w-0 text-[15px] font-semibold leading-snug text-slate-100">{contractHeadline(c)}</h3>
         <StatusChip status={c.status} />
         <span className="ml-auto shrink-0 text-[11px] text-slate-500">round {c.round} / 3</span>
       </div>
@@ -131,8 +154,20 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
         </p>
       )}
 
+      {precedent && (
+        <p className="mt-2 text-[13px] leading-relaxed text-slate-400">
+          <span className="font-medium text-slate-300">Before: </span>
+          {precedent}
+        </p>
+      )}
+
       <VoteBar contract={c} />
-      {summary && <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{summary}</p>}
+      {summary && <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-300">{summary}</p>}
+      {!summary && voteSegments(c).total > 0 && (
+        <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-400">
+          Agents: no votes cast — nobody could settle this, so it went to a human.
+        </p>
+      )}
 
       {concerns.length > 0 && (
         <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
@@ -151,7 +186,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {onOpenReceipt && (
+        {onOpenReceipt && !settled && (
           <button
             onClick={() => onOpenReceipt(c.contract_id)}
             className="inline-flex items-center gap-1.5 rounded-md border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-zt-teal/50 hover:text-zt-teal"
@@ -195,7 +230,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
                     <span className="font-semibold">{o.by}</span>
                     {o.hard_veto && (
                       <span className="ml-1.5 rounded bg-zt-rose/20 px-1 py-px font-mono text-[10px] font-bold text-zt-rose">
-                        HARD VETO
+                        BLOCKED IT
                       </span>
                     )}
                     {o.severity && <span className="ml-1.5 text-slate-500">({o.severity})</span>}: {o.reason}
@@ -214,102 +249,53 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
           )}
         </div>
       )}
+
+      {settled && (
+        <div className="mt-4 border-t border-line/60 pt-3.5">
+          <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal">
+            Receipt — proof of this decision
+          </p>
+          <ReceiptBlock contractId={c.contract_id} compact />
+        </div>
+      )}
+
+      {appealable && challenge && (
+        <div className="mt-4 border-t border-line/60 pt-3.5">
+          <ChallengeBox contract={c} />
+        </div>
+      )}
     </article>
   )
 }
 
-// Receipt modal: fetches GET /contracts/{cid}/receipt and renders the
-// plain-language receipt, votes, audit hash and chain status. The endpoint
-// supports ?lang=en|hi, so the modal carries an EN/HI toggle.
+// Receipt modal: a focused overlay around the same ReceiptBlock the
+// settled contract cards show inline (QR + short hash + EN/हिंदी toggle).
+// Used where a card can't carry the receipt inline — the Assistant queue
+// and the Student receipts list.
 export function ReceiptModal({ contractId, onClose }) {
-  const [data, setData] = useState(null)
-  const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [lang, setLang] = useState('en')
-
-  useEffect(() => {
-    let alive = true
-    setLoading(true)
-    setError(null)
-    api
-      .get(`/contracts/${contractId}/receipt?lang=${lang}`)
-      .then((d) => alive && setData(d))
-      .catch((e) => alive && setError(e))
-      .finally(() => alive && setLoading(false))
-    return () => {
-      alive = false
-    }
-  }, [contractId, lang])
-
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
-        className="zt-scroll max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-panel shadow-2xl sm:rounded-2xl"
+        className="zt-scroll max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-line bg-panel shadow-2xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="sticky top-0 flex items-center gap-2 border-b border-line bg-panel px-4 py-3">
-          <FileCheck2 size={16} className="text-zt-teal" />
-          <h2 className="text-sm font-semibold text-slate-100">
-            Receipt · <span className="font-mono text-zt-cyan">{contractId}</span>
-          </h2>
-          <div className="ml-auto flex items-center gap-1">
-            {[
-              ['en', 'EN'],
-              ['hi', 'हिंदी'],
-            ].map(([l, label]) => (
-              <button
-                key={l}
-                onClick={() => setLang(l)}
-                className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                  lang === l
-                    ? 'border-zt-teal/60 bg-zt-teal/10 text-zt-teal'
-                    : 'border-line bg-panel2 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-            <button onClick={onClose} className="ml-1 rounded-md p-1 text-slate-400 transition hover:bg-panel2 hover:text-slate-100" aria-label="Close receipt">
-              <X size={16} />
-            </button>
+        <header className="sticky top-0 flex items-center gap-2 border-b border-line bg-panel px-5 py-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal">Receipt</p>
+            <h2 className="mt-0.5 text-lg font-semibold leading-tight text-slate-50">
+              Proof of decision · <span className="font-mono text-base text-zt-cyan">{contractId}</span>
+            </h2>
           </div>
+          <button
+            onClick={onClose}
+            className="ml-auto rounded-md p-1.5 text-slate-400 transition hover:bg-panel2 hover:text-slate-100"
+            aria-label="Close receipt"
+          >
+            <X size={18} />
+          </button>
         </header>
-        <div className="p-4">
-          <PanelState loading={loading} error={error} empty={!loading && !error && !data} />
-          {data && (
-            <div className="space-y-3 text-sm">
-              <div className="flex items-center gap-2">
-                <StatusChip status={data.status} />
-                {data.chain_ok !== undefined && (
-                  <span className={`text-xs ${data.chain_ok ? 'text-zt-teal' : 'text-red-400'}`}>
-                    audit chain {data.chain_ok ? 'intact' : `broken at seq ${data.chain_first_broken_seq}`}
-                  </span>
-                )}
-              </div>
-              {data.what && <p className="leading-relaxed text-slate-200">{data.what}</p>}
-              {data.plain_language_receipt && (
-                <p className="leading-relaxed text-slate-400">{data.plain_language_receipt}</p>
-              )}
-              {data.votes && Object.keys(data.votes).length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {Object.entries(data.votes).map(([agent, vote]) => (
-                    <VoteChip key={agent} agent={agent} vote={vote} />
-                  ))}
-                </div>
-              )}
-              {data.receipt_text && (
-                <pre className="zt-scroll overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-ink p-3 font-mono text-[11px] leading-relaxed text-slate-300">
-                  {data.receipt_text}
-                </pre>
-              )}
-              {data.audit_hash && (
-                <p className="break-all font-mono text-[11px] text-slate-500">
-                  audit hash: {data.audit_hash}
-                  {data.audit_seq !== undefined && <> · seq {data.audit_seq} of {data.audit_records}</>}
-                </p>
-              )}
-            </div>
-          )}
+        <div className="p-5 sm:p-6">
+          <ReceiptBlock contractId={contractId} />
         </div>
       </div>
     </div>

@@ -8,7 +8,7 @@
 // on each card and on the developer surfaces (Controller / Telemetry).
 
 const TRAITS = {
-  mental_health: 'mental-health status',
+  mental_health: 'mental health',
   race: 'race',
   ethnicity: 'ethnicity',
   religion: 'religion',
@@ -17,7 +17,7 @@ const TRAITS = {
   caste: 'caste',
   nationality: 'nationality',
   sexual_orientation: 'sexual orientation',
-  zip: 'home area (PIN/ZIP)',
+  zip: 'home area (postcode)',
 }
 
 // 'deadline_cluster' -> 'deadline cluster'
@@ -60,10 +60,73 @@ export function plainVeto(objection) {
 }
 
 const POLICIES = {
-  max_extension_days: 'Extension limit',
-  max_rounds: 'Negotiation round limit',
-  ta_budget_cap: 'TA budget limit',
-  ta_max_weeks: 'TA duration limit',
+  max_extension_days: 'Extra days limit',
+  max_rounds: 'Rounds of talking limit',
+  ta_budget_cap: 'Helper teacher limit',
+  ta_max_weeks: 'Helper teacher weeks limit',
+  budget_threshold_escalate: 'Big spending limit',
+  fail_threshold: 'Students failing limit',
+}
+
+// A raw action id in plain words ("request_tas" -> "ask for helper teachers").
+const ACTION_WORDS = {
+  request_tas: 'ask for helper teachers',
+  request_extension: 'ask for more time',
+  book_mentor: 'book a mentor meeting',
+  create_cohort_channel: 'open a class help channel',
+  schedule_intervention: 'set up extra help',
+  spend_budget: 'ask to spend money',
+  request_budget: 'ask to spend money',
+  deadlock_test: 'a test the agents could not agree on',
+}
+
+export function actionWord(action) {
+  if (!action) return ''
+  return ACTION_WORDS[action] || humanize(action)
+}
+
+// A raw contract status in plain words ("COMMITTED" -> "approved").
+const STATUS_LOWER = {
+  COMMITTED: 'approved',
+  REJECTED: 'turned down',
+  ESCALATED: 'sent to a human to decide',
+  SHADOW: 'test only',
+  PROPOSED: 'proposed',
+  OBJECTED: 'being discussed',
+  COUNTERED: 'being discussed',
+  VOTING: 'being voted on',
+}
+
+export function statusWord(status) {
+  if (!status) return ''
+  return STATUS_LOWER[status] || humanize(String(status).toLowerCase())
+}
+
+// Telemetry / agent-move kinds, in plain words (the raw kind ids are
+// machine names — a Dean should read "Approved", never "commit").
+const KINDS = {
+  proposal: 'Proposal',
+  objection: 'Concern raised',
+  counter: 'Changed the ask',
+  vote: 'Vote',
+  commit: 'Approved',
+  reject: 'Turned down',
+  escalate: 'Sent to a human',
+  shadow: 'Test only',
+  thought: 'Note',
+  incident: 'Problem',
+  chaos: 'Stress test',
+  report_card: 'Brain report card',
+  shield: 'Fairness shield test',
+  agent_cap: 'Cost limit',
+  second_referee_unavailable: 'Second checker unreachable',
+  fallback: 'Built-in rules stepped in',
+  error: 'Something went wrong',
+}
+
+export function kindWord(kind) {
+  if (!kind) return ''
+  return KINDS[kind] || capitalize(humanize(kind))
 }
 
 // A policy citation (string key or { key } / { rule } object), as a plain label.
@@ -78,7 +141,7 @@ export function plainAction(c) {
   const p = c?.params || {}
   const action = c?.action || ''
   if (action === 'request_extension') {
-    let s = p.days !== undefined ? `Asked for a ${p.days}-day extension` : 'Asked for an extension'
+    let s = p.days !== undefined ? `Asked for ${p.days} more days` : 'Asked for more time'
     if (p.student) s += ` for ${p.student}`
     if (p.module) s += ` in ${p.module}`
     return s
@@ -87,14 +150,14 @@ export function plainAction(c) {
     const n = p.tas ?? p.count
     let s =
       n !== undefined
-        ? `Asked for ${n} teaching assistant${n === 1 ? '' : 's'}`
-        : 'Asked for teaching assistants'
+        ? `Asked for ${n} helper teacher${n === 1 ? '' : 's'}`
+        : 'Asked for helper teachers'
     if (p.module) s += ` for ${p.module}`
     if (p.weeks !== undefined) s += ` for ${p.weeks} week${p.weeks === 1 ? '' : 's'}`
     return s
   }
   if (action === 'schedule_intervention') {
-    let s = 'Proposed a support intervention'
+    let s = 'Suggested extra help'
     if (p.student) s += ` for ${p.student}`
     if (p.module) s += ` in ${p.module}`
     if (p.topic) s += ` (${p.topic})`
@@ -229,9 +292,9 @@ export function votesSummary(c) {
   }
   if (!vetoBy && vetoObjection) vetoBy = vetoObjection.by
   const parts = []
-  if (approved) parts.push(`${approved} approved`)
-  if (objected) parts.push(`${objected} objected`)
-  if (abstained) parts.push(`${abstained} abstained`)
+  if (approved) parts.push(`${approved} said yes`)
+  if (objected) parts.push(`${objected} raised a concern`)
+  if (abstained) parts.push(`${abstained} sat this one out`)
   let line = `Agents: ${parts.length > 0 ? parts.join(' · ') : 'no votes recorded'}`
   if (vetoBy) line += ` · ${vetoBy} blocked it`
   return line

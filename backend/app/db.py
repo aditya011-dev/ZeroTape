@@ -3,7 +3,7 @@ default backend/zerotape.db. Every connection reads the env dynamically so
 tests can point at a temp DB without reloading modules.
 Audit records are stored as a hash chain reusing app.core.audit._hash."""
 from __future__ import annotations
-import os, json, sqlite3, hashlib
+import os, json, sqlite3, hashlib, time
 from pathlib import Path
 from datetime import datetime, timezone
 from .core.audit import _hash, GENESIS
@@ -20,6 +20,7 @@ def conn() -> sqlite3.Connection:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(path)
     c.row_factory = sqlite3.Row
+    c.execute("PRAGMA busy_timeout=5000")
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA foreign_keys=ON")
     return c
@@ -148,14 +149,34 @@ def agent_on(name: str) -> bool:
 
 # ---------- persistent audit chain ----------
 def audit_append(payload: dict) -> dict:
-    with conn() as c:
-        last = c.execute("SELECT seq,hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
-        prev = last["hash"] if last else GENESIS
-        seq = (last["seq"] + 1) if last else 1
-        h = _hash(prev, payload)
-        c.execute("INSERT INTO audit(seq,prev_hash,hash,payload,ts) VALUES(?,?,?,?,?)",
-                  (seq, prev, h, jdump(payload), now()))
-    return {"seq": seq, "prev_hash": prev, "hash": h, "payload": payload}
+    # Atomic seq/hash assignment: BEGIN IMMEDIATE takes the database write
+    # lock BEFORE the tail is read, so the read + insert run as one locked
+    # transaction and concurrent appends serialise instead of reading the
+    # same last seq and colliding on audit.seq's uniqueness. busy_timeout
+    # (see conn()) plus this bounded retry make parallel callers queue
+    # rather than fail with "database is locked".
+    for attempt in range(25):
+        c = conn()
+        try:
+            c.isolation_level = None  # manual transaction control (BEGIN IMMEDIATE below)
+            c.execute("BEGIN IMMEDIATE")
+            last = c.execute("SELECT seq,hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+            prev = last["hash"] if last else GENESIS
+            seq = (last["seq"] + 1) if last else 1
+            h = _hash(prev, payload)
+            c.execute("INSERT INTO audit(seq,prev_hash,hash,payload,ts) VALUES(?,?,?,?,?)",
+                      (seq, prev, h, jdump(payload), now()))
+            c.execute("COMMIT")
+            return {"seq": seq, "prev_hash": prev, "hash": h, "payload": payload}
+        except sqlite3.OperationalError as e:
+            try: c.execute("ROLLBACK")
+            except Exception: pass
+            if "locked" not in str(e).lower() or attempt == 24:
+                raise
+            time.sleep(0.02)
+        finally:
+            c.close()
+    raise RuntimeError("audit_append: retry loop exited without a result")  # unreachable
 
 def audit_list() -> list[dict]:
     with conn() as c:

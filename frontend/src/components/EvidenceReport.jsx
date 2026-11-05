@@ -1,4 +1,6 @@
 import { Eye, ShieldQuestion } from 'lucide-react'
+import { ChunkBar } from './ui'
+import { humanize } from '../plain'
 
 // Shared renderer for Evidence Engine output (POST /evidence/jobs response
 // and GET /evidence/jobs/{jid}/report share the same core fields).
@@ -8,16 +10,22 @@ import { Eye, ShieldQuestion } from 'lucide-react'
 // combined into a single figure, never as a "% of copying", and never as a
 // verdict about any student. A teacher reviews and decides.
 const METHOD_LABELS = {
-  text_similarity: 'Text similarity',
-  code_similarity: 'Code similarity',
-  ast_similarity: 'AST (code structure) similarity',
-  notebook_similarity: 'Notebook similarity',
+  text_similarity: 'Wording match',
+  code_similarity: 'Code match',
+  ast_similarity: 'Code shape match (structure, ignoring names)',
+  notebook_similarity: 'Notebook match',
 }
 
 function scoreTone(v) {
   if (v >= 0.6) return 'text-zt-rose'
   if (v >= 0.3) return 'text-zt-yellow'
   return 'text-slate-300'
+}
+
+function scoreBarTone(v) {
+  if (v >= 0.6) return 'rose'
+  if (v >= 0.3) return 'amber'
+  return 'blue'
 }
 
 export default function EvidenceReport({ report }) {
@@ -37,7 +45,7 @@ export default function EvidenceReport({ report }) {
 
       {methods.length > 0 && (
         <p className="text-xs text-slate-500">
-          Methods reported separately:{' '}
+          Checks reported separately:{' '}
           <span className="text-slate-400">{methods.join(' · ')}</span>
         </p>
       )}
@@ -51,10 +59,10 @@ export default function EvidenceReport({ report }) {
             <table className="w-full min-w-[380px] text-left text-xs">
               <thead>
                 <tr className="border-b border-line text-slate-500">
-                  <th className="py-1.5 pr-3 font-medium">Student alias</th>
-                  <th className="py-1.5 pr-3 font-medium">Kind</th>
-                  <th className="py-1.5 pr-3 font-medium">Starter code?</th>
-                  <th className="py-1.5 font-medium">Parse status</th>
+                  <th className="py-1.5 pr-3 font-medium">Student</th>
+                  <th className="py-1.5 pr-3 font-medium">File type</th>
+                  <th className="py-1.5 pr-3 font-medium">Starter/template?</th>
+                  <th className="py-1.5 font-medium">Could we read it?</th>
                 </tr>
               </thead>
               <tbody>
@@ -74,19 +82,19 @@ export default function EvidenceReport({ report }) {
 
       {report.excluded_boilerplate_note && (
         <p className="text-xs leading-relaxed text-slate-500">
-          <span className="font-medium text-slate-400">Starter-code coverage:</span>{' '}
+          <span className="font-medium text-slate-400">Starter files:</span>{' '}
           {report.excluded_boilerplate_note}
-          {excluded.length > 0 && <> Excluded aliases: {excluded.join(', ')}.</>}
+          {excluded.length > 0 && <> Left out: {excluded.join(', ')}.</>}
         </p>
       )}
 
       <div>
         <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          <Eye size={13} /> Pairwise similarity evidence
+          <Eye size={13} /> How similar each pair looks
         </h3>
         {pairs.length === 0 ? (
           <p className="py-2 text-sm text-slate-500">
-            No pair crossed the reporting threshold on any single method. That is evidence too — it
+            No pair scored high enough on any single check to be flagged. That is evidence too — it
             does not clear or accuse anyone; it simply means nothing here needs a closer look.
           </p>
         ) : (
@@ -110,18 +118,21 @@ export default function EvidenceReport({ report }) {
                             : 'bg-zt-yellow/15 text-zt-yellow'
                         }`}
                       >
-                        review priority: {p.review_priority}
+                        {p.review_priority === 'high' ? 'look at this first' : 'worth a look'}
                       </span>
                     )}
                   </div>
-                  <dl className="mt-2 space-y-1">
+                  <dl className="mt-2.5 space-y-3">
                     {scores.map(([k, v]) => (
-                      <div key={k} className="flex items-baseline justify-between gap-3 text-xs">
-                        <dt className="text-slate-400">{METHOD_LABELS[k] || k}</dt>
-                        <dd className={`font-mono font-semibold ${scoreTone(v)}`}>
-                          {Number(v).toFixed(3)}
-                          <span className="ml-1 font-normal text-slate-500">similarity (0–1)</span>
-                        </dd>
+                      <div key={k}>
+                        <div className="flex items-baseline justify-between gap-3 text-xs">
+                          <dt className="text-slate-400">{METHOD_LABELS[k] || k}</dt>
+                          <dd className={`font-mono text-sm font-semibold ${scoreTone(v)}`}>
+                            {Number(v).toFixed(3)}
+                            <span className="ml-1 text-[11px] font-normal text-slate-500">match score (0–1)</span>
+                          </dd>
+                        </div>
+                        <ChunkBar pct={Number(v) * 100} tone={scoreBarTone(Number(v))} mini className="mt-1.5" />
                       </div>
                     ))}
                   </dl>
@@ -135,7 +146,7 @@ export default function EvidenceReport({ report }) {
                   )}
                   <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
                     {p.methods_note ||
-                      'Per-method evidence only — these numbers are never combined, and similarity alone does not establish how the work was produced.'}
+                      'Each score stands on its own — these numbers are never added together, and looking similar does not show how the work was made.'}
                   </p>
                 </article>
               )
@@ -148,7 +159,7 @@ export default function EvidenceReport({ report }) {
         <div className="flex items-start gap-2 rounded-lg border border-zt-teal/30 bg-zt-teal/5 px-3 py-2.5 text-xs leading-relaxed text-slate-300">
           <ShieldQuestion size={15} className="mt-0.5 shrink-0 text-zt-teal" />
           <p>
-            <span className="font-semibold text-zt-teal">Suggested next step (a viva):</span>{' '}
+            <span className="font-semibold text-zt-teal">What to do next:</span>{' '}
             {report.suggested_next_step}
           </p>
         </div>
@@ -156,8 +167,8 @@ export default function EvidenceReport({ report }) {
 
       {report.disposition && (
         <p className="text-xs leading-relaxed text-slate-400">
-          <span className="font-medium text-slate-300">Human disposition recorded:</span>{' '}
-          <span className="font-mono">{report.disposition.disposition}</span> by{' '}
+          <span className="font-medium text-slate-300">What the teacher decided:</span>{' '}
+          {humanize(report.disposition.disposition)} by{' '}
           {report.disposition.reviewer}
           {report.disposition.note && <> — “{report.disposition.note}”</>}
         </p>

@@ -1,4 +1,4 @@
-# NEXT STEPS — updated Wednesday 28 Oct 2026
+# NEXT STEPS — updated Thursday 5 Nov 2026
 
 ## ✅ Done
 
@@ -26,24 +26,28 @@
   since v1.6.5); `GET /system/health` shows `second_referee: "gemini"`.
 - Repo hygiene: hardened `.gitignore` (secrets, DBs, caches can never be
   committed); workflow = Muse pushes, Aditya pulls (pull-only on his side).
+- **Console phase COMPLETE — v2.0.0-beta.17** (5 Nov): the six dashboards
+  rebuilt in the Ink & Signal identity (beta.15), Courses & Subjects UI,
+  Mentor = Teacher backend parity (11 gates, 95 tests), then the final
+  console pass (beta.16 polish + beta.17): **seamless user views** (status
+  line / needs-you / what's happening / what ZeroTape watches — all clutter
+  in the Developer view only), the **human loop** (challenge any decision
+  from its card, Challenges & learning-notes page, lessons waiting for a
+  teacher's yes), the **Rule book** page, the **receipt checker** page, a
+  full **plain-language sweep** (no short forms anywhere a user reads), and
+  the **audit-chain race fix** (`audit_append` atomic). **101 tests
+  passing.**
 
 ## Next
 
-1. **Complete the full, product-ready system (current focus)** — the goal
-   is a complete working ZeroTape.ai, not demo polish (Aditya, 28 Oct 2026:
-   demo work is parked until the whole system, frontend included, is built).
-   Frontend v2 is now the **in-repo beta track: v2.0.0-beta.15** — the
-   app lives in `frontend/`: the Phase B front door (a
-   notyourcollege.com-grade landing in the locked Ink & Signal identity —
-   living ring mark with an orbiting lime triangle, cursor-reactive
-   particle swarm, five-scene scroll story, live brain data with an
-   honest offline state) in front of the six dashboards wired to the real
-   backend against the frozen contract in `docs/api-contract.md`. The
-   backend also carries Courses & Subjects management (POST/PATCH
-   /modules for staff roles). Next = **rebuild the six dashboards in the
-   new identity, including the Courses screens for Assistant / Teacher /
-   Mentor**. Any API change = update `api-contract.md` + `decisions.md`
-   first. Production hardening follows as v3.0.0 (see Later).
+1. **Production — v3.0.0 (current focus).** The complete local system
+   (backend + frontend + website + console) is built through
+   v2.0.0-beta.17. Next: make it real — **real email sending via Gmail**
+   (today notifications are recorded, not sent), **hosting** so the system
+   runs 24/7 on the internet instead of one laptop, and **real logins**
+   (replacing the `X-ZT-Role` demo header). Any API change = update
+   `api-contract.md` + `decisions.md` first. Then **v4.0.0 staff-only
+   calling** (see Later).
 2. **Optional live-fire check** — one paraphrase contract with the Second
    Referee on: expect REJECTED with no `second_referee_unavailable` event in
    `GET /telemetry/recent` (health already proves the config; this proves a

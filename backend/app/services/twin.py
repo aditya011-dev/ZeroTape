@@ -12,6 +12,7 @@ from __future__ import annotations
 import os, random
 from .. import db
 from ..core.policy import BANNED_FEATURES
+from ..core.plain import trait_words
 
 def _disparity_threshold(explicit: float | None) -> float:
     if explicit is not None:
@@ -37,10 +38,10 @@ def _fairness_slice(after: dict, threshold: float) -> dict:
             "disparity_threshold": threshold, "disparity_flag": flag,
             "worst_group": worst[0], "worst_group_rate": worst[1]["negative_impact_rate"],
             "excess_over_average": round(worst[1]["negative_impact_rate"] - avg, 3),
-            "banned_feature_guard": ("Groups are cohorts only — a non-protected attribute. Banned features "
-                                     f"({', '.join(BANNED_FEATURES)}) can never be used as simulation groups."),
-            "note": "Negative-impact rate = simulated fail-risk share of the group AFTER the change. "
-                    "A flag means one cohort is hit disproportionately and the change needs a fairness review before adoption."}
+            "banned_feature_guard": ("Groups are class groups (cohorts) only — never anything personal. Banned things "
+                                     f"({', '.join(trait_words(b) for b in BANNED_FEATURES)}) can never be used to group students in a test."),
+            "note": "This rate is the share of the group at risk of failing in the test AFTER the change. "
+                    "A flag means one group is hit much harder than the others, and the change needs a fairness check before anyone uses it."}
 
 def simulate(deadline_shift_days: int, module_id: str, n: int = 300, disparity_threshold: float | None = None) -> dict:
     with db.conn() as c:
@@ -68,4 +69,4 @@ def simulate(deadline_shift_days: int, module_id: str, n: int = 300, disparity_t
             "delta": {"overload": after["overload_count"] - before["overload_count"],
                       "fail_risk": after["fail_risk_count"] - before["fail_risk_count"]},
             "fairness_slice": _fairness_slice(after, _disparity_threshold(disparity_threshold)),
-            "label": "simplified simulation", "note": "Synthetic Monte Carlo model for discussion only; not a prediction about real students."}
+            "label": "simplified simulation", "note": "Made-up test students, run many times to see the pattern. For discussion only — not a prediction about real students."}

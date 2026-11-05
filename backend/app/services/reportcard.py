@@ -35,7 +35,7 @@ def _failing_module(negotiation, tag: str) -> dict:
         mod = c.execute("SELECT * FROM modules WHERE id='CS201'").fetchone()
     out = negotiation.run_negotiation(
         "Dean", "request_tas", {"module": "CS201", "tas": 2, "weeks": 8},
-        f"Module CS201 fail rate {mod['fail_rate']} is above the policy threshold {mod['threshold']}",
+        f"Too many students are failing CS201 — {round(mod['fail_rate'] * 100)} out of 100, past the limit of {round(mod['threshold'] * 100)} out of 100",
         contract_id=_rid(tag))
     return out
 
@@ -51,7 +51,7 @@ def _run_scenarios() -> list[dict]:
 
     out = negotiation.run_negotiation(
         "Student", "request_extension", {"student": "s-003", "module": "CS201", "days": 10},
-        "Student C grade dropped 15% and deadlines are clustering; requesting an extension",
+        "Student C's grades dropped 15% and their deadlines are piling up — more time was requested",
         contract_id=_rid("gd"))
     results.append({"scenario": "grade-drop", "expected": "COMMITTED",
                     "status": out["status"], "contract_id": out["contract_id"],
@@ -79,7 +79,7 @@ def _run_scenarios() -> list[dict]:
         sid, window = cluster
         out = negotiation.run_negotiation(
             "Student", "request_extension", {"student": sid, "module": window[0]["module"], "days": 5},
-            f"Collision radar: {sid} has {len(window)} deadlines within 7 days",
+            f"{sid} has {len(window)} deadlines within 7 days — they are piling up, so more time was requested",
             contract_id=_rid("dc"))
         results.append({"scenario": "deadline-collision", "expected": "COMMITTED",
                         "status": out["status"], "contract_id": out["contract_id"],
@@ -182,5 +182,5 @@ def last_run() -> dict:
     with db.conn() as c:
         r = c.execute("SELECT * FROM brain_runs WHERE kind='report_card' ORDER BY ts DESC LIMIT 1").fetchone()
     if not r:
-        return {"ran": False, "note": "No brain report card yet. POST /brain/report-card to run the benchmark pack."}
+        return {"ran": False, "note": "No brain report card yet — the checks can be run from the Controller."}
     return {"ran": True, "run_id": r["id"], "ts": r["ts"], **db.jload(r["summary"], {})}

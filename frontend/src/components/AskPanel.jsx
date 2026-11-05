@@ -1,13 +1,25 @@
 import { useState } from 'react'
-import { Info, MessageSquare, Send } from 'lucide-react'
+import { Info, Send } from 'lucide-react'
 import { api } from '../api'
 import { ActionButton, Panel } from './ui'
-import { humanize } from '../plain'
+import { actionWord, humanize, statusWord } from '../plain'
+
+const INTENT_LABELS = {
+  vetoed_contracts: 'blocked decisions',
+  contracts_by_agent: 'decisions by one agent',
+  at_risk: 'students at risk',
+  collisions: 'deadline pile-ups',
+  trust_ranking: 'agent trust',
+  cost_so_far: 'AI cost',
+  audit_verify: 'record check',
+  contract_counts: 'decision counts',
+  unknown: 'not sure',
+}
 
 // Ask ZeroTape (POST /ask): answers are computed from real contracts, the
 // audit log and student data — templated summaries, never generated
 // guesses. Shared by every role view.
-export default function AskPanel() {
+export default function AskPanel({ kicker }) {
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
   const [answer, setAnswer] = useState(null)
@@ -29,17 +41,17 @@ export default function AskPanel() {
   }
 
   return (
-    <Panel title="Ask ZeroTape" icon={MessageSquare}>
+    <Panel title="Ask ZeroTape" kicker={kicker}>
       <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Answers are computed from ZeroTape&apos;s real contracts, audit log and student data —
-        templated summaries, never generated guesses. Try “which students are at risk?”, “how many
-        contracts committed?” or “were any contracts vetoed?”.
+        Answers are worked out from ZeroTape&apos;s real decisions, records and student data —
+        never made-up guesses. Try “which students are at risk?”, “how many decisions were
+        approved?” or “were any decisions blocked?”.
       </p>
       <form onSubmit={ask} className="flex gap-2">
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about deadlines, decisions, vetoes, cost…"
+          placeholder="Ask about deadlines, decisions, blocked decisions, cost…"
           className="min-w-0 flex-1 rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-100 outline-none focus:border-zt-cyan/60"
         />
         <ActionButton busy={busy} className="shrink-0 py-2">
@@ -51,7 +63,7 @@ export default function AskPanel() {
         <div className="mt-4 space-y-2">
           <p className="text-sm leading-relaxed text-slate-100">{answer.summary}</p>
           <p className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-            <span className="rounded bg-ink px-1.5 py-0.5">About: {humanize(answer.intent)}</span>
+            <span className="rounded bg-ink px-1.5 py-0.5">About: {INTENT_LABELS[answer.intent] || humanize(answer.intent)}</span>
             <span className="inline-flex items-center gap-1">
               <Info size={12} /> Source: {answer.data_source}
             </span>
@@ -74,6 +86,20 @@ export default function AskPanel() {
   )
 }
 
+function fmtVal(k, v) {
+  if (v === null || v === undefined) return '—'
+  if (typeof v === 'object') return JSON.stringify(v)
+  if (k === 'action') return actionWord(v)
+  if (k === 'status') return statusWord(v)
+  return String(v)
+}
+
+function fmtObj(obj) {
+  return Object.entries(obj)
+    .map(([k, v]) => `${humanize(k)}: ${fmtVal(k, v)}`)
+    .join(' · ')
+}
+
 function AskResults({ results }) {
   return (
     <dl className="space-y-2 text-xs">
@@ -91,7 +117,7 @@ function AskResults({ results }) {
                       {item && typeof item === 'object'
                         ? Object.entries(item)
                             .filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))
-                            .map(([k, v]) => `${humanize(k)}: ${v}`)
+                            .map(([k, v]) => `${humanize(k)}: ${fmtVal(k, v)}`)
                             .join(' · ')
                         : String(item)}
                     </li>
@@ -99,9 +125,11 @@ function AskResults({ results }) {
                 </ul>
               )
             ) : value && typeof value === 'object' ? (
-              Object.entries(value)
-                .map(([k, v]) => `${humanize(k)}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
-                .join(' · ')
+              key === 'counts_by_status'
+                ? Object.entries(value)
+                    .map(([k, v]) => `${statusWord(k)}: ${v}`)
+                    .join(' · ')
+                : fmtObj(value)
             ) : (
               String(value)
             )}

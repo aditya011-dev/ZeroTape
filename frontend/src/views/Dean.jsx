@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Building2, FileText, Scale, ScrollText } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { api } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, fmtNum } from '../components/ui'
@@ -7,79 +7,96 @@ import { ContractCard, ReceiptModal } from '../components/ContractCard'
 import CoursesPanel from '../components/CoursesPanel'
 import TasksPanel from '../components/TasksPanel'
 import AskPanel from '../components/AskPanel'
+import AgentsAtWork from '../components/AgentsAtWork'
+import BrainSummary from '../components/BrainSummary'
+import SeeMore from '../components/SeeMore'
+import TwinFairness from '../components/TwinFairness'
+import { CanDoPanel, StatusLine, WatchesStrip, WhatsHappening } from '../components/Seamless'
 
+// The Dean's desk, seamless (beta.17): one status line, the decisions that
+// need a person, a short feed of what is happening, what ZeroTape watches
+// and what it can do — in that order, in plain words. Everything heavier
+// (courses, the what-if test, the brain, the helpers, tasks) lives behind
+// one "See more" door per area. All the raw clutter lives in the
+// Controller, where it belongs.
 export default function Dean({ health, healthError, refreshHealth }) {
   const [receiptFor, setReceiptFor] = useState(null)
-  const [filter, setFilter] = useState('ALL')
   const escQ = useApi('/contracts?status=ESCALATED')
-  const pending = Array.isArray(escQ.data) ? escQ.data.length : null
-
-  function goToEscalations() {
-    setFilter('ESCALATED')
-    requestAnimationFrame(() => {
-      document.getElementById('dean-contracts')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
-  }
+  const escalated = Array.isArray(escQ.data) ? [...escQ.data].reverse() : []
+  const pending = Array.isArray(escQ.data) ? escQ.data.length : 0
 
   return (
-    <div className="space-y-4">
-      <NeedsYouStrip pending={pending} onGo={goToEscalations} />
-      <CountsStrip health={health} healthError={healthError} refreshHealth={refreshHealth} />
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+    <div className="space-y-5">
+      <StatusLine needs={pending} />
+
+      {pending > 0 && (
+        <Panel title="Needs you" kicker="Waiting for a person">
+          <p className="mb-3 text-sm leading-relaxed text-slate-400">
+            The helpers could not agree on these, so they stopped and are waiting for a person.
+            Day to day these are decided at the Assistant&apos;s desk — they are shown here so you
+            can see them, read the proof, and challenge anything that looks wrong.
+          </p>
+          <div className="space-y-3">
+            {escalated.map((c) => (
+              <ContractCard key={c.contract_id} contract={c} onOpenReceipt={setReceiptFor} />
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      <Panel title="What is happening" kicker="The latest, in plain words">
+        <WhatsHappening />
+      </Panel>
+
+      <Panel title="What ZeroTape watches for you" kicker="Always watching">
+        <WatchesStrip />
+      </Panel>
+
+      <CanDoPanel />
+
+      <ContractsPanel onOpenReceipt={setReceiptFor} />
+
+      <SeeMore label="Your university at a glance">
+        <CountsStrip health={health} healthError={healthError} refreshHealth={refreshHealth} />
+      </SeeMore>
+
+      <SeeMore label="Courses, subjects and the what-if test">
         <CoursesPanel />
         <TwinPanel />
-      </div>
-      <div id="dean-contracts">
-        <ContractsPanel filter={filter} setFilter={setFilter} onOpenReceipt={setReceiptFor} />
-      </div>
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      </SeeMore>
+
+      <SeeMore label="The brain and the six helpers">
+        <BrainSummary />
+        <AgentsAtWork />
+      </SeeMore>
+
+      <SeeMore label="Tasks and questions">
         <TasksPanel title="Tasks across the university" />
         <AskPanel />
-      </div>
+      </SeeMore>
+
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
-  )
-}
-
-// The first thing the Dean sees: does anything need a human? Derived live
-// from the escalated-contracts list — the count is real, and the strip
-// either jumps straight to those decisions or says, plainly, that none do.
-function NeedsYouStrip({ pending, onGo }) {
-  if (pending === null) return null
-  if (pending === 0) {
-    return (
-      <p className="rounded-xl border border-zt-teal/40 bg-zt-teal/5 px-4 py-3 text-sm text-zt-teal">
-        ✓ Nothing needs you right now — the agents are handling things.
-      </p>
-    )
-  }
-  return (
-    <button
-      onClick={onGo}
-      className="w-full rounded-xl border border-zt-rose/50 bg-zt-rose/10 px-4 py-3 text-left text-sm font-medium text-zt-rose transition hover:bg-zt-rose/15"
-    >
-      ⚠ {pending} decision{pending === 1 ? '' : 's'} need you →
-    </button>
   )
 }
 
 function CountsStrip({ health, healthError, refreshHealth }) {
   const counts = health?.counts || {}
   const items = [
-    ['Contracts', counts.contracts],
+    ['Decisions', counts.contracts],
     ['Tasks', counts.tasks],
-    ['Audit records', counts.audit],
-    ['Incidents', counts.incidents],
+    ['Records kept', counts.audit],
+    ['Problems', counts.incidents],
   ]
   return (
-    <Panel title="University at a glance" icon={Building2}>
+    <Panel title="University at a glance" kicker="The whole university">
       <PanelState loading={!health && !healthError} error={healthError} onRetry={refreshHealth} />
       {health && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {items.map(([label, v]) => (
-            <div key={label} className="rounded-lg bg-panel2 px-3 py-3 text-center">
-              <p className="font-mono text-2xl font-semibold text-slate-50">{fmtNum(v)}</p>
-              <p className="mt-1 text-[11px] uppercase tracking-wide text-slate-500">{label}</p>
+        <div className="grid grid-cols-2 gap-y-5 sm:grid-cols-4">
+          {items.map(([label, v], i) => (
+            <div key={label} className={i > 0 ? 'sm:border-l sm:border-line sm:pl-6' : ''}>
+              <p className="text-[42px] font-semibold leading-none tracking-tight text-slate-50">{fmtNum(v)}</p>
+              <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{label}</p>
             </div>
           ))}
         </div>
@@ -103,13 +120,14 @@ function CountsStrip({ health, healthError, refreshHealth }) {
 }
 
 const FILTERS = [
-  { id: 'ALL', label: 'All contracts' },
-  { id: 'ESCALATED', label: 'Escalations' },
-  { id: 'COMMITTED', label: 'Committed' },
-  { id: 'REJECTED', label: 'Rejected' },
+  { id: 'ALL', label: 'All decisions' },
+  { id: 'ESCALATED', label: 'Needs a human' },
+  { id: 'COMMITTED', label: 'Approved' },
+  { id: 'REJECTED', label: 'Turned down' },
 ]
 
-function ContractsPanel({ filter, setFilter, onOpenReceipt }) {
+function ContractsPanel({ onOpenReceipt }) {
+  const [filter, setFilter] = useState('ALL')
   const path = filter === 'ALL' ? '/contracts' : `/contracts?status=${filter}`
   const { data, error, loading, refresh } = useApi(path)
   const contracts = Array.isArray(data) ? data : []
@@ -117,8 +135,8 @@ function ContractsPanel({ filter, setFilter, onOpenReceipt }) {
 
   return (
     <Panel
-      title="Contracts"
-      icon={ScrollText}
+      title="Decisions and their receipts"
+      kicker="Everything the helpers decided"
       right={
         <button onClick={refresh} className="text-xs text-slate-400 transition hover:text-zt-cyan">
           Refresh
@@ -126,7 +144,9 @@ function ContractsPanel({ filter, setFilter, onOpenReceipt }) {
       }
     >
       <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Decisions the agents made — or are still making.
+        Decisions the helpers made — or are still making. Every settled decision carries its
+        receipt right here: scan code, check code and the English / हिंदी text. If a decision
+        looks wrong, say so on its card — a checker reads the whole record and answers.
       </p>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {FILTERS.map((f) => (
@@ -149,9 +169,9 @@ function ContractsPanel({ filter, setFilter, onOpenReceipt }) {
         empty={!loading && !error && shown.length === 0}
         emptyText={
           {
-            ALL: 'Nothing here yet — when the agents discuss or decide something, it appears here.',
+            ALL: 'Nothing here yet — when the helpers discuss or decide something, it appears here.',
             ESCALATED:
-              "No decisions are waiting for a human. When the agents can't agree, the decision lands here for a human.",
+              "No decisions are waiting for a human. When the helpers can't agree, the decision lands here for a human.",
             COMMITTED: 'Nothing approved yet — approved decisions will appear here.',
             REJECTED: 'Nothing has been blocked or turned down yet.',
           }[filter]
@@ -195,13 +215,15 @@ function TwinPanel() {
   }
 
   return (
-    <Panel title="Digital twin — what-if simulator" icon={Scale}>
+    <Panel title="What-if test — try a change safely" kicker="Test on a copy first">
       <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Try a change here first — nothing is carried out.
+        Try a change here first — nothing is carried out. ZeroTape tries it on made-up test
+        students and shows who would carry too much, and whether one group would be hit harder
+        than the others.
       </p>
       <form onSubmit={simulate} className="flex flex-wrap items-end gap-3">
         <label className="block">
-          <span className="mb-1 block text-[11px] uppercase tracking-wide text-slate-500">Module</span>
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-slate-500">Subject</span>
           <input
             value={module}
             onChange={(e) => setModule(e.target.value)}
@@ -209,7 +231,7 @@ function TwinPanel() {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[11px] uppercase tracking-wide text-slate-500">Shift deadlines by (days)</span>
+          <span className="mb-1 block text-[11px] uppercase tracking-wide text-slate-500">Move deadlines by (days)</span>
           <input
             type="number"
             value={days}
@@ -218,75 +240,41 @@ function TwinPanel() {
           />
         </label>
         <ActionButton busy={busy} className="py-2">
-          <FileText size={13} /> Simulate
+          <FileText size={13} /> Try it
         </ActionButton>
       </form>
 
       {error && <p className="mt-3 text-sm text-red-400">{error.message}</p>}
 
       {result && (
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           <p className="text-sm text-slate-300">
-            Module <span className="font-mono text-zt-cyan">{result.module}</span> · cohort of {fmtNum(result.cohort_size)} · shifting
-            deadlines by {result.deadline_shift_days} day{result.deadline_shift_days === 1 ? '' : 's'}
+            Subject <span className="font-mono text-zt-cyan">{result.module}</span> · {fmtNum(result.cohort_size)} test
+            students · moving deadlines by {result.deadline_shift_days} day{result.deadline_shift_days === 1 ? '' : 's'}
           </p>
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-lg bg-panel2 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Overloaded</p>
-              <p className="mt-1 font-mono text-sm text-slate-200">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="border-l border-line px-3 py-1 first:border-l-0">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Carrying too much</p>
+              <p className="mt-1.5 text-xl font-semibold text-slate-100">
                 {result.before.overload_count} → <span className="text-zt-teal">{result.after.overload_count}</span>
               </p>
-              <p className="text-[11px] text-slate-500">Δ {result.delta.overload}</p>
+              <p className="text-[11px] text-slate-500">change {result.delta.overload > 0 ? '+' : ''}{result.delta.overload}</p>
             </div>
-            <div className="rounded-lg bg-panel2 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">At fail risk</p>
-              <p className="mt-1 font-mono text-sm text-slate-200">
+            <div className="border-l border-line px-3 py-1">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">At risk of failing</p>
+              <p className="mt-1.5 text-xl font-semibold text-slate-100">
                 {result.before.fail_risk_count} → <span className="text-zt-teal">{result.after.fail_risk_count}</span>
               </p>
-              <p className="text-[11px] text-slate-500">Δ {result.delta.fail_risk}</p>
-            </div>
-            <div className="rounded-lg bg-panel2 px-3 py-2">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Fairness disparity</p>
-              <p className={`mt-1 font-mono text-sm ${result.fairness_slice?.disparity_flag ? 'text-zt-yellow' : 'text-zt-teal'}`}>
-                {result.fairness_slice?.disparity_flag ? 'flagged' : 'within threshold'}
-              </p>
-              <p className="text-[11px] text-slate-500">
-                avg negative impact {result.fairness_slice ? Number(result.fairness_slice.average_negative_impact_rate).toFixed(3) : '—'}
-              </p>
+              <p className="text-[11px] text-slate-500">change {result.delta.fail_risk > 0 ? '+' : ''}{result.delta.fail_risk}</p>
             </div>
           </div>
-          {result.after.by_cohort && (
-            <div className="zt-scroll overflow-x-auto">
-              <table className="w-full min-w-[420px] text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line text-slate-500">
-                    <th className="py-1.5 pr-3 font-medium">Cohort</th>
-                    <th className="py-1.5 pr-3 font-medium">Students</th>
-                    <th className="py-1.5 pr-3 font-medium">Overloaded after</th>
-                    <th className="py-1.5 font-medium">Fail risk after</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(result.after.by_cohort).map(([cohort, v]) => (
-                    <tr key={cohort} className="border-b border-line/60 text-slate-300 last:border-0">
-                      <td className="py-1.5 pr-3 font-mono">{cohort}</td>
-                      <td className="py-1.5 pr-3">{v.n}</td>
-                      <td className="py-1.5 pr-3">{v.overload}</td>
-                      <td className="py-1.5">{v.fail_risk}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <p className="text-xs text-slate-600">
-            Simulation only — nothing is executed. Fairness is sliced by cohort, never by protected attributes.
-          </p>
+          <TwinFairness slice={result.fairness_slice} />
+          <p className="text-xs text-slate-600">A test only — nothing is carried out.</p>
         </div>
       )}
       {!result && !error && (
         <p className="mt-3 text-xs text-slate-600">
-          Results appear here from the real backend — no simulated mock data in this UI.
+          Results come from the real system — nothing here is made up.
         </p>
       )}
     </Panel>

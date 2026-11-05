@@ -14,14 +14,14 @@ from . import trust as trust_service
 
 AGENTS = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
 SUPPORTED = [
-    "Which contracts did the Auditor veto, and why?",
-    "Show contracts proposed by the Dean (or any agent)",
-    "How many contracts are committed / rejected / escalated?",
-    "Who is at risk?",
-    "Any upcoming deadline collisions?",
-    "Rank the agents by trust",
+    "Which decisions did the fairness checker block, and why?",
+    "Show decisions suggested by the Dean (or any agent)",
+    "How many decisions were approved / turned down / sent to a human?",
+    "Who is at risk of falling behind?",
+    "Are any deadlines piling up?",
+    "Which agents are most trusted?",
     "What has the AI cost so far?",
-    "Verify the audit chain",
+    "Check that the records have not been changed",
 ]
 
 def _contracts() -> list[dict]:
@@ -82,60 +82,61 @@ def _collisions() -> list[dict]:
 
 def answer(question: str) -> dict:
     q = (question or "").lower()
-    base = {"question": question, "data_source": "live contracts / audit / students tables — computed, not generated"}
+    base = {"question": question, "data_source": "Worked out from ZeroTape's real decisions, records and student data — nothing is made up."}
 
-    if "veto" in q:
+    if "veto" in q or "block" in q:
         vetoed = [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],
                    "status": c["status"],
                    "reasons": [o["reason"] for o in c["objections"] if o.get("hard_veto")]}
                   for c in _contracts() if any(o.get("hard_veto") for o in c["objections"])]
         return {**base, "intent": "vetoed_contracts", "results": {"vetoed": vetoed},
-                "summary": (f"{len(vetoed)} contract(s) were hard-vetoed by the Auditor (Fairness Firewall / policy). "
-                            + ("Reasons are listed per contract." if vetoed else "No vetoes on record."))}
+                "summary": (f"{len(vetoed)} decision(s) were blocked by the fairness checker before any vote. "
+                            + ("The reason is listed with each decision." if vetoed else "Nothing has been blocked so far."))}
 
     agent_hit = next((a for a in AGENTS if a.lower() in q), None)
-    if agent_hit and ("contract" in q or "propos" in q or "show" in q or "list" in q):
+    if agent_hit and ("contract" in q or "decision" in q or "propos" in q or "suggest" in q or "show" in q or "list" in q):
         mine = [{"contract_id": c["contract_id"], "action": c["action"], "status": c["status"]} for c in _contracts() if c["proposer"] == agent_hit]
         return {**base, "intent": "contracts_by_agent", "agent": agent_hit,
                 "results": {"contracts": mine},
-                "summary": f"The {agent_hit} agent has proposed {len(mine)} contract(s)."}
+                "summary": f"The {agent_hit} agent has suggested {len(mine)} decision(s)."}
 
     if "risk" in q:
         rows = _at_risk()
         names = ", ".join(r["alias"] for r in rows) or "none"
         return {**base, "intent": "at_risk", "results": {"at_risk": rows},
-                "summary": f"{len(rows)} student(s) are currently flagged at risk by the explainable load score: {names}. Opted-out students are excluded."}
+                "summary": f"{len(rows)} student(s) look at risk of falling behind, going by the workload score: {names}. Students who asked not to be counted are left out."}
 
-    if "collision" in q or "deadline" in q and "clash" in q:
+    if "collision" in q or "deadline" in q and "clash" in q or "piling" in q:
         rows = _collisions()
         return {**base, "intent": "collisions", "results": {"collisions": rows},
-                "summary": f"{len(rows)} student(s) have a predicted deadline collision (3+ deadlines within 7 days) in the next 21 days."}
+                "summary": f"{len(rows)} student(s) have deadlines piling up (3 or more within 7 days) in the next 21 days."}
 
     if "trust" in q or "best agent" in q or "rank" in q:
         t = trust_service.agent_trust()
         ranked = sorted(t["agents"], key=lambda a: (-(a["pct_committed"] if a["pct_committed"] is not None else -1), a["agent"]))
         return {**base, "intent": "trust_ranking", "results": {"ranking": ranked},
-                "summary": "Agents ranked by % of their proposals that committed: "
-                           + ", ".join(f"{a['agent']} ({a['pct_committed']}%)" if a["pct_committed"] is not None else f"{a['agent']} (no proposals)" for a in ranked) + "."}
+                "summary": "Agents ranked by how many of their suggestions were approved: "
+                           + ", ".join(f"{a['agent']} ({a['pct_committed']}%)" if a["pct_committed"] is not None else f"{a['agent']} (no suggestions yet)" for a in ranked) + "."}
 
     if "cost" in q or "spend" in q or "token" in q:
         t = trust_service.agent_trust()
         per = {a["agent"]: a["total_cost_usd"] for a in t["agents"]}
         return {**base, "intent": "cost_so_far", "results": {"per_agent_usd": per, "global": t["global"]},
-                "summary": f"Total recorded AI cost so far is ${t['global']['total_cost_usd']} (estimated from token counts; the local provider and free tiers bill $0) across {t['global']['total_ai_calls']} AI calls, with {t['global']['total_fallback_events']} provider fallback event(s)."}
+                "summary": f"Total AI cost so far is ${t['global']['total_cost_usd']} (worked out from how much the AI was used; the built-in rules and free plans cost $0) across {t['global']['total_ai_calls']} AI calls. The AI fell back to the built-in rules {t['global']['total_fallback_events']} time(s)."}
 
-    if "audit" in q and ("verify" in q or "chain" in q or "intact" in q):
+    if "audit" in q and ("verify" in q or "chain" in q or "intact" in q) or "changed" in q and ("record" in q or "audit" in q):
         ok, broken = db.audit_verify()
         return {**base, "intent": "audit_verify", "results": {"ok": ok, "first_broken_seq": broken, "records": len(db.audit_list())},
-                "summary": "The audit chain verifies intact." if ok else f"The audit chain is BROKEN at record {broken}."}
+                "summary": "The record chain checks out — nothing has been changed." if ok else f"The record chain is BROKEN at record {broken} — something was changed."}
 
-    if "how many" in q or "count" in q or "committed" in q or "rejected" in q or "escalated" in q:
+    if "how many" in q or "count" in q or "committed" in q or "rejected" in q or "escalated" in q or "approved" in q or "turned down" in q:
         counts: dict[str, int] = {}
         for c in _contracts():
             counts[c["status"]] = counts.get(c["status"], 0) + 1
+        from ..core.plain import status_word
         return {**base, "intent": "contract_counts", "results": {"counts_by_status": counts},
-                "summary": "Contract counts by status: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) + "."}
+                "summary": "Decisions so far: " + ", ".join(f"{v} {status_word(k)}" for k, v in sorted(counts.items())) + "."}
 
     return {**base, "intent": "unknown", "results": {},
-            "summary": "I can't answer that yet — I only answer from ZeroTape's real contract, audit and student data. I can answer these kinds of questions:",
+            "summary": "I can't answer that yet — I only answer from ZeroTape's real decisions, records and student data. You can ask things like:",
             "supported_questions": SUPPORTED}

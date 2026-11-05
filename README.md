@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **86 pytest tests, all passing · 59 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.15** — the official frontend lives in `frontend/`:
+- **101 pytest tests, all passing · 59 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.17** — the official frontend lives in `frontend/`:
   an NYC-grade public front door (Ink & Signal identity, the exact final
   ring mark with its orbiting triangle, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -49,8 +49,26 @@ decision takes minutes, and can be proved later.
   word-by-word story, a rope-strand Z finale and a plain-words guide, all
   tracked by a film-style HUD — and a Developers section whose portraits
   are made of particles that clear around the visitor's cursor — in front
-  of six dashboards wired to the real backend, built against
+  of the console, wired to the real backend, built against
   `docs/api-contract.md`.
+- **Console (beta.17): seamless by design.** Every real-user view opens with
+  one plain status line, then only what needs that person, a plain
+  what's-happening feed, and a "what ZeroTape watches for you" strip — all
+  density and raw detail lives in the Developer/Controller view only.
+  **The human loop is a first-class surface:** any decision can be
+  challenged from its card ("Was this decision right?"), a Challenges page
+  shows every challenge and the learning notes people can read, and
+  teacher-drafted micro-lessons wait at the top of the Teacher/Mentor view
+  under "Lessons waiting for your yes". A **Rule book** page compiles the
+  university's own rules, and a **Check a receipt** page verifies any
+  decision's scan-code receipt in plain words.
+- **Plain-language sweep (beta.17):** every user-facing string rewritten in
+  the simplest possible English — no short forms or abbreviations (helper
+  teachers, never "TAs"), numbers as people speak them ("34 out of 100
+  students are failing CS201"), EN + Hindi receipts.
+- **Audit-chain race fixed (beta.17):** `audit_append` now assigns chain
+  numbers atomically, so simultaneous writes can no longer collide —
+  pinned by a concurrency test that appends from many threads at once.
 
 ## Quickstart (macOS)
 

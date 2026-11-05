@@ -244,7 +244,7 @@ def test_twin_fairness_slice(client):
     fs = d["fairness_slice"]
     assert fs["grouping"] == "cohort" and fs["disparity_flag"] is True  # threshold -1 forces a flag
     assert set(fs["groups"]) <= {"BSc-2027-A", "BSc-2027-B", "BSc-2028-A", "BSc-2028-B"}
-    assert "mental_health" in fs["banned_feature_guard"]  # groups can never be protected attributes
+    assert "mental health" in fs["banned_feature_guard"]  # groups can never be protected attributes (named in plain words)
     d2 = client.post("/digital-twin/simulate", json={"deadline_shift_days": 3, "module": "CS201"}, headers=DEAN).json()
     assert isinstance(d2["fairness_slice"]["disparity_flag"], bool) and d2["label"] == "simplified simulation"
 

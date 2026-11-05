@@ -262,8 +262,12 @@ export default function ParticlePortrait({
     function draw(now) {
       ctx.clearRect(0, 0, w, h)
       const time = now / 1000
-      const repelR = Math.max(64, w * 0.24) * (1 + pointer.burst * 0.8)
-      const repelF = 15 + pointer.burst * 26
+      // Hover clearing stays a SMALL local hole (~1/6 of the card
+      // wide) — owner verdict 2026-11-05: the old 0.24 radius ate
+      // half the face. Force is bumped a touch so the small circle
+      // still clears crisply inside its tighter radius.
+      const repelR = Math.max(24, w * 0.085) * (1 + pointer.burst * 0.8)
+      const repelF = 19 + pointer.burst * 30
       pointer.burst *= 0.9
       for (const p of particles) {
         const hx = p.nx * w + Math.sin(time * 0.85 + p.phase) * 0.7

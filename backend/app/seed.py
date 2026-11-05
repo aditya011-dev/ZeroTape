@@ -89,8 +89,8 @@ def seed_if_empty():
             c.execute("INSERT INTO question_results VALUES(?,?,?,?,?,?,?)",
                       (f"qr-{i:03d}", sid, mod, q, topic, correct, db.now()))
         for tid, title, typ, owner, status in [
-            ("t-001", "Review CS201 fail-rate spike", "admin", "assistant", "InProgress"),
-            ("t-002", "Book mentor session for at-risk cohort", "support", "mentor", "Triaged"),
+            ("t-001", "Review the CS201 spike in students failing", "admin", "assistant", "InProgress"),
+            ("t-002", "Book a mentor meeting for the students who are slipping", "support", "mentor", "Triaged"),
             ("t-003", "Prepare Dean briefing on CS205", "admin", "assistant", "New"),
         ]:
             c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",

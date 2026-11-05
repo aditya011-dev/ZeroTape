@@ -10,14 +10,15 @@ class AuditorAgent(BaseAgent):
     def review(self, contract):
         banned = find_banned({"params": contract.get("params") or {}, "rationale": contract.get("rationale", "")})
         if banned:
-            return {"by": "Auditor", "severity": "critical", "hard_veto": True,
-                    "reason": f"Fairness Firewall: reasoning uses banned feature(s): {', '.join(banned)}. "
-                              "Risk/load decisions may never use these features."}
+            named = " and ".join(f"banned feature '{b}'" for b in banned)
+            return {"by": "Auditor", "severity": "critical", "hard_veto": True, "banned": banned,
+                    "reason": f"Fairness check: this decision tries to use {named}. "
+                              "Decisions about who needs help may never use these — they are on the never-use list."}
         violations = policy_violations(contract["action"], contract.get("params") or {})
         if violations:
             v = violations[0]
             return {"by": "Auditor", "severity": v["severity"], "hard_veto": False,
-                    "reason": f"Policy {v['rule']}: {v['reason']}", "violations": violations}
+                    "reason": v["reason"], "violations": violations}
         return None
     def vote(self, contract): return "abstain"
 
@@ -52,7 +53,7 @@ class DeveloperAgent(BaseAgent):
     name = "Developer"; prompt_version = "developer-v1"; wakes_on = ["error", "api_timeout"]; tools = ["read_cache", "raise_alert"]
     def vote(self, contract): return "abstain"
     def fallback_message(self) -> str:
-        return "University API unavailable: serving cached data in safe mode. No live writes are being made."
+        return "The university system is unavailable, so ZeroTape is showing saved information in safe mode. Nothing new is being saved right now."
 
 def build_registry(provider=None) -> dict[str, BaseAgent]:
     agents = [DeanAgent(provider), StudentAgent(provider), MentorAgent(provider),

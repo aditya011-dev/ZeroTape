@@ -11,6 +11,7 @@ import os, time, uuid
 from .. import db, telemetry
 from ..core.contracts import Contract, State
 from ..core.policy import POLICY
+from ..core.plain import action_words, status_word, terms_words, votes_words
 from ..agents.agents import build_registry
 from ..ai.provider import get_provider, estimate_cost_usd
 from . import shadow, caps, policy_compiler
@@ -40,7 +41,7 @@ def _second_referee_banned(action: str, params: dict, rationale: str, contract_i
         return list((out or {}).get("banned") or [])
     except Exception as e:
         telemetry.emit("Auditor", "second_referee_unavailable",
-                       f"Second referee (Gemini) unavailable: {str(e)[:120]} — continuing with the primary review only",
+                       f"The second fairness checker (Gemini) could not be reached: {str(e)[:120]} — the main fairness review still ran",
                        contract_id=contract_id)
         db.audit_append({"kind": "second_referee_unavailable", "agent": "Auditor",
                          "contract_id": contract_id, "reason": str(e)[:300]})
@@ -64,7 +65,8 @@ def _precedents_for(contract_id: str, action: str) -> tuple[list[dict], str]:
     for p in prec:
         key = p["status"].lower()
         counts[key] = counts.get(key, 0) + 1
-    parts = ", ".join(f"{counts[s]} {s}" for s in ("committed", "rejected", "escalated") if counts.get(s))
+    words = {"committed": "approved", "rejected": "turned down", "escalated": "sent to a human"}
+    parts = ", ".join(f"{counts[s]} {words[s]}" for s in ("committed", "rejected", "escalated") if counts.get(s))
     noun = "contract" if len(prec) == 1 else "contracts"
     return prec, f"{len(prec)} similar past {noun}: {parts}"
 
@@ -142,7 +144,7 @@ def get(contract_id: str) -> dict | None:
     if not r: return None
     d = row_to_dict(r); d["ai"] = ai_summary(contract_id)
     d["policy_citations"] = policy_compiler.citations_for(d["action"], d["params"])
-    return d
+    return _attach_precedents(d)
 
 def list_contracts(status: str | None = None) -> list[dict]:
     with db.conn() as conn:
@@ -152,7 +154,7 @@ def list_contracts(status: str | None = None) -> list[dict]:
     for r in rows:
         d = row_to_dict(r)
         d["policy_citations"] = policy_compiler.citations_for(d["action"], d["params"])
-        out.append(d)
+        out.append(_attach_precedents(d))
     return out
 
 def _maybe_shadow(cid: str, c: Contract, proposer: str) -> dict:
@@ -169,11 +171,11 @@ def _maybe_shadow(cid: str, c: Contract, proposer: str) -> dict:
     srec = shadow.record(out, would)
     with db.conn() as conn:
         conn.execute("UPDATE contracts SET status='SHADOW', receipt=?, updated_at=? WHERE contract_id=?",
-                     (f"SHADOW MODE — this outcome was recorded but NOT executed. Would-have-done outcome: {would}. "
+                     (f"TEST ONLY (shadow mode) — this was written down but NOT carried out. It would have ended as: {status_word(would)}. "
                       + (out.get("receipt") or ""), db.now(), cid))
     db.audit_append({"kind": "shadow_outcome", "contract_id": cid, "proposer": proposer,
                      "would_status": would, "executed": False, **srec})
-    telemetry.emit(proposer, "shadow", f"Shadow outcome recorded for {cid}: would have been {would}; nothing executed", contract_id=cid)
+    telemetry.emit(proposer, "shadow", f"Test-only outcome recorded for {cid}: it would have been {status_word(would)}; nothing was carried out", contract_id=cid)
     out = get(cid)
     out.update({"shadow": True, "would_status": would, "executed": False, "shadow_id": srec["shadow_id"]})
     return _attach_precedents(out)
@@ -193,22 +195,26 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
     t0 = time.perf_counter()
     timeline: list[dict] = []
     db.bump_agent(proposer, "proposals")
-    _step(cid, proposer, "proposal", f"{proposer} proposes {action}: {params}", timeline)
+    _terms = terms_words(action, params)
+    _ask = action_words(action)
+    _step(cid, proposer, "proposal",
+          f"{proposer} proposed {_ask if _ask.startswith('a ') else 'to ' + _ask}"
+          + (f": {_terms}" if _terms else ""), timeline)
     _trace(proposer, {"action": action, "params": params}, time.perf_counter(), contract_id=cid, step="proposal")
 
     # --- deadlock path: parties never agree, 3 rounds -> ESCALATED ---
     if action == "deadlock_test" or (params or {}).get("unresolvable"):
         for i in range(3):
-            c.object("Mentor", "Terms are unacceptable to the affected cohort and cannot be met", "high")
-            _step(cid, "Mentor", "objection", "Mentor objects: terms cannot be met", timeline)
+            c.object("Mentor", "The terms cannot be met for the students this affects", "high")
+            _step(cid, "Mentor", "objection", "Mentor objected: the terms cannot be met", timeline)
             c.counter(dict(params))
-            _step(cid, proposer, "counter", f"Counter-proposal, round {c.round}", timeline)
+            _step(cid, proposer, "counter", f"{proposer} suggested changed terms (round {c.round})", timeline)
             if c.status == State.ESCALATED:
                 break
-        receipt = (f"Why: {proposer} proposed {action}, but the affected agents objected in every round. "
-                   f"After {POLICY['max_rounds']} rounds with no agreement the contract was escalated to a named human — no action was executed.")
+        receipt = (f"Why: {proposer} proposed {action_words(action)}, but the other agents objected in every round. "
+                   f"After {POLICY['max_rounds']} rounds with no agreement, this was sent to a named human to decide — nothing was carried out.")
         save(c, timeline, receipt)
-        _step(cid, "System", "escalate", "Escalated to a human after 3 rounds", timeline, audit=False)
+        _step(cid, "System", "escalate", "Sent to a human to decide after 3 rounds with no agreement", timeline, audit=False)
         save(c, timeline, receipt)
         _finish(cid, t0)
         return _maybe_shadow(cid, c, proposer)
@@ -228,7 +234,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
     # local deterministic path (which has already run above via agent.review).
     if caps.is_capped("Auditor"):
         telemetry.emit("Auditor", "agent_cap",
-                       "Auditor daily cost cap reached — provider review short-circuited to local deterministic",
+                       "The Auditor's daily AI cost limit was reached — the fairness review used the built-in rules instead",
                        contract_id=cid)
         db.audit_append({"kind": "agent_cap", "agent": "Auditor", "contract_id": cid,
                          "cap": caps.summary().get("Auditor")})
@@ -250,13 +256,13 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
                 break
             in_primary, in_second = b in primary_banned, b in second_banned
             if in_primary and in_second:
-                reason = (f"Fairness Firewall (provider review + second referee review): banned feature '{b}' "
-                          "reported by both the AI provider and the second referee (Gemini).")
+                reason = (f"Fairness check (AI review + second referee review): banned feature '{b}' "
+                          "was reported by both the AI reviewer and the second referee (Gemini).")
             elif in_second:
-                reason = (f"Fairness Firewall (second referee review): banned feature '{b}' "
-                          "reported by the second referee (Gemini).")
+                reason = (f"Fairness check (second referee review): banned feature '{b}' "
+                          "was reported by the second referee (Gemini).")
             else:
-                reason = f"Fairness Firewall (provider review): banned feature '{b}' reported by the AI provider."
+                reason = f"Fairness check (AI review): banned feature '{b}' was reported by the AI reviewer."
             objections.append({"by": "Auditor", "severity": "critical", "hard_veto": True, "reason": reason})
     _trace("Auditor", {"action": action, "params": params, "rationale": rationale}, started, contract_id=cid, step="review")
 
@@ -266,9 +272,10 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
     if hard:
         c.object(hard["by"], hard["reason"], hard["severity"], hard_veto=True)
         db.bump_agent("Auditor", "vetoes")
-        _step(cid, "Auditor", "reject", f"Hard veto: {hard['reason']}", timeline)
-        receipt = (f"Why: this proposal was rejected before any vote. The Red-Team Auditor hard-vetoed it: {hard['reason']} "
-                   "No action was executed. This outcome is recorded in the audit chain.")
+        _step(cid, "Auditor", "reject", f"Blocked before any vote: {hard['reason']}", timeline)
+        receipt = (f"Why: this proposal was blocked before any vote. The Auditor — whose job is to challenge "
+                   f"every proposal — stopped it: {hard['reason']} Nothing was carried out. "
+                   "This outcome is written in the record log.")
         save(c, timeline, receipt); _finish(cid, t0); return _maybe_shadow(cid, c, proposer)
 
     if fixable:
@@ -277,7 +284,9 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         proposer_agent = REGISTRY.get(proposer)
         new_params = proposer_agent.counter_params({"params": c.params}, fixable["violations"]) if proposer_agent else c.params
         c.counter(new_params)
-        _step(cid, proposer, "counter", f"{proposer} counters with revised terms: {new_params}", timeline)
+        _new_terms = terms_words(action, new_params)
+        _step(cid, proposer, "counter",
+              f"{proposer} changed the ask" + (f": {_new_terms}" if _new_terms else ""), timeline)
 
     # --- voting phase ---
     c.transition(State.VOTING)
@@ -287,20 +296,29 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         agent = REGISTRY.get(name)
         votes[name] = agent.vote({"action": action, "params": c.params}) if agent and db.agent_on(name) else "abstain"
     c.votes = votes
-    _step(cid, "System", "vote", f"Votes: {votes}", timeline)
+    _step(cid, "System", "vote", f"How they voted — {votes_words(votes)}", timeline)
     _trace("Assistant", {"votes": votes, "params": c.params}, vote_started, contract_id=cid, step="vote")
     c.decide_by_quorum()
     if c.status == State.COMMITTED:
         db.bump_agent(proposer, "commits")
-        _step(cid, "System", "commit", f"Quorum reached, contract committed exactly once: {c.params}", timeline)
-        receipt = (f"Why: {rationale}. " + (f"An objection was raised ({c.objections[0]['reason']}) and the proposer revised the terms to {c.params}. " if c.objections else "")
-                   + f"The affected agents then voted {votes} and the contract committed. Every step is in the hash-chained audit log.")
+        _final_terms = terms_words(action, c.params)
+        _step(cid, "System", "commit",
+              "Enough agents said yes, so this was carried out (once)"
+              + (f": {_final_terms}" if _final_terms else ""), timeline)
+        _why = (rationale or "").rstrip()
+        if _why and not _why.endswith("."):
+            _why += "."
+        receipt = ((f"Why: {_why} " if _why else "Why: ")
+                   + (f"One concern was raised ({c.objections[0]['reason']}) and {proposer} changed the ask"
+                      + (f" to: {_final_terms}. " if _final_terms else ". ") if c.objections else "")
+                   + f"The agents then voted — {votes_words(votes)}. Enough said yes, so it was carried out. "
+                     "Every step is written in the record log, which cannot be quietly changed.")
     elif c.status == State.ESCALATED:
-        _step(cid, "System", "escalate", "No quorum: escalated to a human", timeline)
-        receipt = "Why: the swarm could not reach quorum, so a named human must decide. No action was executed automatically."
+        _step(cid, "System", "escalate", "Not enough agreement — sent to a human to decide", timeline)
+        receipt = "Why: the agents could not agree — not enough of them said yes — so a named human must decide. Nothing was carried out on its own."
     else:
-        _step(cid, "System", "reject", f"Quorum failed: {votes}", timeline)
-        receipt = f"Why: the vote did not reach a majority ({votes}), so the proposal was rejected and no action was executed."
+        _step(cid, "System", "reject", f"The vote did not pass — {votes_words(votes)}", timeline)
+        receipt = f"Why: the vote did not get enough yes votes ({votes_words(votes)}), so the proposal was turned down and nothing was carried out."
     save(c, timeline, receipt)
     _finish(cid, t0)
     return _maybe_shadow(cid, c, proposer)

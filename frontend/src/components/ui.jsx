@@ -1,16 +1,66 @@
 import { AlertTriangle, Ban, Loader2, RefreshCw, WifiOff } from 'lucide-react'
 
-// Panel shell with a title row and optional action slot.
-export function Panel({ title, icon: Icon, right, children, className = '' }) {
+// Panel shell — editorial, front-door language: a small-caps lime kicker
+// over a big Space Grotesk headline, hairline rule, generous whitespace.
+// (The `icon` prop is still accepted by every caller but no longer drawn:
+// decorative icon chips were cut in the beta.16 de-slop pass.)
+export function Panel({ title, kicker, right, children, className = '' }) {
   return (
     <section className={`rounded-xl border border-line bg-panel ${className}`}>
-      <header className="flex items-center gap-2 border-b border-line px-4 py-3">
-        {Icon && <Icon size={16} className="shrink-0 text-zt-cyan" />}
-        <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>
-        {right && <div className="ml-auto flex items-center gap-2">{right}</div>}
+      <header className="border-b border-line px-5 pb-3.5 pt-4 sm:px-6 sm:pt-5">
+        {kicker && (
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal">{kicker}</p>
+        )}
+        <div className="mt-1 flex flex-wrap items-end gap-2">
+          <h2 className="text-xl font-semibold leading-tight tracking-tight text-slate-50">{title}</h2>
+          {right && <div className="ml-auto flex items-center gap-2 pb-0.5">{right}</div>}
+        </div>
       </header>
-      <div className="p-4">{children}</div>
+      <div className="p-5 sm:p-6">{children}</div>
     </section>
+  )
+}
+
+// Small-caps lime section label — the front door's kicker voice, reused
+// for sub-sections inside panels.
+export function Kicker({ children, className = '' }) {
+  return (
+    <p className={`text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal ${className}`}>
+      {children}
+    </p>
+  )
+}
+
+// The console's one bar. Chunky by design (beta.16): 14px tall, fully
+// rounded pill ends, semantic colour, optional intervention tick. Every
+// bar in the product — votes, fail rates, load, digest, trust, shield —
+// renders through here so they all share the same girth and language.
+export const TONE_FILL = {
+  lime: 'bg-zt-teal',
+  amber: 'bg-zt-yellow',
+  rose: 'bg-zt-rose',
+  blue: 'bg-zt-cyan',
+  slate: 'bg-slate-600',
+}
+
+export function ChunkBar({ pct, tone = 'lime', fillCls, tickPct = null, mini = false, className = '' }) {
+  const w = Math.min(100, Math.max(0, Number(pct) || 0))
+  return (
+    <div
+      className={`relative w-full rounded-full bg-ink ${mini ? 'h-3' : 'h-3.5'} ${className}`}
+      aria-hidden="true"
+    >
+      <div
+        className={`h-full rounded-full ${fillCls || TONE_FILL[tone] || TONE_FILL.lime}`}
+        style={{ width: `${w}%` }}
+      />
+      {tickPct !== null && tickPct !== undefined && (
+        <span
+          className={`absolute w-[3px] rounded bg-slate-100/90 ${mini ? '-top-[2px] h-4' : '-top-[3px] h-5'}`}
+          style={{ left: `calc(${Math.min(100, Math.max(0, tickPct))}% - 1px)` }}
+        />
+      )}
+    </div>
   )
 }
 
@@ -20,7 +70,7 @@ export function PanelState({ loading, error, empty, emptyText = 'Nothing here ye
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-6 text-sm text-slate-400">
-        <Loader2 size={16} className="animate-spin text-zt-cyan" /> Loading from the backend…
+        <Loader2 size={16} className="animate-spin text-zt-cyan" /> Loading…
       </div>
     )
   }
@@ -65,13 +115,32 @@ const STATUS_STYLES = {
   SHADOW: 'border-slate-400/40 bg-slate-400/10 text-slate-300',
 }
 
+const STATUS_WORDS = {
+  PROPOSED: 'Proposed',
+  OBJECTED: 'Being discussed',
+  COUNTERED: 'Being discussed',
+  VOTING: 'Voting',
+  COMMITTED: 'Approved',
+  REJECTED: 'Turned down',
+  ESCALATED: 'Sent to a human',
+  SHADOW: 'Test only',
+}
+
 export function StatusChip({ status }) {
   const cls = STATUS_STYLES[status] || 'border-line bg-panel2 text-slate-300'
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide ${cls}`}>
-      {status}
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-wide ${cls}`}>
+      {STATUS_WORDS[status] || status}
     </span>
   )
+}
+
+const VOTE_WORDS = {
+  approve: 'yes',
+  reject: 'no',
+  object: 'objected',
+  abstain: 'sat this one out',
+  veto: 'blocked it',
 }
 
 export function VoteChip({ agent, vote }) {
@@ -84,7 +153,7 @@ export function VoteChip({ agent, vote }) {
         : 'border-line text-slate-400'
   return (
     <span className={`inline-flex items-center gap-1 rounded-md border bg-panel2 px-2 py-0.5 text-[11px] ${cls}`}>
-      <span className="text-slate-400">{agent}:</span> {vote}
+      <span className="text-slate-400">{agent}:</span> {VOTE_WORDS[v] || vote}
     </span>
   )
 }

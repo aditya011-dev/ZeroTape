@@ -40,5 +40,5 @@ def summary() -> dict:
         spent = spent_today(name)
         out[name] = {"cap_usd": cap, "spent_today_usd": spent,
                      "capped": cap is not None and spent >= cap,
-                     "note": "no cap configured" if cap is None else "cap reached — provider calls short-circuit to local deterministic" if spent >= cap else "within cap"}
+                     "note": "no daily limit set" if cap is None else "daily limit reached — the built-in rules answer instead of the AI" if spent >= cap else "within the daily limit"}
     return out

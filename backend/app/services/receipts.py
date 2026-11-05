@@ -10,6 +10,8 @@ no free-form generation: a receipt can never invent facts.
 from __future__ import annotations
 import io
 from .. import db
+from ..core.plain import (STATUS_TITLES, VOTE_SHORT, VOTE_SHORT_HI,
+                          action_words, action_words_hi, terms_words)
 
 SUPPORTED_LANGS = ("en", "hi")
 
@@ -24,11 +26,11 @@ _T = {
         "why": "Why",
         "votes": "Votes",
         "no_votes": "No vote was held (see why).",
-        "audit_hash": "Audit record hash",
-        "verify": "Verify this receipt",
-        "chain_ok": "Audit chain verified: intact.",
-        "chain_bad": "Audit chain verified: BROKEN — do not trust this receipt.",
-        "footer": "Students are contacted by email only. This receipt was generated locally from the tamper-evident audit log.",
+        "audit_hash": "Record check code",
+        "verify": "Check this receipt",
+        "chain_ok": "Record chain checked: intact — nothing has been changed.",
+        "chain_bad": "Record chain checked: BROKEN — do not trust this receipt.",
+        "footer": "Students are contacted by email only. This receipt was made on this computer from the record log, which cannot be quietly changed.",
     },
     "hi": {
         "title": "ZeroTape निर्णय रसीद",
@@ -50,10 +52,10 @@ _T = {
 
 # Human-readable status words per language (facts, not phrases — kept tiny).
 _STATUS = {
-    "en": {"COMMITTED": "Committed", "REJECTED": "Rejected", "ESCALATED": "Escalated to a human",
-           "SHADOW": "Shadow (recorded, not executed)", "PROPOSED": "Proposed", "VOTING": "Voting"},
+    "en": STATUS_TITLES,
     "hi": {"COMMITTED": "स्वीकृत", "REJECTED": "अस्वीकृत", "ESCALATED": "मानव निर्णय हेतु भेजा गया",
-           "SHADOW": "शैडो (दर्ज किया गया, लागू नहीं)", "PROPOSED": "प्रस्तावित", "VOTING": "मतदान जारी"},
+           "SHADOW": "केवल परीक्षण (दर्ज किया गया, लागू नहीं)", "PROPOSED": "प्रस्तावित", "VOTING": "मतदान जारी",
+           "OBJECTED": "चर्चा जारी", "COUNTERED": "चर्चा जारी"},
 }
 
 def build_receipt(contract: dict, lang: str = "en") -> dict:
@@ -66,17 +68,27 @@ def build_receipt(contract: dict, lang: str = "en") -> dict:
     ok, broken = db.audit_verify()
     verify_url = f"http://localhost:8000/audit/verify/{last['hash']}" if last else "http://localhost:8000/audit/verify"
     votes = contract.get("votes") or {}
-    what = f"{contract['proposer']} proposed {contract['action']} with terms {contract.get('params') or {}}"
+    _terms = terms_words(contract["action"], contract.get("params"))
+    if lang == "hi":
+        what = f"{contract['proposer']} ने प्रस्ताव रखा: {action_words_hi(contract['action'])}" + (f" — {_terms}" if _terms else "")
+        action_line = action_words_hi(contract["action"])
+    else:
+        _ask = action_words(contract["action"])
+        what = f"{contract['proposer']} proposed {_ask if _ask.startswith('a ') else 'to ' + _ask}" + (f": {_terms}" if _terms else "")
+        action_line = _ask
     why = contract.get("receipt") or contract.get("rationale") or ""
+    if why.startswith("Why: "):
+        why = why[len("Why: "):]  # the document line below adds its own "Why:" label
     t = _T[lang]
-    votes_txt = ", ".join(f"{k}: {v}" for k, v in votes.items()) if votes else t["no_votes"]
+    _vote_map = VOTE_SHORT_HI if lang == "hi" else VOTE_SHORT
+    votes_txt = ", ".join(f"{k}: {_vote_map.get(v, v)}" for k, v in votes.items()) if votes else t["no_votes"]
     lines = [
         f"{t['title']}",
         f"{t['contract']}: {cid}",
         f"{t['decided']}: {contract.get('updated_at') or contract.get('created_at') or ''}",
         f"{t['status']}: {_STATUS[lang].get(contract['status'], contract['status'])}",
         f"{t['proposed_by']}: {contract['proposer']}",
-        f"{t['action']}: {contract['action']}",
+        f"{t['action']}: {action_line}",
         f"{t['why']}: {why}",
         f"{t['votes']}: {votes_txt}",
         f"{t['audit_hash']}: {last['hash'] if last else 'none'}",
@@ -115,16 +127,16 @@ def verify_record(record_hash: str) -> dict | None:
         if rec["prev_hash"] != prev or rec["hash"] != expected:
             if rec["hash"] == record_hash:
                 return {"valid": False, "seq": rec["seq"], "hash": rec["hash"],
-                        "reason": "Record hash does not match its contents — the record was altered.",
+                        "reason": "This record's check number does not match its contents — the record was changed.",
                         "record": {"seq": rec["seq"], "ts": rec["ts"], "kind": rec["payload"].get("kind"),
                                    "contract_id": rec["payload"].get("contract_id")}}
             return {"valid": False, "seq": rec["seq"], "hash": record_hash,
-                    "reason": f"The chain is broken at seq {rec['seq']}, before this record — it cannot be trusted.",
+                    "reason": f"The record chain is broken at record {rec['seq']}, before this one — it cannot be trusted.",
                     "record": None}
         if rec["hash"] == record_hash:
             payload = rec["payload"]
             return {"valid": True, "seq": rec["seq"], "hash": rec["hash"],
-                    "reason": "Hash recomputed from the genesis record up to this record: it matches the chain.",
+                    "reason": "The chain was re-checked from the very first record up to this one: everything matches.",
                     "record": {"seq": rec["seq"], "ts": rec["ts"], "kind": payload.get("kind"),
                                "contract_id": payload.get("contract_id"),
                                "agent": payload.get("agent"), "text": payload.get("text") or payload.get("step")}}

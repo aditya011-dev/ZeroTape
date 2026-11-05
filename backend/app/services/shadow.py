@@ -10,6 +10,7 @@ stores an explicit override in the controls table.
 from __future__ import annotations
 import os, uuid
 from .. import db
+from ..core.plain import status_word
 
 def env_shadow_agents() -> set[str]:
     raw = os.environ.get("ZT_SHADOW_AGENTS", "")
@@ -49,8 +50,8 @@ def report() -> dict:
                     "action": s["action"], "would_status": s["would_status"],
                     "votes": db.jload(s["votes"], {}), "created_at": s["created_at"], "executed": False,
                     "comparable_live_contracts": [{"contract_id": l["contract_id"], "status": l["status"]} for l in comparable],
-                    "agreement": ("live path also reached " + comparable[-1]["status"]) if comparable and comparable[-1]["status"] == s["would_status"]
-                                 else ("no live equivalent yet" if not comparable else f"differs: live path reached {comparable[-1]['status']}")})
+                    "agreement": ("the real decision also ended as: " + status_word(comparable[-1]["status"])) if comparable and comparable[-1]["status"] == s["would_status"]
+                                 else ("no real decision like this yet" if not comparable else f"different: the real decision ended as: {status_word(comparable[-1]['status'])}")})
     return {"shadow_agents": sorted(n for n, on in shadow_map().items() if on),
             "shadow_contracts": out, "count": len(out),
-            "note": "Shadow outcomes are recorded for human review only. Nothing a shadow agent 'decides' is ever executed."}
+            "note": "Test-only outcomes are written down for people to review. Nothing a test-only agent decides is ever carried out."}

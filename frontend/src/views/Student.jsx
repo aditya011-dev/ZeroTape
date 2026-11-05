@@ -1,26 +1,21 @@
 import { useMemo, useState } from 'react'
-import {
-  AlertTriangle,
-  CalendarClock,
-  Eye,
-  FileCheck2,
-  GraduationCap,
-  Info,
-  Scale,
-  ShieldCheck,
-  UserCheck,
-} from 'lucide-react'
+import { Eye, Scale } from 'lucide-react'
 import { api, getStudentId, setStudentId } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, StatusChip } from '../components/ui'
 import { ReceiptModal } from '../components/ContractCard'
-import { humanize, plainAction, plainTrait } from '../plain'
+import { plainAction, plainTrait, statusWord } from '../plain'
 import AskPanel from '../components/AskPanel'
+import SeeMore from '../components/SeeMore'
+import { CanDoPanel, StatusLine, WatchesStrip } from '../components/Seamless'
 
-// Student Survival Guide. Identity follows the backend's own convention
-// (see GET /students/{sid}/transparency): the caller identifies with the
+// Student Survival Guide, seamless (beta.17): identity, one status line,
+// then what needs the student (deadline clashes), their status, deadlines,
+// receipts and the appeal route — then what ZeroTape watches and what it
+// can do. Identity follows the backend's own convention (see
+// GET /students/{sid}/transparency): the caller identifies with the
 // X-ZT-Student-Id header; with none set, the demo identity is the first
-// seeded student. The selector below lists the real seeded students from
+// seeded student. The selector lists the real seeded students from
 // GET /students — nothing is hardcoded here.
 
 const BAND_STYLES = {
@@ -47,27 +42,27 @@ const LOAD_LINES = {
   critical: 'Your next two weeks look very heavy.',
 }
 
-// Load meter: a plain gauge (the backend scores load 0–100). The filled
-// part and the marker sit at the real score; the fill colour is the
+// Load meter: a plain chunky gauge (the backend scores load 0–100). The
+// filled part and the marker sit at the real score; the fill colour is the
 // payload's own band, in the console's semantic colours.
 function LoadMeter({ score, band }) {
   const pct = Math.min(100, Math.max(0, Number(score) || 0))
   return (
     <div>
-      <div className="relative pt-1">
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-panel2">
+      <div className="relative pt-1.5">
+        <div className="h-3.5 w-full overflow-hidden rounded-full bg-panel2">
           <div
             className={`h-full rounded-full ${BAND_FILL[band] || BAND_FILL.low}`}
             style={{ width: `${pct}%` }}
           />
         </div>
         <span
-          className="absolute top-0 h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-slate-100 bg-panel shadow"
+          className="absolute top-0 h-5 w-5 -translate-x-1/2 rounded-full border-2 border-slate-100 bg-panel shadow"
           style={{ left: `${pct}%` }}
           aria-hidden="true"
         />
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+      <div className="mt-1.5 flex justify-between text-[10px] text-slate-500">
         <span>0 · light</span>
         <span>100 · very heavy</span>
       </div>
@@ -83,10 +78,16 @@ function daysLeft(due) {
 
 export default function Student() {
   const studentsQ = useApi('/students')
+  const radarQ = useApi('/collision-radar')
   const students = Array.isArray(studentsQ.data) ? studentsQ.data : []
   const [chosen, setChosen] = useState(getStudentId())
   const sid = chosen || students[0]?.id || ''
   const me = students.find((s) => s.id === sid)
+  const tQ = useApi(sid ? `/students/${sid}/transparency` : null)
+
+  const myCollisions = (radarQ.data?.warnings || []).filter((w) => w.student_id === sid)
+  const soonDeadlines = (tQ.data?.deadlines || []).filter((d) => daysLeft(d.due_date) <= 3)
+  const needs = radarQ.data || tQ.data ? myCollisions.length + soonDeadlines.length : 0
 
   function pickStudent(v) {
     setChosen(v)
@@ -94,13 +95,13 @@ export default function Student() {
   }
 
   return (
-    <div className="space-y-4">
-      <Panel title="I am…" icon={UserCheck}>
+    <div className="space-y-5">
+      <Panel title="I am…" kicker="Who you are">
         <PanelState
           loading={studentsQ.loading}
           error={studentsQ.error}
           empty={!studentsQ.loading && !studentsQ.error && students.length === 0}
-          emptyText="The backend returned no students."
+          emptyText="No students were returned."
           onRetry={studentsQ.refresh}
         />
         {students.length > 0 && (
@@ -117,7 +118,7 @@ export default function Student() {
               ))}
             </select>
             <p className="mt-2 text-xs leading-relaxed text-slate-500">
-              Local demo identity: the app tells the backend who you picked, and the backend only
+              For this demo, the app tells the system who you picked, and the system only
               lets a student read their own record. Contact rule:{' '}
               <span className="text-slate-300">
                 students are reached by email only — ZeroTape never calls or texts a student.
@@ -127,24 +128,52 @@ export default function Student() {
         )}
       </Panel>
 
-      {sid && <MyRecord key={sid} sid={sid} alias={me?.alias || sid} />}
-      {sid && <CollisionsPanel sid={sid} />}
-      <AskPanel />
-      <EvidenceExplainer />
+      <StatusLine needs={needs} />
+
+      {sid && (
+        <MyRecord
+          key={sid}
+          sid={sid}
+          alias={me?.alias || sid}
+          tQ={tQ}
+          collisions={myCollisions}
+          radarLoading={radarQ.loading}
+          radarError={radarQ.error}
+          radarRefresh={radarQ.refresh}
+        />
+      )}
+
+      <Panel title="What ZeroTape watches for you" kicker="Always watching">
+        <WatchesStrip />
+      </Panel>
+
+      <CanDoPanel />
+
+      <SeeMore label="Ask a question, and how your work is checked">
+        <AskPanel />
+        <EvidenceExplainer />
+      </SeeMore>
     </div>
   )
 }
 
 // One fetch of the transparency record feeds four panels: status, deadlines,
 // receipts and the appeal form — exactly the data the backend holds for
-// this student, nothing invented.
-function MyRecord({ sid, alias }) {
-  const { data, error, loading, refresh } = useApi(`/students/${sid}/transparency`)
+// this student, nothing invented. Collision warnings sit between status
+// and deadlines: they are the student's needs-you zone.
+function MyRecord({ sid, alias, tQ, collisions, radarLoading, radarError, radarRefresh }) {
+  const { data, error, loading, refresh } = tQ
   const [receiptFor, setReceiptFor] = useState(null)
 
   return (
     <>
       <StatusPanel data={data} error={error} loading={loading} refresh={refresh} sid={sid} />
+      <CollisionsPanel
+        warnings={collisions}
+        loading={radarLoading}
+        error={radarError}
+        refresh={radarRefresh}
+      />
       <DeadlinesPanel data={data} error={error} loading={loading} refresh={refresh} />
       <ReceiptsPanel data={data} error={error} loading={loading} refresh={refresh} onOpen={setReceiptFor} />
       <AppealPanel data={data} error={error} loading={loading} refresh={refresh} alias={alias} />
@@ -164,8 +193,8 @@ function StatusPanel({ data, error, loading, refresh, sid }) {
       const out = await api.post(`/students/${sid}/opt-out`, { on: !data.opt_out.analytics_opt_out })
       setNote(
         out.analytics_opt_out
-          ? 'Opted out: load scoring and the at-risk list now skip you. Your own deadlines, receipts and appeals still work.'
-          : 'Opted back in: the explainable load score covers you again.',
+          ? 'Done: the workload score and the at-risk list now skip you. Your own deadlines, receipts and appeals still work.'
+          : 'You are counted again: the workload score covers you once more.',
       )
       refresh()
     } catch (e) {
@@ -177,13 +206,13 @@ function StatusPanel({ data, error, loading, refresh, sid }) {
 
   const load = data?.load
   return (
-    <Panel title="My status" icon={GraduationCap}>
+    <Panel title="My status" kicker="My status">
       <p className="mb-3 text-xs leading-relaxed text-slate-500">How heavy your workload looks right now.</p>
       <PanelState loading={loading} error={error} empty={!loading && !error && !data} onRetry={refresh} />
       {data && load && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
-            <p className="font-mono text-4xl font-semibold text-slate-50">{load.score}</p>
+            <p className="text-6xl font-semibold leading-none tracking-tight text-slate-50">{load.score}</p>
             <div>
               <span
                 className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${BAND_STYLES[load.band] || BAND_STYLES.low}`}
@@ -204,19 +233,19 @@ function StatusPanel({ data, error, loading, refresh, sid }) {
           <LoadMeter score={load.score} band={load.band} />
           {LOAD_LINES[load.band] && <p className="text-sm text-slate-200">{LOAD_LINES[load.band]}</p>}
           <p className="text-xs leading-relaxed text-slate-500">
-            The load score is an explainable weighted sum —{' '}
-            <span className="font-mono text-slate-400">{load.formula}</span> — using only your
-            deadlines, assessment weights and grade trend. Nothing else about you is ever scored.
+            Your workload score is worked out in the open — {load.formula}. It uses only your
+            deadlines, how much each piece of work is worth, and your grade trend. Nothing else
+            about you is ever scored.
           </p>
           <div className="flex flex-wrap items-center gap-2 border-t border-line/60 pt-3">
             <p className="text-xs text-slate-400">
-              Non-essential analytics:{' '}
+              Counted in non-essential checks:{' '}
               <span className={data.opt_out.analytics_opt_out ? 'text-zt-yellow' : 'text-zt-teal'}>
-                {data.opt_out.analytics_opt_out ? 'opted out' : 'on'}
+                {data.opt_out.analytics_opt_out ? 'no — you asked not to be' : 'yes'}
               </span>
             </p>
             <ActionButton onClick={toggleOptOut} busy={busy} className="ml-auto">
-              {data.opt_out.analytics_opt_out ? 'Opt back in' : 'Opt out of analytics'}
+              {data.opt_out.analytics_opt_out ? 'Count me again' : 'Stop counting me'}
             </ActionButton>
           </div>
           {note && <p className="text-xs leading-relaxed text-slate-400">{note}</p>}
@@ -250,7 +279,7 @@ function StatusPanel({ data, error, loading, refresh, sid }) {
 function DeadlinesPanel({ data, error, loading, refresh }) {
   const deadlines = data?.deadlines || []
   return (
-    <Panel title="My deadlines" icon={CalendarClock}>
+    <Panel title="My deadlines" kicker="My deadlines">
       <p className="mb-3 text-xs leading-relaxed text-slate-500">What&apos;s due, and whether any dates clash.</p>
       <PanelState
         loading={loading}
@@ -268,7 +297,7 @@ function DeadlinesPanel({ data, error, loading, refresh }) {
                 <span className="rounded bg-ink px-2 py-0.5 font-mono text-[11px] text-zt-cyan">{d.module}</span>
                 <span className="text-sm text-slate-200">{d.title}</span>
                 <span className="ml-auto flex items-center gap-2 text-xs text-slate-500">
-                  <span>weight {d.weight_pct}%</span>
+                  <span>worth {d.weight_pct}% of the grade</span>
                   <span
                     className={`font-mono font-semibold ${
                       left < 0 ? 'text-red-300' : left <= 3 ? 'text-zt-yellow' : 'text-slate-300'
@@ -287,11 +316,10 @@ function DeadlinesPanel({ data, error, loading, refresh }) {
   )
 }
 
-function CollisionsPanel({ sid }) {
-  const { data, error, loading, refresh } = useApi('/collision-radar')
-  const mine = (data?.warnings || []).filter((w) => w.student_id === sid)
+function CollisionsPanel({ warnings, loading, error, refresh }) {
+  const mine = warnings || []
   return (
-    <Panel title="Collision warnings" icon={AlertTriangle}>
+    <Panel title="Needs you — dates that clash" kicker="Collision warnings">
       <PanelState
         loading={loading}
         error={error}
@@ -317,8 +345,8 @@ function CollisionsPanel({ sid }) {
               ))}
             </ul>
             <p className="text-xs text-slate-500">
-              Predicted from the deadline calendar plus the explainable load score only — your
-              current load score is <span className="font-mono text-slate-300">{w.load_score}</span>.
+              Worked out from the deadline calendar and your workload score only — your
+              workload score right now is <span className="font-mono text-slate-300">{w.load_score}</span>.
             </p>
           </div>
         ))}
@@ -329,7 +357,7 @@ function CollisionsPanel({ sid }) {
 function ReceiptsPanel({ data, error, loading, refresh, onOpen }) {
   const receipts = data?.receipts || []
   return (
-    <Panel title="My receipts" icon={FileCheck2}>
+    <Panel title="What has happened for you" kicker="My receipts">
       <p className="mb-3 text-xs leading-relaxed text-slate-500">Proof of every decision that affected you.</p>
       <PanelState
         loading={loading}
@@ -349,7 +377,7 @@ function ReceiptsPanel({ data, error, loading, refresh, onOpen }) {
                   onClick={() => onOpen(r.contract_id)}
                   className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-zt-teal/50 hover:text-zt-teal"
                 >
-                  <Eye size={13} /> Full receipt (EN / हिंदी)
+                  <Eye size={13} /> Full receipt (English / हिंदी)
                 </button>
               </div>
               {r.plain_language_receipt && (
@@ -396,7 +424,7 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
   }
 
   return (
-    <Panel title="Appeal a decision" icon={Scale}>
+    <Panel title="Appeal a decision" kicker="Appeal a decision">
       <PanelState
         loading={loading}
         error={error}
@@ -407,9 +435,9 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
       {data && options.length > 0 && (
         <>
           <p className="mb-3 text-xs leading-relaxed text-slate-500">
-            Appeals go to the Courtroom: a fresh-context judge agent re-reads the full audit trail.
-            An overturn is recorded as a learning note for the proposing agent — informational
-            only, never auto-applied.
+            Appeals go to the Courtroom: a judge agent with fresh eyes re-reads the full record.
+            If a decision is overturned, a learning note is written for the agent who suggested
+            it — for information only; it never changes anything on its own.
           </p>
           <form onSubmit={submit} className="space-y-2.5">
             <select
@@ -419,7 +447,7 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
             >
               {options.map((a) => (
                 <option key={a.contract_id} value={a.contract_id}>
-                  {plainAction(a)} · {a.status.toLowerCase()}
+                  {plainAction(a)} · {statusWord(a.status)}
                 </option>
               ))}
             </select>
@@ -440,7 +468,7 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
               <p>
                 Courtroom outcome:{' '}
                 <span className="font-semibold uppercase text-zt-teal">{result.courtroom_review.outcome}</span>
-                {' · '}contract is now <span className="font-mono">{result.status}</span>
+                {' · '}this decision is now <span className="font-medium">{statusWord(result.status)}</span>
               </p>
               <p className="mt-1 text-slate-300">{result.courtroom_review.reasoning}</p>
               {result.learning_note && (
@@ -459,13 +487,14 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
 // sees every decision that affects them under "My receipts" and can appeal.
 function EvidenceExplainer() {
   return (
-    <Panel title="Your work & the Evidence Engine" icon={ShieldCheck}>
+    <Panel title="Your work & the Evidence Engine" kicker="Your work & evidence">
       <p className="text-sm leading-relaxed text-slate-300">
         When your teacher checks class work for similarity, they submit it to the Evidence Engine
         themselves — <span className="text-slate-100">students never upload anything here</span>.
-        The engine reports similarity evidence per method, never a single “copying percentage” and
-        never a verdict; a teacher reads it and decides, often with a short viva where you explain
-        your own work. Every decision that affects you lands under{' '}
+        The engine reports how similar the work looks, one check at a time — never a single
+        “copying percentage” and never a verdict; a teacher reads it and decides, often with a
+        short viva (a brief talk) where you explain your own work. Every decision that affects
+        you lands under{' '}
         <span className="text-slate-100">My receipts</span> above, and you can appeal it from this
         page.
       </p>

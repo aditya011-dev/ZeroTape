@@ -40,7 +40,7 @@ def digest() -> dict:
         "appeals": {"total": total, "overturned": overturned, "upheld": upheld,
                     "overturn_rate": round(overturned / total, 3) if total else 0.0},
         "learning_notes": {"total": notes_total, "by_agent": notes_by_agent,
-                           "policy": "Reviewed, informational only — never auto-applied to agent behaviour."},
+                           "policy": "Checked by a person, for information only — never applied to the agents on its own."},
         "feedback_gate": {"total": sum(feedback.values()), "by_status": feedback,
                           "unreviewed": feedback.get("unreviewed", 0),
                           "reviewed": feedback.get("reviewed", 0)},
@@ -48,5 +48,5 @@ def digest() -> dict:
                                   "pending_drafts": lessons.get("DRAFT", 0),
                                   "approved": lessons.get("APPROVED", 0),
                                   "rejected": lessons.get("REJECTED", 0)},
-        "note": "Deterministic aggregation over stored appeals, feedback and micro-lessons only. No LLM was used and no behaviour changes automatically from this digest.",
+        "note": "Worked out only from stored appeals, feedback and short lessons. No AI wrote this, and nothing about the agents changes on its own because of it.",
     }

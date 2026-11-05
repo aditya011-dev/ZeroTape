@@ -37,21 +37,21 @@ def policy_violations(action: str, params: dict) -> list[dict]:
     if action == "request_tas":
         if int(params.get("tas", 0)) > POLICY["ta_budget_cap"]:
             v.append({"rule": "ta_budget_cap", "severity": "medium",
-                      "reason": f"TA request {params.get('tas')} exceeds cap {POLICY['ta_budget_cap']} per term",
+                      "reason": f"It asks for {params.get('tas')} helper teachers, but the limit is {POLICY['ta_budget_cap']} per term",
                       "fix": {"tas": POLICY["ta_budget_cap"], "weeks": min(int(params.get('weeks', 6)), POLICY["ta_max_weeks"])}})
         if int(params.get("weeks", 0)) > POLICY["ta_max_weeks"]:
             v.append({"rule": "ta_max_weeks", "severity": "low",
-                      "reason": f"Weeks {params.get('weeks')} exceeds max {POLICY['ta_max_weeks']}",
+                      "reason": f"It asks for {params.get('weeks')} weeks of helper teachers, but the limit is {POLICY['ta_max_weeks']} weeks",
                       "fix": {"weeks": POLICY["ta_max_weeks"]}})
     if action == "request_extension":
         if int(params.get("days", 0)) > POLICY["max_extension_days"]:
             v.append({"rule": "max_extension_days", "severity": "medium",
-                      "reason": f"Extension {params.get('days')}d exceeds max {POLICY['max_extension_days']}d",
+                      "reason": f"It asks for {params.get('days')} extra days, but the limit is {POLICY['max_extension_days']} days",
                       "fix": {"days": POLICY["max_extension_days"]}})
     if action in {"spend_budget", "request_budget"}:
         if float(params.get("amount", 0)) > POLICY["budget_threshold_escalate"]:
             v.append({"rule": "budget_threshold_escalate", "severity": "high",
-                      "reason": f"Amount {params.get('amount')} exceeds escalation threshold {POLICY['budget_threshold_escalate']}",
+                      "reason": f"It asks to spend ${params.get('amount')}, which is over the big-spending limit of ${POLICY['budget_threshold_escalate']} — a senior person must decide",
                       "fix": {}})
     return v
 

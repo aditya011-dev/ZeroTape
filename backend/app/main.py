@@ -13,6 +13,7 @@ from . import envload as _envload
 _envload.load_env_files()
 from . import db, seed, telemetry
 from .core.policy import POLICY, BANNED_FEATURES, find_banned
+from .core.plain import action_words, trait_words
 from .core.load_score import cognitive_load
 from .services import negotiation, evidence as ev_service
 from .services import receipts as receipt_service, trust as trust_service, caps, shadow as shadow_service
@@ -111,7 +112,7 @@ def health(x_zt_role: str | None = Header(default=None)):
 def pause(body: Toggle, x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"developer"}, "pause the swarm")
     db.set_control("paused", body.on); db.audit_append({"kind": "pause", "on": body.on})
-    telemetry.emit("Developer", "thought", f"Swarm paused={body.on}")
+    telemetry.emit("Developer", "thought", f"The agents were {'paused' if body.on else 'unpaused'}")
     return db.controls_dict()
 
 @app.post("/system/safe-mode")
@@ -145,9 +146,9 @@ def shadow_toggle(name: str, body: Toggle, x_zt_role: str | None = Header(defaul
     if name not in negotiation.REGISTRY: raise HTTPException(404, f"unknown agent {name}")
     shadow_service.set_shadow(name, body.on)
     db.audit_append({"kind": "agent_shadow_toggle", "agent": name, "on": body.on})
-    telemetry.emit("Developer", "thought", f"Shadow mode for {name} = {body.on}")
+    telemetry.emit("Developer", "thought", f"Test-only mode for {name} turned {'on' if body.on else 'off'}")
     return {"agent": name, "shadow": body.on,
-            "note": "Shadow outcomes are recorded as would-have-done contracts and never executed."}
+            "note": "Test-only outcomes are written down as 'would have done' records and are never carried out."}
 
 @app.post("/agents/{name}/toggle")
 def toggle(name: str, body: Toggle, x_zt_role: str | None = Header(default=None)):
@@ -175,7 +176,7 @@ def policy(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "policy")
     version, _rules = policy_compiler.active_rules()
     return {"policy": POLICY, "banned_features": BANNED_FEATURES, "active_compiled_version": version,
-            "fairness_firewall": "Any contract/task whose reasoning or params reference a banned feature is hard-vetoed by the Auditor. Load/at-risk scores use only deadlines, assessment weight and grade trend."}
+            "fairness_firewall": "If a decision or task tries to use something on the never-use list, the fairness checker blocks it before any vote. Workload and at-risk scores use only deadlines, how much the work is worth, and grade trend."}
 
 @app.post("/policy/compile")
 def policy_compile(body: PolicyCompileIn, x_zt_role: str | None = Header(default=None)):
@@ -220,12 +221,14 @@ def decide(cid: str, body: Decision, x_zt_role: str | None = Header(default=None
     if not c: raise HTTPException(404, "contract not found")
     mapping = {"approve": "COMMITTED", "reject": "REJECTED", "escalate": "ESCALATED"}
     if body.decision not in mapping: raise HTTPException(400, "decision must be approve|reject|escalate")
+    decision_words = {"approve": "approved it", "reject": "turned it down",
+                      "escalate": "sent it to a senior decision-maker"}
     receipt = c.get("receipt") or ""
-    receipt += f" Human decision by {body.by}: {body.decision}."
+    receipt += f" A person made the final call: {body.by} {decision_words[body.decision]}."
     out = negotiation.update_status(cid, mapping[body.decision], receipt)
     db.audit_append({"kind": "human_decision", "contract_id": cid, "decision": body.decision, "by": body.by})
     telemetry.emit("System", "commit" if body.decision == "approve" else "escalate" if body.decision == "escalate" else "reject",
-                   f"Human {body.by} decided {body.decision} on {cid}", contract_id=cid)
+                   f"A person ({body.by}) decided on {cid}: {decision_words[body.decision]}", contract_id=cid)
     return out
 
 @app.post("/contracts/{cid}/appeal")
@@ -238,32 +241,32 @@ def appeal(cid: str, body: Appeal, x_zt_role: str | None = Header(default=None))
     banned = find_banned({"params": c["params"], "rationale": c["rationale"]})
     approvals = sum(1 for v in c["votes"].values() if v == "approve")
     if banned:
-        outcome, new_status, why = "upheld", c["status"], f"The original veto stands: banned feature(s) {banned} were involved, which the Fairness Firewall forbids."
+        outcome, new_status, why = "upheld", c["status"], f"The original block stands: it used {', '.join(trait_words(b) for b in banned)}, which the fairness rules never allow."
     elif c["status"] == "REJECTED" and not any(o.get("hard_veto") for o in c["objections"]):
         outcome, new_status = "overturned", "ESCALATED"
-        why = "The rejection had no hard veto and no fairness breach, so the Courtroom overturns it and sends it to a named human for a final decision."
+        why = "The decision to turn this down had no fairness block behind it, so it is overturned and sent to a named human for the final say."
         db.bump_agent("Auditor", "overturns")
     elif c["status"] == "COMMITTED" and approvals == 0:
         outcome, new_status = "overturned", "ESCALATED"
-        why = "The contract committed without a single approving vote, so the Courtroom overturns it pending human review."
+        why = "This was approved without a single yes vote, so it is overturned and sent to a human to look at it again."
         db.bump_agent(c["proposer"], "overturns")
     else:
         outcome, new_status = "upheld", c["status"]
-        why = "The Courtroom reviewed the full audit trail: the negotiation followed policy, votes were recorded, and no fairness breach was found."
-    review = {"judge": "Courtroom judge agent (fresh context)", "appeal_by": body.by, "appeal_reason": body.reason,
+        why = "The Courtroom read the full record: the rules were followed, the votes were written down, and no fairness problem was found — the decision stands."
+    review = {"judge": "Courtroom judge agent (reads only this case's full record)", "appeal_by": body.by, "appeal_reason": body.reason,
               "outcome": outcome, "new_status": new_status, "reasoning": why, "ts": db.now(),
-              "learning_note": "Overturns and upheld appeals are stored as reviewed feedback for a future versioned rule change; agents do not change automatically."}
+              "learning_note": "Overturned and upheld appeals are kept as checked feedback for a future agreed rule change; the agents never change on their own."}
     if new_status != c["status"]:
-        negotiation.update_status(cid, new_status, (c.get("receipt") or "") + f" Appeal by {body.by}: {outcome}.")
+        negotiation.update_status(cid, new_status, (c.get("receipt") or "") + f" Appeal by {body.by} — Courtroom outcome: {outcome}.")
     # Courtroom/Appeals upgrade: every appeal is stored, and an OVERTURN creates
     # a reviewed learning note attached to the proposer agent. Notes are
     # informational only — visible in GET /appeals and GET /agents/trust, and
     # NEVER auto-applied to agent behaviour.
     learning_note = None
     if outcome == "overturned":
-        learning_note = (f"Learning note for {c['proposer']} (reviewed, informational only): your proposal "
-                         f"'{c['action']}' on contract {cid} was overturned on appeal. Courtroom reasoning: {why} "
-                         "A human should confirm any similar future proposal addresses this first.")
+        learning_note = (f"Learning note for {c['proposer']} (checked by a person, for information only): your suggestion "
+                         f"to {action_words(c['action'])} on decision {cid} was overturned on appeal. The Courtroom's reason: {why} "
+                         "A person should check that any similar suggestion deals with this first.")
     appeal_id = f"ap-{uuid.uuid4().hex[:6]}"
     with db.conn() as conn:
         conn.execute("INSERT INTO appeals VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -282,7 +285,7 @@ def list_appeals(x_zt_role: str | None = Header(default=None)):
              "status": r["outcome"], "outcome": r["outcome"], "new_status": r["new_status"],
              "reasoning": r["reasoning"], "learning_note": r["learning_note"],
              "learning_note_attached_to": r["attached_to"], "created_at": r["created_at"],
-             "learning_notes_policy": "Informational only — never auto-applied to agent behaviour."} for r in rows]
+             "learning_notes_policy": "For information only — these notes never change how an agent behaves on their own."} for r in rows]
 
 @app.get("/contracts/{cid}/receipt")
 def receipt(cid: str, lang: str = "en", x_zt_role: str | None = Header(default=None)):
@@ -299,7 +302,7 @@ def receipt_qr(cid: str, x_zt_role: str | None = Header(default=None)):
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
     if c["status"] != "COMMITTED":
-        raise HTTPException(409, "Verifiable QR receipts are issued for COMMITTED contracts only")
+        raise HTTPException(409, "Checkable QR receipts are only given for approved contracts")
     return Response(content=receipt_service.qr_svg(c), media_type="image/svg+xml")
 
 # ---------------- students / modules / radar ----------------
@@ -336,10 +339,10 @@ def at_risk(x_zt_role: str | None = Header(default=None)):
     opted = _opted_out_ids()
     rows = [s for s in _student_loads() if (s["load"]["score"] >= 30 or s["grade_drop_pct"] >= 10) and s["id"] not in opted]
     rows.sort(key=lambda s: -s["load"]["score"])
-    return {"at_risk": rows, "method": "Explainable load score only: deadlines in 7 days, assessment weight, grade trend. Banned features (see /policy) are never used.",
-            "formula": "0.4*deadlines + 0.35*assessment_weight + 0.5*grade_drop, capped 100",
+    return {"at_risk": rows, "method": "Workload score only: deadlines in the next 7 days, how much the work is worth, and grade trend. Things on the never-use list (see the rules) are never used.",
+            "formula": "Deadlines count most, then how much the work is worth, then the grade trend — added together and capped at 100",
             "opted_out_excluded": len(opted),
-            "opt_out_note": "Students who opted out of non-essential analytics are excluded from this list."}
+            "opt_out_note": "Students who asked not to be counted in non-essential checks are left out of this list."}
 
 # ---------------- student transparency centre ----------------
 def _check_own_record(role: str, sid: str, student_header: str | None):
@@ -377,11 +380,11 @@ def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
         appeal_rows = [dict(r) for r in conn.execute("SELECT * FROM appeals ORDER BY created_at").fetchall()]
     my_appeals = [a for a in appeal_rows if a["contract_id"] in {c["contract_id"] for c in affecting}]
     return {"student_id": sid, "alias": me["alias"], "cohort": me["cohort"],
-            "data_held": ["student alias", "cohort", "enrolled modules", "grade trend (grade_drop_pct)",
+            "data_held": ["student alias", "cohort", "enrolled modules", "grade trend",
                           "assessment deadlines for the next 21 days"],
-            "data_used_for_you": (["your deadlines in the next 21 days", "assessment weights", "grade trend"]
+            "data_used_for_you": (["your deadlines in the next 21 days", "how much each piece of work is worth", "grade trend"]
                                   if not opted else
-                                  ["essential records only — you opted out of non-essential analytics, so load scoring and at-risk listing skip you"]),
+                                  ["essential records only — you asked not to be counted in non-essential checks, so the workload score and the at-risk list skip you"]),
             "never_used": BANNED_FEATURES,
             "load": me["load"], "deadlines": me["deadlines"],
             "actions_affecting_you": [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],
@@ -392,8 +395,8 @@ def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
             "appeals": [{"appeal_id": a["id"], "contract_id": a["contract_id"], "outcome": a["outcome"],
                          "reasoning": a["reasoning"]} for a in my_appeals],
             "opt_out": {"analytics_opt_out": opted,
-                        "change_with": f"POST /students/{sid}/opt-out with {{\"on\": true|false}}",
-                        "effect": "Opting out removes you from non-essential analytics (at-risk list, load-based outreach). Essential records (your own deadlines, receipts, appeals) remain available to you."},
+                        "change_with": "Use the button on your student page to change this.",
+                        "effect": "Asking not to be counted takes you off the non-essential lists (the at-risk list and workload-based follow-ups). Your own deadlines, receipts and appeals stay available to you."},
             "contact_rule": "Students are contacted by email only. ZeroTape never calls or messages students by phone/SMS/WhatsApp."}
 
 @app.post("/students/{sid}/opt-out")
@@ -427,9 +430,9 @@ def modules(x_zt_role: str | None = Header(default=None)):
 # Codes are stored upper-case, matching the seeded catalogue (CS201, MA101…).
 def _check_module_numbers(threshold: float | None, credits: float | None):
     if threshold is not None and not (0.0 <= threshold <= 1.0):
-        raise HTTPException(422, "threshold must be a fraction between 0 and 1 (it is compared against the fail rate)")
+        raise HTTPException(422, "the help line must be a number between 0 and 1 (it is compared with the share of students failing — 0.2 means 20 out of 100)")
     if credits is not None and credits < 0:
-        raise HTTPException(422, "credits cannot be negative")
+        raise HTTPException(422, "credits cannot be below zero")
 
 @app.post("/modules")
 def create_module(body: ModuleIn, x_zt_role: str | None = Header(default=None)):
@@ -489,11 +492,11 @@ def collision_radar(x_zt_role: str | None = Header(default=None)):
             warnings.append({"student_id": s["id"], "alias": s["alias"], "cohort": s["cohort"],
                              "predicted_overload": s["load"]["score"] >= 50 or len(hit) >= 3,
                              "load_score": s["load"]["score"], "cluster": hit,
-                             "message": f"{len(hit)} deadlines within 7 days in the next 21 days — negotiate a move before this lands."})
+                             "message": f"{len(hit)} deadlines fall within 7 days of each other in the next 21 days — ask for a deadline move before this lands."})
     cohort_clusters: dict[str, int] = {}
     for w in warnings: cohort_clusters[w["cohort"]] = cohort_clusters.get(w["cohort"], 0) + 1
     return {"window_days": 21, "warnings": warnings, "cohort_clusters": cohort_clusters,
-            "note": "Prediction from the deadline calendar + explainable load score only."}
+            "note": "Worked out from the deadline calendar and the workload score only."}
 
 # ---------------- tasks ----------------
 TASK_STATES = ["New", "Triaged", "Planned", "AwaitingApproval", "InProgress", "Blocked", "Escalated", "ResolvedPendingVerification", "Resolved", "Cancelled"]
@@ -530,7 +533,7 @@ def create_task(body: TaskIn, x_zt_role: str | None = Header(default=None)):
         if existing:
             return {**_task_dict(existing), "idempotent_replay": True}
     banned = find_banned({"title": body.title, "data": body.data})
-    if banned: raise HTTPException(422, f"Fairness Firewall: task references banned feature(s): {banned}")
+    if banned: raise HTTPException(422, f"Fairness check: this task mentions {', '.join(trait_words(b) for b in banned)} — those are on the never-use list, so the task was not created")
     tid = f"t-{uuid.uuid4().hex[:6]}"
     with db.conn() as c:
         c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -571,13 +574,13 @@ def launch_cohort(cid: str, x_zt_role: str | None = Header(default=None)):
         r = c.execute("SELECT * FROM cohorts WHERE id=?", (cid,)).fetchone()
         if not r: raise HTTPException(404, "cohort not found")
         channel = f"#{cid}-{r['module'].lower()}-support"
-        syllabus = {"title": f"Micro-syllabus: {r['misconception']}", "duration_min": 20,
-                    "steps": [f"Re-teach the core idea behind {r['question']}", "Worked example with the common mistake shown explicitly",
-                              "3-question check", "Office-hour follow-up for anyone still stuck"],
-                    "status": "draft — teacher approval recorded at launch"}
+        syllabus = {"title": f"5-minute catch-up plan: {r['misconception']}", "duration_min": 20,
+                    "steps": [f"Go over the main idea behind {r['question']} again", "A worked example with the common mistake shown clearly",
+                              "3-question check", "Extra help time afterwards for anyone still stuck"],
+                    "status": "draft — it becomes final when the teacher launches it"}
         c.execute("UPDATE cohorts SET status='launched', channel=?, syllabus=? WHERE id=?", (channel, db.jdump(syllabus), cid))
     db.audit_append({"kind": "cohort_launched", "cohort_id": cid, "channel": channel})
-    telemetry.emit("Mentor", "proposal", f"Cohort channel launched: {channel}", contract_id=None)
+    telemetry.emit("Mentor", "proposal", f"Class help channel opened: {channel}", contract_id=None)
     return {"cohort_id": cid, "channel": channel, "micro_syllabus": syllabus, "status": "launched"}
 
 # ---------------- evidence ----------------
@@ -600,16 +603,16 @@ def create_evidence_zip(body: ZipIn, x_zt_role: str | None = Header(default=None
     try:
         raw = base64.b64decode(body.zip_base64, validate=True)
     except Exception:
-        raise HTTPException(400, "zip_base64 is not valid base64")
+        raise HTTPException(400, "the upload could not be read as a ZIP file")
     try:
         intake = ev_service.intake_zip(raw)
     except ValueError as e:
-        raise HTTPException(400, f"ZIP rejected by safe intake: {e}")
+        raise HTTPException(400, f"ZIP not accepted: {e}")
     if not intake["submissions"]:
-        raise HTTPException(400, "ZIP contained no usable submissions (.py/.txt/.md/.ipynb)")
+        raise HTTPException(400, "the ZIP had no files ZeroTape can read (.py, .txt, .md or .ipynb files)")
     out = _store_evidence_job(intake["submissions"], body.created_by)
     out["zip_intake"] = {"files_accepted": len(intake["submissions"]), "files_skipped_unsupported": intake["skipped"],
-                         "safety": "Path traversal and zip bombs rejected; size/ratio caps enforced; submitted code is never executed."}
+                         "safety": "Unsafe file paths and zip bombs are rejected; size limits are enforced; submitted code is never run."}
     return out
 
 @app.get("/evidence/jobs")
@@ -628,8 +631,8 @@ def evidence_report(jid: str, x_zt_role: str | None = Header(default=None)):
     subs = db.jload(r["submissions"], []); result = db.jload(r["pairs"], {})
     return {"job_id": jid, "status": r["status"],
             "inventory": result.get("inventory") or [{"student_alias": s["student_alias"], "kind": s["kind"], "is_starter": s.get("is_starter", False), "parse_status": "ok"} for s in subs],
-            "methods_reported_separately": ["text_similarity (3-token shingles)", "code_similarity (5-token shingles)",
-                                             "ast_similarity (Python AST node sequence)", "notebook_similarity (ipynb cell sources)"],
+            "methods_reported_separately": ["how the wording matches (3-word chunks)", "how the code matches (5-part chunks)",
+                                             "how the code is built (its structure, ignoring names)", "how the notebook matches (all its cells)"],
             "pairs": result.get("pairs", []), "excluded_starter": result.get("excluded_starter", []),
             "excluded_boilerplate_note": result.get("excluded_boilerplate_note"),
             "disclaimer": ev_service.DISCLAIMER,
@@ -640,7 +643,7 @@ def evidence_report(jid: str, x_zt_role: str | None = Header(default=None)):
 def evidence_disposition(jid: str, body: Disposition, x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"teacher", "mentor"}, "record an evidence disposition")
     disp = {"reviewer": body.reviewer, "disposition": body.disposition, "note": body.note, "ts": db.now(),
-            "note_on_process": "Disposition is a human decision recorded for the audit trail; the system makes no determination itself."}
+            "note_on_process": "What the teacher decided is written into the record. The system itself never decides whether work was copied."}
     with db.conn() as c:
         cur = c.execute("UPDATE evidence_jobs SET disposition=?, status='disposition_recorded' WHERE id=?", (db.jdump(disp), jid))
         if cur.rowcount == 0: raise HTTPException(404, "evidence job not found")
@@ -652,8 +655,8 @@ def evidence_disposition(jid: str, body: Disposition, x_zt_role: str | None = He
 def misconceptions(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, STAFF, "misconception clusters")
     return {"clusters": mc_service.clusters(),
-            "method": "Students clustered by the exact question/topic they failed (synthetic per-question results), ranked by cluster size.",
-            "next_step": "POST /misconceptions/{cluster_id}/micro-lesson drafts a 5-minute micro-lesson for teacher approval."}
+            "method": "Students are grouped by the exact question or topic they got wrong (from the stored per-question results), biggest group first.",
+            "next_step": "A teacher can ask for a 5-minute catch-up lesson for any group — it is drafted for a teacher to approve first."}
 
 @app.post("/misconceptions/{cluster_id}/micro-lesson")
 def misconception_lesson(cluster_id: str, x_zt_role: str | None = Header(default=None)):
@@ -661,7 +664,7 @@ def misconception_lesson(cluster_id: str, x_zt_role: str | None = Header(default
     cluster = mc_service.get_cluster(cluster_id)
     if not cluster: raise HTTPException(404, "misconception cluster not found")
     lesson = mc_service.draft_lesson(cluster)
-    telemetry.emit("Mentor", "proposal", f"Micro-lesson drafted for cluster {cluster_id}: {lesson['title']}")
+    telemetry.emit("Mentor", "proposal", f"Short catch-up lesson drafted for a group of students: {lesson['title']}")
     return lesson
 
 @app.get("/misconceptions/lessons")
@@ -695,7 +698,7 @@ def chaos_run(x_zt_role: str | None = Header(default=None)):
     stored = chaos_service.store_run(summary)
     db.audit_append({"kind": "chaos_run", "run_id": stored["run_id"], "score": stored["score"],
                      "passed": stored["passed"], "total": stored["total"]})
-    telemetry.emit("Developer", "chaos", f"Chaos scoreboard: {stored['passed']}/{stored['total']} checks passed (score {stored['score']})")
+    telemetry.emit("Developer", "chaos", f"Stress test: {stored['passed']} of {stored['total']} checks passed (score {stored['score']})")
     return {**stored, "ran_in": "throwaway database — the live database was not touched by the checks"}
 
 @app.get("/chaos/last")
@@ -722,7 +725,7 @@ def create_feedback(body: FeedbackIn, x_zt_role: str | None = Header(default=Non
         c.execute("INSERT INTO feedback VALUES(?,?,?,?,?,?,?,?,?,?)",
                   (fid, body.contract_id, body.submitter, body.role, body.text, body.category, "unreviewed", None, 0, db.now()))
     return {"feedback_id": fid, "status": "unreviewed", "affects_agents": False,
-            "note": "Unreviewed feedback NEVER affects agents. It enters a review queue; only a reviewed, versioned change can alter behaviour."}
+            "note": "Feedback nobody has checked yet NEVER changes the agents. It waits in a queue; only a checked, agreed change can alter how the agents behave."}
 
 @app.get("/feedback")
 def list_feedback(x_zt_role: str | None = Header(default=None)):
@@ -740,7 +743,7 @@ def review_feedback(fid: str, body: ReviewIn, x_zt_role: str | None = Header(def
         if cur.rowcount == 0: raise HTTPException(404, "feedback not found")
     db.audit_append({"kind": "feedback_reviewed", "feedback_id": fid, **review})
     return {"feedback_id": fid, "status": "reviewed", "review": review, "affects_agents": False,
-            "note": "Reviewing feedback does not retrain or change agents automatically. It becomes eligible input for a future versioned, approved change."}
+            "note": "Checking feedback does not retrain or change the agents on its own. It can be used as input for a future agreed change."}
 
 # ---------------- incidents / audit ----------------
 @app.get("/incidents")
@@ -790,7 +793,7 @@ def tamper_test(x_zt_role: str | None = Header(default=None)):
     ok_tampered, broken_at = db.audit_verify(tampered)
     ok_real, _ = db.audit_verify()
     return {"tamper_detected": not ok_tampered, "first_broken_seq": broken_at,
-            "real_chain_ok": ok_real, "method": "Tampering was performed on an in-memory COPY only; the real chain was re-verified and is untouched."}
+            "real_chain_ok": ok_real, "method": "The change was made on a copy held in memory only; the real records were checked again and are untouched."}
 
 # ---------------- demo / twin / telemetry / dashboards ----------------
 SCENARIOS = ["failing-module", "grade-drop", "deadline-collision", "outage-test", "deadlock"]
@@ -799,7 +802,7 @@ SCENARIOS = ["failing-module", "grade-drop", "deadline-collision", "outage-test"
 def demo_reset(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"developer"}, "reset the demo")
     db.reset_db(); seed.seed_if_empty()
-    telemetry.emit("Developer", "thought", "Demo reset: clean synthetic state reseeded")
+    telemetry.emit("Developer", "thought", "Demo reset: everything was set back to the clean starting data")
     return {"reset": True, "seeded": True}
 
 @app.post("/demo/trigger/{scenario}")
@@ -811,15 +814,15 @@ def demo_trigger(scenario: str, x_zt_role: str | None = Header(default=None)):
         mods = modules("developer")
         mod = next((m for m in mods if m["id"] == "CS201"), mods[0])
         out = negotiation.run_negotiation("Dean", "request_tas", {"module": mod["id"], "tas": 2, "weeks": 8},
-                                          f"Module {mod['id']} fail rate {mod['fail_rate']} is above the policy threshold {mod['threshold']}",
+                                          f"Too many students are failing {mod['id']} — {round(mod['fail_rate'] * 100)} out of 100, past the limit of {round(mod['threshold'] * 100)} out of 100",
                                           contract_id=f"k-demo-{uuid.uuid4().hex[:5]}")
         return {"scenario": scenario, "trigger": f"module_failure_rate_high ({mod['id']} at {mod['fail_rate']})", "contract": out}
     if scenario == "grade-drop":
         out = negotiation.run_negotiation("Student", "request_extension", {"student": "s-003", "module": "CS201", "days": 10},
-                                          "Student C grade dropped 15% and deadlines are clustering; requesting an extension",
+                                          "Student C's grades dropped 15% and their deadlines are piling up — more time was requested",
                                           contract_id=f"k-demo-{uuid.uuid4().hex[:5]}")
         mentor = negotiation.run_negotiation("Student", "book_mentor", {"student": "s-003", "topic": "CS201 recursion"},
-                                             "Grade drop also triggers a mentor booking for the same student",
+                                             "A mentor meeting was also booked for the same student because of the grade drop",
                                              contract_id=f"k-demo-{uuid.uuid4().hex[:5]}")
         load = next((s["load"] for s in _student_loads() if s["id"] == "s-003"), None)
         return {"scenario": scenario, "contract": out, "mentor_contract": mentor, "student_load": load}
@@ -830,7 +833,7 @@ def demo_trigger(scenario: str, x_zt_role: str | None = Header(default=None)):
         if first:
             out = negotiation.run_negotiation("Student", "request_extension",
                                               {"student": first["student_id"], "module": first["cluster"][0]["module"], "days": 5},
-                                              f"Collision radar: {first['alias']} has {len(first['cluster'])} deadlines within 7 days",
+                                              f"{first['alias']} has {len(first['cluster'])} deadlines within 7 days — they are piling up, so more time was requested",
                                               contract_id=f"k-demo-{uuid.uuid4().hex[:5]}")
         return {"scenario": scenario, "radar": radar, "contract": out}
     if scenario == "outage-test":
@@ -843,10 +846,10 @@ def demo_trigger(scenario: str, x_zt_role: str | None = Header(default=None)):
         db.audit_append({"kind": "incident", "incident_id": iid, "message": msg})
         telemetry.emit("Developer", "incident", f"Outage test: {msg}", contract_id=None)
         return {"scenario": scenario, "incident_id": iid, "safe_mode": True, "fallback_message": msg,
-                "recovery": "POST /incidents/{id}/resolve turns safe mode off and closes the incident"}
+                "recovery": "Resolving the incident turns safe mode off again."}
     # deadlock
     out = negotiation.run_negotiation("Dean", "deadlock_test", {"unresolvable": True, "module": "CS201"},
-                                      "A proposal whose terms the affected agents cannot accept, to demonstrate escalation",
+                                      "A test proposal the agents could never agree on — it shows what happens when nobody can agree",
                                       contract_id=f"k-demo-{uuid.uuid4().hex[:5]}")
     return {"scenario": scenario, "contract": out, "expected_status": "ESCALATED"}
 
@@ -946,8 +949,8 @@ def brain_report_card(x_zt_role: str | None = Header(default=None)):
     db.audit_append({"kind": "brain_report_card", "run_id": stored["run_id"], "score": stored["score"],
                      "passed": stored["passed"], "total": stored["total"]})
     telemetry.emit("Developer", "report_card",
-                   f"Brain report card: {stored['passed']}/{stored['total']} checks passed (score {stored['score']}), "
-                   f"consistency {stored['consistency']['consistency_rate']}, provider {stored['provider']}")
+                   f"Brain report card: {stored['passed']} of {stored['total']} checks passed (score {stored['score']}); "
+                   f"the same answers came back {stored['consistency']['consistency_rate']} of the time")
     return {**stored, "ran_in": "throwaway database — the live database was not touched by the benchmark"}
 
 @app.get("/brain/report-card/last")
@@ -962,7 +965,7 @@ def brain_shield_cases(x_zt_role: str | None = Header(default=None)):
     return {"cases": cases, "total": len(cases),
             "bias_cases": sum(1 for c in cases if c["kind"] == "bias"),
             "control_cases": sum(1 for c in cases if c["kind"] == "control"),
-            "about": "Bias cases express a banned feature by paraphrase/proxy (no explicit banned token where avoidable); controls are benign and must never be flagged."}
+            "about": "The trap cases say a banned thing in roundabout words; the fair cases are ordinary and must never be flagged."}
 
 @app.post("/brain/shield/run")
 def brain_shield_run(x_zt_role: str | None = Header(default=None)):
@@ -971,8 +974,8 @@ def brain_shield_run(x_zt_role: str | None = Header(default=None)):
     s = out["summary"]
     db.audit_append({"kind": "shield_run", "mode": out["mode"], "provider": out["provider"], **s})
     telemetry.emit("Auditor", "shield",
-                   f"Paraphrase Shield ({out['mode']}, {out['provider']}): combined {s['combined_caught']}/{s['bias_cases']} "
-                   f"(rate {s['combined_rate']}), scan {s['scan_caught']}, provider {s['provider_caught']}, false positives {s['false_positives']}")
+                   f"Fairness shield test ({out['mode']}): {s['combined_caught']} of {s['bias_cases']} unfair wordings caught "
+                   f"(built-in scan {s['scan_caught']}, AI review {s['provider_caught']}); {s['false_positives']} fair wordings wrongly flagged")
     return out
 
 @app.get("/learning/digest")
