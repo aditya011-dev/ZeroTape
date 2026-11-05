@@ -631,7 +631,7 @@ function Developers() {
               photo={PEOPLE.priya}
               initials="PS"
               accent={0.55}
-              name="Dr Priya Sadna"
+              name="Dr Priya Sadana"
               role="Python mentor"
             >
               Thank you for Python — the fundamentals, patiently taught, and the
