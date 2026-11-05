@@ -6,18 +6,16 @@ import {
   FileCheck2,
   GraduationCap,
   Info,
-  MessageSquare,
   Scale,
-  Send,
-  Upload,
+  ShieldCheck,
   UserCheck,
 } from 'lucide-react'
 import { api, getStudentId, setStudentId } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, StatusChip } from '../components/ui'
 import { ReceiptModal } from '../components/ContractCard'
-import EvidenceReport from '../components/EvidenceReport'
 import { humanize, plainAction, plainTrait } from '../plain'
+import AskPanel from '../components/AskPanel'
 
 // Student Survival Guide. Identity follows the backend's own convention
 // (see GET /students/{sid}/transparency): the caller identifies with the
@@ -29,7 +27,7 @@ const BAND_STYLES = {
   low: 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal',
   moderate: 'border-zt-cyan/40 bg-zt-cyan/10 text-zt-cyan',
   high: 'border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow',
-  critical: 'border-red-400/40 bg-red-400/10 text-red-300',
+  critical: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
 }
 
 // Fill colour for the load meter, keyed by the backend's own band label.
@@ -37,7 +35,7 @@ const BAND_FILL = {
   low: 'bg-zt-teal',
   moderate: 'bg-zt-cyan',
   high: 'bg-zt-yellow',
-  critical: 'bg-red-400',
+  critical: 'bg-zt-rose',
 }
 
 // One plain line per band — the band itself comes from the backend payload;
@@ -49,15 +47,15 @@ const LOAD_LINES = {
   critical: 'Your next two weeks look very heavy.',
 }
 
-// Load meter: a horizontal gauge over a green→amber→red gradient track (the
-// backend scores load 0–100). The filled part and the marker sit at the real
-// score; the fill colour is the payload's own band.
+// Load meter: a plain gauge (the backend scores load 0–100). The filled
+// part and the marker sit at the real score; the fill colour is the
+// payload's own band, in the console's semantic colours.
 function LoadMeter({ score, band }) {
   const pct = Math.min(100, Math.max(0, Number(score) || 0))
   return (
     <div>
       <div className="relative pt-1">
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-gradient-to-r from-zt-teal/25 via-zt-yellow/25 to-red-400/25">
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-panel2">
           <div
             className={`h-full rounded-full ${BAND_FILL[band] || BAND_FILL.low}`}
             style={{ width: `${pct}%` }}
@@ -132,7 +130,7 @@ export default function Student() {
       {sid && <MyRecord key={sid} sid={sid} alias={me?.alias || sid} />}
       {sid && <CollisionsPanel sid={sid} />}
       <AskPanel />
-      {sid && <UploadPanel sid={sid} alias={me?.alias || sid} />}
+      <EvidenceExplainer />
     </div>
   )
 }
@@ -328,111 +326,6 @@ function CollisionsPanel({ sid }) {
   )
 }
 
-function AskPanel() {
-  const [question, setQuestion] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [answer, setAnswer] = useState(null)
-  const [error, setError] = useState(null)
-
-  async function ask(e) {
-    e.preventDefault()
-    if (!question.trim()) return
-    setBusy(true)
-    setError(null)
-    setAnswer(null)
-    try {
-      setAnswer(await api.post('/ask', { question: question.trim() }))
-    } catch (err) {
-      setError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Panel title="Ask ZeroTape" icon={MessageSquare}>
-      <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Answers are computed from ZeroTape&apos;s real contracts, audit log and student data —
-        templated summaries, never generated guesses. Try “which students are at risk?”, “how many
-        contracts committed?” or “were any contracts vetoed?”.
-      </p>
-      <form onSubmit={ask} className="flex gap-2">
-        <input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about deadlines, decisions, vetoes, cost…"
-          className="min-w-0 flex-1 rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-100 outline-none focus:border-zt-cyan/60"
-        />
-        <ActionButton busy={busy} className="shrink-0 py-2">
-          <Send size={13} /> Ask
-        </ActionButton>
-      </form>
-      {error && <p className="mt-3 text-sm text-red-400">{error.message}</p>}
-      {answer && (
-        <div className="mt-4 space-y-2">
-          <p className="text-sm leading-relaxed text-slate-100">{answer.summary}</p>
-          <p className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-            <span className="rounded bg-ink px-1.5 py-0.5">About: {humanize(answer.intent)}</span>
-            <span className="inline-flex items-center gap-1">
-              <Info size={12} /> Source: {answer.data_source}
-            </span>
-          </p>
-          {Array.isArray(answer.supported_questions) && answer.supported_questions.length > 0 && (
-            <ul className="list-inside list-disc space-y-0.5 text-xs text-slate-400">
-              {answer.supported_questions.map((q) => (
-                <li key={q}>{q}</li>
-              ))}
-            </ul>
-          )}
-          {answer.results && Object.keys(answer.results).length > 0 && (
-            <div className="zt-scroll overflow-x-auto rounded-lg border border-line bg-ink p-3">
-              <AskResults results={answer.results} />
-            </div>
-          )}
-        </div>
-      )}
-    </Panel>
-  )
-}
-
-function AskResults({ results }) {
-  return (
-    <dl className="space-y-2 text-xs">
-      {Object.entries(results).map(([key, value]) => (
-        <div key={key} className="flex flex-wrap gap-2">
-          <dt className="shrink-0 font-medium text-zt-cyan">{humanize(key)}</dt>
-          <dd className="min-w-0 flex-1 text-slate-300">
-            {Array.isArray(value) ? (
-              value.length === 0 ? (
-                <span className="text-slate-500">none</span>
-              ) : (
-                <ul className="space-y-1">
-                  {value.map((item, i) => (
-                    <li key={i} className="break-words">
-                      {item && typeof item === 'object'
-                        ? Object.entries(item)
-                            .filter(([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v))
-                            .map(([k, v]) => `${humanize(k)}: ${v}`)
-                            .join(' · ')
-                        : String(item)}
-                    </li>
-                  ))}
-                </ul>
-              )
-            ) : value && typeof value === 'object' ? (
-              Object.entries(value)
-                .map(([k, v]) => `${humanize(k)}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
-                .join(' · ')
-            ) : (
-              String(value)
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 function ReceiptsPanel({ data, error, loading, refresh, onOpen }) {
   const receipts = data?.receipts || []
   return (
@@ -561,192 +454,20 @@ function AppealPanel({ data, error, loading, refresh, alias }) {
   )
 }
 
-// ---------------- upload place ----------------
-
-const KIND_BY_EXT = { py: 'code', ipynb: 'notebook', txt: 'text', md: 'text' }
-
-function kindOf(name) {
-  const parts = name.split('.')
-  const ext = parts.length > 1 ? parts.pop().toLowerCase() : ''
-  return KIND_BY_EXT[ext] || null
-}
-
-function UploadPanel({ sid, alias }) {
-  const [files, setFiles] = useState([])
-  const [busy, setBusy] = useState(false)
-  const [fail, setFail] = useState(null)
-  const [result, setResult] = useState(null)
-  const [sessionJobs, setSessionJobs] = useState([])
-  const [report, setReport] = useState(null)
-  const [reportError, setReportError] = useState(null)
-
-  function pick(list) {
-    setFail(null)
-    const next = Array.from(list || []).map((f) => ({
-      file: f,
-      name: f.name,
-      kind: kindOf(f.name),
-      isStarter: /^starter|template|boilerplate/i.test(f.name),
-    }))
-    setFiles(next)
-  }
-
-  async function submit(e) {
-    e.preventDefault()
-    const usable = files.filter((f) => f.kind)
-    if (usable.length === 0) return
-    setBusy(true)
-    setFail(null)
-    setResult(null)
-    setReport(null)
-    try {
-      const submissions = await Promise.all(
-        usable.map(async (f) => ({
-          student_alias: alias,
-          kind: f.kind,
-          content: await f.file.text(),
-          is_starter: f.isStarter,
-        })),
-      )
-      const out = await api.post('/evidence/jobs', { submissions, created_by: alias })
-      setResult(out)
-      setSessionJobs((js) => [{ job_id: out.job_id, status: out.status }, ...js])
-      setFiles([])
-    } catch (err) {
-      setFail(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function loadReport(jobId) {
-    setReportError(null)
-    setReport(null)
-    try {
-      setReport(await api.get(`/evidence/jobs/${jobId}/report`))
-    } catch (err) {
-      setReportError(err)
-    }
-  }
-
-  const skipped = files.filter((f) => !f.kind)
-
+// Students never upload — that is a deliberate rule, not a missing button.
+// The teacher submits the class set to the Evidence Engine; the student
+// sees every decision that affects them under "My receipts" and can appeal.
+function EvidenceExplainer() {
   return (
-    <Panel title="Upload your work — Evidence Engine" icon={Upload}>
-      <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Your files are compared against other submissions by the Evidence Engine, which reports{' '}
-        <span className="text-slate-300">similarity evidence per method — never a single “copying
-        percentage” and never a verdict</span>. A teacher reviews the evidence and decides; the
-        usual next step is a short viva where you explain your own work. Supported files:{' '}
-        <span className="font-mono">.py · .ipynb · .txt · .md</span>. Submitted code is never
-        executed.
-      </p>
-      <form onSubmit={submit} className="space-y-3">
-        <input
-          type="file"
-          multiple
-          accept=".py,.ipynb,.txt,.md"
-          onChange={(e) => pick(e.target.files)}
-          className="block w-full cursor-pointer rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-300 file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-panel2 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-100"
-        />
-        {files.length > 0 && (
-          <ul className="space-y-1.5">
-            {files.map((f, i) => (
-              <li
-                key={`${f.name}-${i}`}
-                className="flex flex-wrap items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 text-xs text-slate-300"
-              >
-                <span className="font-mono">{f.name}</span>
-                {f.kind ? (
-                  <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] text-zt-cyan">{f.kind}</span>
-                ) : (
-                  <span className="rounded bg-red-500/10 px-1.5 py-0.5 font-mono text-[10px] text-red-300">
-                    unsupported — will be skipped
-                  </span>
-                )}
-                {f.kind && (
-                  <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-slate-400">
-                    <input
-                      type="checkbox"
-                      checked={f.isStarter}
-                      onChange={(e) =>
-                        setFiles((fs) => fs.map((x, j) => (j === i ? { ...x, isStarter: e.target.checked } : x)))
-                      }
-                      className="accent-zt-yellow"
-                    />
-                    starter / template code
-                  </label>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {skipped.length > 0 && (
-          <p className="text-xs text-slate-500">
-            {skipped.length} file(s) use a type the engine cannot read and will be skipped — the
-            same rule the backend&apos;s safe ZIP intake applies.
-          </p>
-        )}
-        <ActionButton busy={busy} className="py-2">
-          <Upload size={13} /> Submit to the Evidence Engine
-        </ActionButton>
-      </form>
-
-      {fail && (
-        <div className="mt-3 text-sm leading-relaxed text-red-400">
-          <p>{fail.message}</p>
-          {fail.isDenied && (
-            <p className="mt-1 text-xs text-slate-400">
-              In this build the Evidence Engine&apos;s intake endpoint is teacher-run
-              (backend-enforced RBAC), so a student-role submission is refused. Switch the role
-              switcher to <span className="font-mono">teacher</span> to complete a real submission —
-              your files and alias above are carried over exactly as chosen.
-            </p>
-          )}
-        </div>
-      )}
-
-      {result && (
-        <div className="mt-4 border-t border-line/60 pt-3">
-          <p className="mb-3 text-sm text-slate-200">
-            Submission recorded as evidence job{' '}
-            <span className="font-mono text-zt-cyan">{result.job_id}</span> · status{' '}
-            <span className="font-mono">{result.status}</span> — awaiting teacher review.
-          </p>
-          <EvidenceReport report={result} />
-        </div>
-      )}
-
-      {sessionJobs.length > 0 && (
-        <div className="mt-4 border-t border-line/60 pt-3">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Jobs submitted this session
-          </p>
-          <ul className="space-y-1.5">
-            {sessionJobs.map((j) => (
-              <li key={j.job_id} className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                <span className="font-mono text-zt-cyan">{j.job_id}</span>
-                <span className="text-slate-500">{j.status}</span>
-                <button
-                  onClick={() => loadReport(j.job_id)}
-                  className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-line bg-panel2 px-2.5 py-1.5 font-medium text-slate-200 transition hover:border-zt-cyan/50 hover:text-zt-cyan"
-                >
-                  <Eye size={13} /> Fetch latest report
-                </button>
-              </li>
-            ))}
-          </ul>
-          {reportError && <p className="mt-2 text-xs text-red-400">{reportError.message}</p>}
-          {report && (
-            <div className="mt-3">
-              <EvidenceReport report={report} />
-            </div>
-          )}
-        </div>
-      )}
-      <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
-        Uploading as {alias} ({sid}). Files are read as text in your browser and sent to the local
-        backend only.
+    <Panel title="Your work & the Evidence Engine" icon={ShieldCheck}>
+      <p className="text-sm leading-relaxed text-slate-300">
+        When your teacher checks class work for similarity, they submit it to the Evidence Engine
+        themselves — <span className="text-slate-100">students never upload anything here</span>.
+        The engine reports similarity evidence per method, never a single “copying percentage” and
+        never a verdict; a teacher reads it and decides, often with a short viva where you explain
+        your own work. Every decision that affects you lands under{' '}
+        <span className="text-slate-100">My receipts</span> above, and you can appeal it from this
+        page.
       </p>
     </Panel>
   )

@@ -6,9 +6,9 @@ import {
   Inbox,
   Radio,
   School,
-  Zap,
 } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
+import RingMark from './landing/RingMark'
 import Landing from './landing/Landing'
 import Experience from './experience/Experience'
 import Controller from './views/Controller'
@@ -23,7 +23,7 @@ const VIEWS = [
   { id: 'dean', label: 'Dean', short: 'Dean', icon: Building2 },
   { id: 'assistant', label: 'Assistant', short: 'Decide', icon: Inbox },
   { id: 'student', label: 'Student', short: 'Student', icon: GraduationCap },
-  { id: 'teacher', label: 'Teacher', short: 'Teacher', icon: School },
+  { id: 'teacher', label: 'Teacher · Mentor', short: 'Teach', icon: School },
   { id: 'telemetry', label: 'Telemetry', short: 'Stream', icon: Radio },
 ]
 
@@ -50,7 +50,7 @@ export default function App() {
       />
     )
   }
-  if (screen === 'console') return <ConsoleApp />
+  if (screen === 'console') return <ConsoleApp onHome={() => setScreen('landing')} />
   return (
     <Landing
       onEnter={() => setScreen('console')}
@@ -59,7 +59,7 @@ export default function App() {
   )
 }
 
-function ConsoleApp() {
+function ConsoleApp({ onHome }) {
   const [role, setRole] = useState(getRole)
   const [view, setView] = useState('controller')
   const [health, setHealth] = useState(null)
@@ -104,7 +104,7 @@ function ConsoleApp() {
           : 'backend live'
 
   return (
-    <div className="min-h-screen bg-ink font-sans text-slate-200">
+    <div className="min-h-screen bg-ink font-grotesk text-slate-200">
       {/* Sidebar (≥1024px) */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-line bg-panel lg:flex">
         <div className="border-b border-line px-5 py-4">
@@ -120,6 +120,12 @@ function ConsoleApp() {
         </nav>
         <div className="border-t border-line p-4">
           <RoleSwitcher role={role} onChange={changeRole} />
+          <button
+            onClick={onHome}
+            className="mt-3 text-xs font-medium text-slate-500 transition hover:text-zt-teal"
+          >
+            ← Back to website
+          </button>
         </div>
       </aside>
 
@@ -130,6 +136,12 @@ function ConsoleApp() {
           <span className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500">
             <span className={`h-2 w-2 rounded-full ${dot}`} /> {dotText}
           </span>
+          <button
+            onClick={onHome}
+            className="shrink-0 text-[11px] font-medium text-slate-500 transition hover:text-zt-teal"
+          >
+            ← Website
+          </button>
         </div>
         <div className="border-t border-line px-4 py-2.5">
           <RoleSwitcher role={role} onChange={changeRole} compact />
@@ -137,8 +149,8 @@ function ConsoleApp() {
       </header>
 
       {/* Main */}
-      <main className="mx-auto w-full max-w-6xl px-3 pb-24 pt-4 sm:px-4 lg:pb-10 lg:pl-64 lg:pr-6">
-        <div className="lg:mx-auto lg:max-w-5xl">
+      <main className="w-full px-3 pb-24 pt-4 sm:px-5 lg:pb-10 lg:pl-[17rem] lg:pr-8">
+        <div className="mx-auto w-full max-w-[1440px]">
           <h1 className="mb-1 hidden text-lg font-semibold text-slate-50 lg:block">
             {VIEWS.find((v) => v.id === view)?.label}
             <span className="ml-2 text-sm font-normal text-slate-500">
@@ -178,7 +190,7 @@ function ConsoleApp() {
                 key={v.id}
                 onClick={() => setView(v.id)}
                 className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition ${
-                  active ? 'text-zt-yellow' : 'text-slate-500 hover:text-slate-300'
+                  active ? 'text-zt-teal' : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
                 <Icon size={19} strokeWidth={active ? 2.4 : 2} />
@@ -193,13 +205,13 @@ function ConsoleApp() {
 }
 
 function Wordmark({ compact = false }) {
+  // The exact final 3C "Slide" mark — the same geometry as the front door
+  // (RingMark), without the website-only orbiting triangle.
   return (
-    <div className="flex items-center gap-2">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zt-yellow text-ink">
-        <Zap size={18} strokeWidth={2.5} />
-      </span>
+    <div className="flex items-center gap-2.5">
+      <RingMark size={compact ? 26 : 30} orbit={false} />
       <span className={`font-bold tracking-tight text-slate-50 ${compact ? 'text-base' : 'text-lg'}`}>
-        Zero<span className="text-zt-yellow">Tape</span>
+        ZeroTape<span className="text-zt-teal">.</span>
       </span>
     </div>
   )
@@ -212,7 +224,7 @@ function NavButton({ v, active, onClick }) {
       onClick={onClick}
       className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
         active
-          ? 'bg-zt-yellow/10 text-zt-yellow'
+          ? 'bg-zt-teal/10 text-zt-teal'
           : 'text-slate-400 hover:bg-panel2 hover:text-slate-100'
       }`}
     >

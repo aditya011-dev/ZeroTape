@@ -5,7 +5,7 @@ import { Panel, PanelState, fmtTs } from '../components/ui'
 const KIND_STYLES = {
   proposal: 'text-zt-cyan',
   objection: 'text-orange-300',
-  counter: 'text-violet-300',
+  counter: 'text-slate-100',
   vote: 'text-slate-300',
   commit: 'text-zt-teal',
   reject: 'text-red-300',
