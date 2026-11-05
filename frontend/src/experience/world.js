@@ -37,8 +37,8 @@ const CORE_HOME_Y = [0.62, 0.18, -0.3, 0.82, -0.68, 0.4]
 
 const ROPE_TOP = 1.62
 const ROPE_BOT = -1.78
-const ROPE_R = 0.175
-const TWIST = 2.4
+const ROPE_R = 0.2 // beta.10: wider column — air (darkness) between the ropes
+const TWIST = 2.05 // beta.10: longer, looser braid pitch, like hair in water
 const SPIN_SPEED = 0.055
 const HALF_H = 1.18
 
@@ -140,16 +140,21 @@ function buildStrandData(brain, W, H) {
   // wire. `bandHalf` is the band's half-width in world units; callers
   // scale it by zl.s so the band keeps its proportion to the letter
   // at every viewport size.
-  const zFor = (s, bandHalf) => {
+  // A point ON the letter at arc parameter s, in a fixed lane
+  // (perpendicular offset) at a fixed depth — the building block for
+  // strands that run ALONG the strokes instead of ticking across them.
+  const zPointAt = (s, off, depth) => {
     const p = zPathPoint(zl, s)
     const tg = zPathTangent(zl, s)
-    let off = (rand() + rand() - 1) * bandHalf
-    // tighten the band near the stroke joints: a fibre whose arc
-    // parameter sits on a corner must land ON the corner — with the
-    // full band width it sprays past the joint (the bottom-right
-    // corner dripped fibres below the bottom bar). The perpendicular
-    // offset tapers toward the joint; mid-stroke keeps the full fat
-    // band. The second joint sits at arc distance w + diag.
+    return [p[0] - tg[1] * off, p[1] + tg[0] * off, depth]
+  }
+  // tighten the band near the stroke joints: a fibre whose arc
+  // parameter sits on a corner must land ON the corner — with the
+  // full band width it sprays past the joint (the bottom-right
+  // corner dripped fibres below the bottom bar). The perpendicular
+  // offset tapers toward the joint; mid-stroke keeps the full fat
+  // band. The second joint sits at arc distance w + diag.
+  const zTaper = (s, bandHalf) => {
     const diagLen = Math.hypot(zl.w, zl.h)
     const totalLen = zl.w * 2 + diagLen
     const arc = clamp(s, 0, 1) * totalLen
@@ -159,7 +164,17 @@ function buildStrandData(brain, W, H) {
       Math.abs(arc - (zl.w + diagLen)),
       totalLen - arc,
     )
-    off *= clamp(dJoint / (bandHalf * 1.5), 0.08, 1)
+    return clamp(dJoint / (bandHalf * 1.5), 0.08, 1)
+  }
+  const zFor = (s, bandHalf) => {
+    const p = zPathPoint(zl, s)
+    const tg = zPathTangent(zl, s)
+    // beta.10 fix: the pure triangular falloff piled most points into
+    // the stroke core, where additive blending blew them out to
+    // white — blend in a uniform component so the fill spreads
+    // across the band and individual strands stay visible
+    let off = ((rand() + rand() - 1) * 0.62 + (rand() * 2 - 1) * 0.38) * bandHalf
+    off *= zTaper(s, bandHalf)
     return {
       pos: [p[0] - tg[1] * off, p[1] + tg[0] * off, (rand() - 0.5) * 0.09 * zl.s],
       s,
@@ -215,11 +230,21 @@ function buildStrandData(brain, W, H) {
       const sm = stagFor(mid[1]) // one stagger per segment: never torn mid-morph
       // along = -1 flags brain material: it dims hard once it has become
       // rope filler, so the ribbons + rope fibres carry the rope state.
-      // Finale: both endpoints share one Z arc parameter (± a hair), so
-      // segments land on the letter as short strokes, never stretched.
+      // Finale: both endpoints share one lane across the band and a
+      // short span ALONG the stroke (beta.10 fix: independent zFor
+      // calls landed segments as cross-stroke ticks whose dense core
+      // stacked to white; a shared lane + an along-path span makes
+      // every segment a short run tracing the letter, like the rope
+      // strands and the NYC letter's fibres). Spans that straddle a
+      // joint simply bend around it, following the path.
       const zs = rand()
-      const za = zFor(zs, 0.088 * zl.s)
-      const zb = zFor(zs + (rand() - 0.5) * 0.003, 0.088 * zl.s)
+      const zLane = (rand() + rand() - 1) * 0.088 * zl.s * zTaper(zs, 0.088 * zl.s)
+      const zDep = (rand() - 0.5) * 0.09 * zl.s
+      const zSpan = 0.014 + rand() * 0.014
+      const zsA = clamp(zs - zSpan / 2, 0, 1)
+      const zsB = clamp(zs + zSpan / 2, 0, 1)
+      const za = { pos: zPointAt(zsA, zLane, zDep), s: zsA }
+      const zb = { pos: zPointAt(zsB, zLane, zDep), s: zsB }
       push(line, a, ra.pos, mkCol(ra.rope), sm, ra.rope, -1, da, za.pos, za.s)
       push(line, b, rb.pos, mkCol(rb.rope), sm, rb.rope, -1, db, zb.pos, zb.s)
     }
@@ -250,14 +275,15 @@ function buildStrandData(brain, W, H) {
     push(line, p, rt.pos, col, stagFor(p[1]), rt.rope, -1, Math.hypot(p[0], p[1], p[2]) / 0.85, zp.pos, zp.s)
   }
 
-  // -- rope fibres: helical wraps around each rope's centreline.
-  // Three layers (beta.9, chasing the NYC zoom): the main wrap
-  // (twist +), a finer counter-twist wrap (twist −, tighter radius),
-  // and a set of gentle FLOW strands on a slow twist at a wider
-  // radius — the long flowing lines in the reference. Together:
-  // 26 + 16 + 8 = 50 individually drawn strands per rope, each with
-  // its own colour variance and its own pulse seed (aMisc), so at a
-  // 100% crop the rope is countable strands, not a glowing tube.
+  // -- rope fibres: long loose strands around each rope's
+  // centreline. Three layers (counts from beta.9; beta.10 loosened
+  // them toward the NYC close-up): main strands on a long pitch, a
+  // finer counter-drift layer, and wide slow FLOW strands. Every
+  // strand additionally sways across its neighbours and breathes
+  // radially (see addWrapLayer), so the rope reads as separate
+  // flowing strands with darkness between them. Together: 26 + 16
+  // + 8 = 50 individually drawn strands per rope, each with its
+  // own colour variance and its own pulse seed (aMisc).
   const anchorFor = (i, jr) => {
     const az = i * (Math.PI / 3) + 0.5
     const dir = [Math.cos(az) * 0.55, -0.82, Math.sin(az) * 0.55 + 0.3]
@@ -273,12 +299,36 @@ function buildStrandData(brain, W, H) {
       const phase = (f / per) * Math.PI * 2 + i * 1.7 + twistRate
       const anchor = anchorFor(i, 0.09)
       const rc = ROPE_COLORS[i]
-      // per-strand brightness variance — no two strands alike
-      const vm = colMul * (0.7 + rand() * 0.55)
+      // per-strand brightness variance — no two strands alike; the
+      // range now reaches well DOWN (beta.10): in the NYC reference
+      // most strands are dim and only a few burn bright
+      const vm = colMul * (0.5 + rand() * 0.8)
       const col = [rc[0] * vm, rc[1] * vm, rc[2] * vm]
       const seed = 0.15 + rand() * 0.85 // this strand's pulse seed
       const baseStag = 0.06 + rand() * 0.1 // one stagger per fibre, graded by station below
-      const sBase = rand() // this fibre's home on the finale letter
+      // beta.10 — the strand is a long loose curve, not a fixed
+      // helical lane: its own radius, a slow S-sway that carries it
+      // across its neighbours over long spans, and a gentle radial
+      // breathing — the rope opens into separate flowing strands
+      // with darkness between them (hair in water, not a tube)
+      const rMul = 0.75 + rand() * 0.9
+      const swayFreq = 1.3 + rand() * 1.3
+      const swayAmp = 0.55 + rand() * 0.85
+      const swayPh = rand() * Math.PI * 2
+      const breathePh = rand() * Math.PI * 2
+      // beta.10 — this fibre's run on the finale letter: an arc span
+      // of the Z path that its stations will TRACE in order, in a
+      // fixed lane across the bundle at a fixed depth — the letter
+      // is built from rope strands flowing along the strokes (the
+      // NYC U construction), with frayed tips (station loop below)
+      const zSpan = 0.13 + rand() * 0.11
+      const zStart = rand() * (1 - zSpan)
+      // beta.10 fix: flatten the lane distribution a touch (same max
+      // width) so the strands fill the stroke width instead of
+      // piling into its core, where they stacked to white
+      const zLane = ((rand() + rand() - 1) * 0.65 + (rand() * 2 - 1) * 0.35) * 0.105 * zl.s
+      const zDepth = (rand() - 0.5) * 0.1 * zl.s
+      const zLoose = 0.4 + rand() * 0.6
       let prev = null
       for (let j = 0; j < pts; j++) {
         const t = j / (pts - 1)
@@ -304,17 +354,38 @@ function buildStrandData(brain, W, H) {
         const bx = ty * 0 - tz * wy
         const by = tz * wx - tx * 0
         const bz = tx * wy - ty * wx
-        const wa = y * twistRate + phase
+        const wa = y * twistRate + phase + Math.sin(y * swayFreq + swayPh) * swayAmp
+        const wrT = wr * rMul * (1 + 0.38 * Math.sin(y * 1.15 + breathePh))
         const p = [
-          cx + Math.cos(wa) * wr * wx + Math.sin(wa) * wr * bx,
-          y + Math.cos(wa) * wr * wy + Math.sin(wa) * wr * by,
-          cz + Math.cos(wa) * wr * 0 + Math.sin(wa) * wr * bz,
+          cx + Math.cos(wa) * wrT * wx + Math.sin(wa) * wrT * bx,
+          y + Math.cos(wa) * wrT * wy + Math.sin(wa) * wrT * by,
+          cz + Math.cos(wa) * wrT * 0 + Math.sin(wa) * wrT * bz,
         ]
         // brain-state form: a short tendril descending from the anchor
         // (per-station stem, like the ribbons) + a stagger that grows
         // along the fibre — mid-morph the fibre stretches along its own
         // length instead of fanning/tearing from a single point
-        const zs = clamp(sBase + (t - 0.5) * 0.012, 0, 1)
+        // the letter target: station t maps IN ORDER onto this
+        // fibre's arc span, so the formed letter is traced by long
+        // strands running along the strokes. Near the strand's own
+        // tips the target frays — the lane widens, the arc jitters,
+        // the depth scatters — loose rope ends, like the reference
+        // letter's splayed tips.
+        const tipK = 1 - clamp(Math.min(t, 1 - t) / 0.14, 0, 1)
+        const fray = tipK * tipK * zLoose
+        const sRaw = zStart + t * zSpan
+        // near the letter's own two ends the strokes run horizontal,
+        // so sideways fray piles a strand's last stations into a
+        // vertical fountain at the corner — tame the perpendicular
+        // scatter there; the tips splay ALONG the stroke instead
+        const pe = clamp(Math.min(sRaw, 1 - sRaw) / 0.035, 0, 1)
+        const sideFray = fray * (0.15 + 0.85 * pe)
+        const zs = clamp(sRaw + (rand() - 0.5) * 0.02 * fray, 0, 1)
+        const zOff = zLane * (1 + 0.5 * sideFray) + (rand() - 0.5) * 0.05 * zl.s * sideFray
+        const zp = {
+          pos: zPointAt(zs, zOff, zDepth + (rand() - 0.5) * 0.03 * zl.s * fray),
+          s: zs,
+        }
         const vert = {
           bp: [
             anchor[0] * (1 - t * 0.3),
@@ -325,7 +396,7 @@ function buildStrandData(brain, W, H) {
           stag: baseStag + t * 0.3,
           along: t,
           dist: t * 1.18,
-          zp: zFor(zs, 0.098 * zl.s),
+          zp,
           misc: seed,
         }
         if (prev) {
@@ -339,9 +410,9 @@ function buildStrandData(brain, W, H) {
   const ptsMain = W < 700 ? 46 : 64
   const ptsFine = W < 700 ? 36 : 48
   for (let i = 0; i < 6; i++) {
-    addWrapLayer(i, Math.round(26 * q), 0.048, 10.5, 1, ptsMain) // main wrap
-    addWrapLayer(i, Math.round(16 * q), 0.03, -8.2, 0.8, ptsFine) // fine counter-twist
-    addWrapLayer(i, Math.round(8 * q), 0.062, 2.4, 0.92, ptsMain) // flow strands — slow twist, wide radius
+    addWrapLayer(i, Math.round(26 * q), 0.052, 4.8, 1, ptsMain) // main strands — long pitch now
+    addWrapLayer(i, Math.round(16 * q), 0.034, -3.6, 0.8, ptsFine) // fine counter-drift
+    addWrapLayer(i, Math.round(8 * q), 0.085, 1.5, 0.92, ptsMain) // flow strands — widest, slowest
   }
 
   // -- orbital arcs: vast faint circles sweeping off-frame (static).
@@ -671,17 +742,20 @@ void main() {
     bright *= 0.86 + 0.14 * sin(uTime * 0.6 + aData.x * 31.0 + rope * 2.0);
     float fl = uFlicker[r];
     bright *= 1.0 - fl * (0.45 + 0.55 * abs(sin(uTime * 25.0 + aData.x * 47.0)));
-    // broad travelling shimmer shared by the whole rope
-    bright += pow(0.5 + 0.5 * sin(aData.w * 30.0 - uTime * 2.3 + rope * 2.1), 8.0) * 0.10 * u;
+    // broad travelling shimmer shared by the whole rope — kept
+    // faint in beta.10 so individual strands stay separate
+    bright += pow(0.5 + 0.5 * sin(aData.w * 30.0 - uTime * 2.3 + rope * 2.1), 8.0) * 0.05 * u;
     // per-strand light pulses — the NYC signature: a bright dash
     // racing along ONE strand, every strand on its own phase and
     // speed (aMisc is the strand's seed; 0 = no pulse). Rope fibres
     // only (along >= 0); they wake as the brain unravels (× u).
+    // Beta.10: tighter and stronger — the dashes must read against
+    // the darker, ribbon-free rope.
     if (aMisc > 0.001 && aData.z > -0.5) {
       float pph = fract(aMisc * 7.31) * 6.28318;
-      float psp = 1.5 + fract(aMisc * 3.77) * 1.5;
-      float pu = pow(0.5 + 0.5 * sin(aData.w * 24.0 - uTime * psp + pph), 14.0);
-      bright += pu * 0.6 * u;
+      float psp = 1.2 + fract(aMisc * 3.77) * 1.4;
+      float pu = pow(0.5 + 0.5 * sin(aData.w * 24.0 - uTime * psp + pph), 16.0);
+      bright += pu * 0.95 * u;
     }
     // orbiting hotspot in the resolution
     vec2 hot = uBrainC + vec2(cos(uOrbitA) * 0.55, sin(uOrbitA) * 0.4);
@@ -712,9 +786,24 @@ void main() {
     zMixF = uZ * formed;
     if (zMixF > 0.001) {
       pos = mix(pos, aZ, zMixF);
-      float zb = uGlobal * uZGlow * (0.9 + 0.25 * sin(uTime * 0.7 + aZS * 24.0));
+      // beta.10 fix: the letter blew out to hot white — every vertex
+      // carried the same ~1.0 brightness while three populations
+      // (rope strand runs, brain-material runs, surface points)
+      // stack additively across the band. Cap the base, vary it per
+      // strand, and run the dense brain-material filler (aData.z
+      // < 0) much dimmer than the rope strands that trace the
+      // strokes — green strands stay countable across the full
+      // stroke width, like the NYC letter. The draw-head flash is
+      // tamed to a shimmer so the pen front never blows out either.
+      float zVar = 0.8 + 0.4 * fract(aData.x * 7.31 + aZS * 3.7);
+      float zPop = mix(0.34, 1.0, step(-0.5, aData.z));
+      float zb = uGlobal * uZGlow * 0.42 * zPop * zVar
+        * (0.9 + 0.18 * sin(uTime * 0.7 + aZS * 24.0));
       float head = exp(-pow((uZDraw * 1.08 - aZS) * 7.0, 2.0)) * step(aZS, uZDraw * 1.08 + 0.04);
-      zb += head * 1.15 * uZ;
+      // the head is centred past the path's end (1.08), so at full
+      // draw it would otherwise leave a permanent hot spot on the
+      // letter's tail — fade it out as the draw completes
+      zb += head * 0.5 * uZ * (1.0 - smoothstep(0.97, 1.0, uZDraw));
       bright = mix(bright, zb, zMixF);
     }
   }
@@ -736,7 +825,10 @@ void main() {
   vColor = aColor;
   if (zMixF > 0.001) {
     vec3 zGrad = mix(vec3(0.30, 0.82, 0.36), vec3(0.749, 1.0, 0.235), aZS);
-    vColor = mix(vColor, zGrad, zMixF * 0.5);
+    // beta.10 fix: gentler gradient mix — at full strength the
+    // tail's lime (high red) stacked into a pale yellow-white
+    // channel; the letter should stay green like the reference
+    vColor = mix(vColor, zGrad, zMixF * 0.27);
   }
   if (bw > 0.001) {
     vec3 burnRamp = mix(vec3(1.0, 0.50, 0.10), vec3(1.0, 0.20, 0.02), clamp(bw * 1.35, 0.0, 1.0));
@@ -751,6 +843,14 @@ void main() {
       // brain state: smaller, tighter dots — fine striations that read
       // as individual fibres, not a soft halo (glow stays in the lines)
       ps *= 1.0 - 0.44 * step(aData.z, -0.5) * (1.0 - u);
+      // beta.10: rope fibres shed their soft glow dots as they form —
+      // thin lines carry the rope now, not haloes (the NYC darkness
+      // between strands lives here as much as in the geometry)
+      if (aData.z > -0.5) ps *= mix(1.0, 0.5, u);
+      // beta.10 fix: in the letter the points pass piles soft glow
+      // into the stroke cores — shrink the sprites as fibres form
+      // so the LINES carry the letter, not a halo stack
+      ps *= 1.0 - 0.5 * zMixF;
     }
     gl_PointSize = ps;
   }
@@ -1435,18 +1535,22 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     bindRibbonAttribs(progs.rb.A)
     const haloR = ribbons.ranges.halo
     const coreR = ribbons.ranges.core
+    // beta.10: the ribbon BODY is nearly off — that luminous tube
+    // was what made our ropes read as glowing mass instead of
+    // strands. What remains is a whisper of depth behind the lines;
+    // the strands (and their pulses) carry the picture now.
     gl.uniform3f(progs.rb.U.uTint, 0.55, 1.05, 0.8)
     gl.uniform1f(progs.rb.U.uXOff, -0.0075 / lay.halfW)
-    gl.uniform1f(progs.rb.U.uIntensity, 0.04)
+    gl.uniform1f(progs.rb.U.uIntensity, 0.007)
     gl.drawArrays(gl.TRIANGLES, haloR.start, haloR.count)
     gl.uniform3f(progs.rb.U.uTint, 1.05, 0.95, 0.55)
     gl.uniform1f(progs.rb.U.uXOff, 0.0075 / lay.halfW)
     gl.drawArrays(gl.TRIANGLES, haloR.start, haloR.count)
     gl.uniform3f(progs.rb.U.uTint, 1, 1, 1)
     gl.uniform1f(progs.rb.U.uXOff, 0)
-    gl.uniform1f(progs.rb.U.uIntensity, 0.06)
+    gl.uniform1f(progs.rb.U.uIntensity, 0.011)
     gl.drawArrays(gl.TRIANGLES, haloR.start, haloR.count)
-    gl.uniform1f(progs.rb.U.uIntensity, 0.3)
+    gl.uniform1f(progs.rb.U.uIntensity, 0.05)
     gl.drawArrays(gl.TRIANGLES, coreR.start, coreR.count)
 
     // strands: lines, then halo points
@@ -1458,15 +1562,16 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     gl.uniform1f(progs.st.U.uXOff, 0)
     bindStrandAttribs(progs.st.A)
     gl.uniform1f(progs.st.U.uMode, 0)
-    gl.uniform1f(progs.st.U.uIntensity, 0.17)
+    gl.uniform1f(progs.st.U.uIntensity, 0.185)
     gl.drawArrays(gl.LINES, 0, strandCount)
     // body pass: brain material only (masked in-shader), adds the
-    // luminous mass behind the contour lines while the brain is whole
+    // luminous mass behind the contour lines while the brain is
+    // whole — dimmed a touch in beta.10 to match the darker mood
     gl.uniform1f(progs.st.U.uMode, 2)
-    gl.uniform1f(progs.st.U.uIntensity, 0.075)
+    gl.uniform1f(progs.st.U.uIntensity, 0.055)
     gl.drawArrays(gl.LINES, 0, strandCount)
     gl.uniform1f(progs.st.U.uMode, 1)
-    gl.uniform1f(progs.st.U.uIntensity, 0.034)
+    gl.uniform1f(progs.st.U.uIntensity, 0.024)
     gl.drawArrays(gl.POINTS, 0, strandCount)
 
     // dust

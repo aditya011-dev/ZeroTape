@@ -528,7 +528,7 @@ export default function Experience({ onEnter, onHome }) {
           <button
             onClick={onHome}
             className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-            aria-label="Back to the front door"
+            aria-label="Back to website"
           >
             <RingMark size={30} orbit={false} />
             <span className="text-[17px] font-semibold tracking-tight text-paper">
@@ -661,7 +661,7 @@ export default function Experience({ onEnter, onHome }) {
                     className="rounded-full border px-7 py-3.5 text-base font-medium backdrop-blur-[2px] transition focus:outline-none"
                     style={{ borderColor: 'rgba(241,240,217,0.3)', color: '#F1F0D9', backgroundColor: 'rgba(3,10,7,0.3)' }}
                   >
-                    ← Back to the front door
+                    ← Back to website
                   </button>
                 </div>
               )}

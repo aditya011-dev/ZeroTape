@@ -23,12 +23,6 @@ const REDUCED =
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-function scrollToId(id) {
-  document
-    .getElementById(id)
-    ?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' })
-}
-
 /* ---------------------------------- bits --------------------------------- */
 
 function Reveal({ children, className = '', delay = 0 }) {
@@ -127,7 +121,7 @@ function LiveStrip({ health, error, loading }) {
   )
 }
 
-function Hero({ health, healthError, healthLoading, onEnter }) {
+function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
   return (
     <section className="relative flex min-h-[100svh] flex-col overflow-hidden">
       <HeroCanvas className="absolute inset-0 h-full w-full" />
@@ -164,10 +158,10 @@ function Hero({ health, healthError, healthLoading, onEnter }) {
                   Enter the console →
                 </button>
                 <button
-                  onClick={() => scrollToId('five-ways')}
+                  onClick={onExperience}
                   className="rounded-full border border-paper/25 px-7 py-3.5 text-base font-medium text-paper transition hover:border-paper/60 hover:bg-paper/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-paper/60"
                 >
-                  See how it works ↓
+                  Experience ZeroTape.ai
                 </button>
               </div>
             </Reveal>
@@ -198,110 +192,6 @@ function Hero({ health, healthError, healthLoading, onEnter }) {
   )
 }
 
-/* ------------------------------- five ways ------------------------------- */
-
-const SCENES = [
-  {
-    title: 'The slow slide',
-    story:
-      'A student\u2019s marks dip a little every week. Each dip looks too small to mention — until the final grade is already lost.',
-    detail: 'ZeroTape spots the slide in the first week.',
-  },
-  {
-    title: 'The deadline pile-up',
-    story:
-      'Two major deadlines land on the same day. The student learns about the clash the night before, when nothing can move.',
-    detail: 'ZeroTape sees the clash weeks ahead.',
-  },
-  {
-    title: 'The module nobody could pass',
-    story:
-      'Half a class fails the same topic. It gets filed as fifty student problems, when it was one teaching problem.',
-    detail: 'ZeroTape sees one module struggling — not fifty students.',
-  },
-  {
-    title: 'The unfair shortcut',
-    story:
-      'A decision quietly leans on a student\u2019s health, or where they come from. Nobody notices, because nobody was checking.',
-    detail: 'ZeroTape\u2019s fairness guard stops it on the spot.',
-  },
-  {
-    title: 'The three-day signature',
-    story:
-      'Everyone already agrees. Nothing is controversial. The request still waits three days for one person\u2019s signature.',
-    detail: 'ZeroTape settles it in minutes — people step in only when it matters.',
-  },
-]
-
-const FLOW_STEPS = ['Spots it', 'The agents agree, fairly', 'Done in minutes — with proof']
-
-function Flow() {
-  return (
-    <div className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-      {FLOW_STEPS.map((s, i) => (
-        <span key={s} className="flex items-center gap-3">
-          {i > 0 && <span className="text-lg text-signal">→</span>}
-          <span className="rounded-full border border-paper/15 bg-coal px-4 py-2 text-sm text-paper/85">
-            {s}
-          </span>
-        </span>
-      ))}
-    </div>
-  )
-}
-
-function FiveWays() {
-  return (
-    <section id="five-ways" className="relative border-t border-paper/10">
-      <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
-        <SectionHead
-          kicker="01 · The problem"
-          title={
-            <>
-              Five ways a semester quietly <em className="font-light italic text-signal">goes wrong.</em>
-            </>
-          }
-          intro="None of these need bad people. They just need time — days of it — while nobody is watching."
-        />
-        <div className="mt-8">
-          {SCENES.map((scene, i) => (
-            <div key={scene.title} className="border-t border-paper/10 py-16 lg:py-20">
-              <Reveal>
-                <div
-                  className={`grid items-start gap-10 lg:grid-cols-12 ${
-                    i % 2 === 1 ? 'lg:[direction:rtl]' : ''
-                  }`}
-                >
-                  <div className="lg:col-span-5 lg:[direction:ltr]">
-                    <p className="font-display text-[clamp(5.5rem,10vw,9.5rem)] font-light leading-[0.8] text-paper/10">
-                      {String(i + 1).padStart(2, '0')}
-                    </p>
-                    <h3 className="mt-2 font-display text-3xl font-medium leading-tight sm:text-4xl">
-                      {scene.title}
-                    </h3>
-                  </div>
-                  <div className="lg:col-span-7 lg:[direction:ltr]">
-                    <p className="max-w-[46ch] text-xl leading-relaxed text-paper/70">
-                      {scene.story}
-                    </p>
-                    <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.24em] text-signal">
-                      With ZeroTape →
-                    </p>
-                    <p className="mt-3 font-display text-2xl font-light italic leading-snug text-paper sm:text-[1.7rem]">
-                      {scene.detail}
-                    </p>
-                    <Flow />
-                  </div>
-                </div>
-              </Reveal>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
 /* -------------------------------- latency -------------------------------- */
 
 function Latency() {
@@ -309,7 +199,7 @@ function Latency() {
     <section className="relative border-t border-paper/10">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
         <SectionHead
-          kicker="02 · The cost of waiting"
+          kicker="01 · The cost of waiting"
           title={
             <>
               Waiting, <em className="font-light italic text-signal">made visible.</em>
@@ -400,7 +290,7 @@ function Agents() {
     <section className="relative border-t border-paper/10">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
         <SectionHead
-          kicker="03 · Who does the work"
+          kicker="02 · Who does the work"
           title={
             <>
               Meet the <em className="font-light italic text-signal">six agents.</em>
@@ -525,7 +415,7 @@ function Proof({ health, onEnter }) {
     <section className="relative border-t border-paper/10">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
         <SectionHead
-          kicker="04 · The receipts"
+          kicker="03 · The receipts"
           title={
             <>
               Proof, not <em className="font-light italic text-signal">promises.</em>
@@ -655,7 +545,7 @@ function ExperienceBand({ onExperience }) {
         <Reveal>
           <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <Kicker>05 · The experience</Kicker>
+              <Kicker>04 · The experience</Kicker>
               <h2 className="mt-5 max-w-3xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.015em]">
                 Don&rsquo;t read about it.{' '}
                 <em className="font-light italic text-signal">Scroll through it.</em>
@@ -713,6 +603,11 @@ function Footer({ onEnter }) {
 /* --------------------------------- page ---------------------------------- */
 
 export default function Landing({ onEnter, onExperience }) {
+  // Arriving here (first load, or "Back to website" from the
+  // Experience) always starts at the top of the website.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
   const healthQ = useApi('/system/health', { intervalMs: 20000 })
   return (
     <div className="min-h-screen bg-void font-sans text-paper antialiased selection:bg-signal selection:text-void">
@@ -723,8 +618,8 @@ export default function Landing({ onEnter, onExperience }) {
           healthError={healthQ.error}
           healthLoading={healthQ.loading}
           onEnter={onEnter}
+          onExperience={onExperience}
         />
-        <FiveWays />
         <Latency />
         <Agents />
         <Proof health={healthQ.data} onEnter={onEnter} />
