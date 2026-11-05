@@ -35,7 +35,99 @@ export default function Controller({ health, healthError, refreshHealth }) {
         <AuditPanel />
       </div>
       <TrustPanel />
+      <BrainPanel />
     </div>
+  )
+}
+
+// Brain Report Card + chaos checklist (developer surfaces): both run in a
+// THROWAWAY database on the backend and only store a summary. Raw output
+// is shown as-is — this is a developer view.
+function BrainPanel() {
+  const cardQ = useApi('/brain/report-card/last')
+  const chaosQ = useApi('/chaos/last')
+  const [busy, setBusy] = useState('')
+  const [feedback, setFeedback] = useState(null)
+
+  async function run(kind) {
+    setBusy(kind)
+    setFeedback(null)
+    try {
+      if (kind === 'card') await api.post('/brain/report-card')
+      else await api.post('/chaos/run')
+      setFeedback({ ok: true, text: kind === 'card' ? 'Report card run complete.' : 'Chaos checklist run complete.' })
+      cardQ.refresh()
+      chaosQ.refresh()
+    } catch (e) {
+      setFeedback({ ok: false, text: e.message })
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const card = cardQ.data
+  const chaos = chaosQ.data
+  const score = card?.summary?.score ?? card?.score ?? card?.overall_score
+
+  return (
+    <Panel title="Brain report card & chaos" icon={FlaskConical}>
+      <PanelState
+        loading={cardQ.loading || chaosQ.loading}
+        error={cardQ.error || chaosQ.error}
+        onRetry={() => { cardQ.refresh(); chaosQ.refresh() }}
+      />
+      {card && chaos && (
+        <div className="space-y-3 text-sm">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg bg-panel2 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Brain report card</p>
+              {card.ran === false ? (
+                <p className="mt-1 text-slate-400">{card.note}</p>
+              ) : (
+                <p className="mt-1 text-slate-200">
+                  {score !== undefined && score !== null ? (
+                    <>score <span className="font-mono text-zt-teal">{Number(score).toFixed(2)}</span> · </>
+                  ) : null}
+                  last run <span className="font-mono text-slate-400">{fmtTs(card.ran_at || card.created_at)}</span>
+                </p>
+              )}
+              <ActionButton className="mt-2" busy={busy === 'card'} onClick={() => run('card')}>
+                Run report card
+              </ActionButton>
+            </div>
+            <div className="rounded-lg bg-panel2 px-3 py-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">Chaos checklist</p>
+              {chaos.ran === false ? (
+                <p className="mt-1 text-slate-400">{chaos.note}</p>
+              ) : (
+                <p className="mt-1 text-slate-200">
+                  {chaos.passed !== undefined && chaos.total !== undefined ? (
+                    <>
+                      <span className="font-mono text-zt-teal">{chaos.passed}/{chaos.total}</span> checks passed ·{' '}
+                    </>
+                  ) : null}
+                  last run <span className="font-mono text-slate-400">{fmtTs(chaos.ran_at || chaos.created_at)}</span>
+                </p>
+              )}
+              <ActionButton className="mt-2" busy={busy === 'chaos'} onClick={() => run('chaos')}>
+                Run chaos checklist
+              </ActionButton>
+            </div>
+          </div>
+          <details>
+            <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300">Raw summaries</summary>
+            <pre className="zt-scroll mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-ink p-3 font-mono text-[11px] leading-relaxed text-slate-400">
+              {JSON.stringify({ report_card: card, chaos }, null, 2)}
+            </pre>
+          </details>
+          {feedback && <p className={feedback.ok ? 'text-zt-teal' : 'text-red-400'}>{feedback.text}</p>}
+          <p className="text-xs text-slate-600">
+            Both run against a throwaway database; the live data is never touched. The Paraphrase
+            Shield battery lives behind GET /brain/shield/cases + POST /brain/shield/run.
+          </p>
+        </div>
+      )}
+    </Panel>
   )
 }
 

@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react'
-import { BarChart3, Building2, FileText, Scale, ScrollText } from 'lucide-react'
+import { Building2, FileText, Scale, ScrollText } from 'lucide-react'
 import { api } from '../api'
 import { useApi } from '../hooks'
-import { ActionButton, Panel, PanelState, StatusChip, fmtNum } from '../components/ui'
+import { ActionButton, Panel, PanelState, fmtNum } from '../components/ui'
 import { ContractCard, ReceiptModal } from '../components/ContractCard'
+import CoursesPanel from '../components/CoursesPanel'
+import TasksPanel from '../components/TasksPanel'
+import AskPanel from '../components/AskPanel'
 
 export default function Dean({ health, healthError, refreshHealth }) {
   const [receiptFor, setReceiptFor] = useState(null)
@@ -22,11 +25,17 @@ export default function Dean({ health, healthError, refreshHealth }) {
     <div className="space-y-4">
       <NeedsYouStrip pending={pending} onGo={goToEscalations} />
       <CountsStrip health={health} healthError={healthError} refreshHealth={refreshHealth} />
-      <ModulesPanel />
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <CoursesPanel />
+        <TwinPanel />
+      </div>
       <div id="dean-contracts">
         <ContractsPanel filter={filter} setFilter={setFilter} onOpenReceipt={setReceiptFor} />
       </div>
-      <TwinPanel />
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <TasksPanel title="Tasks across the university" />
+        <AskPanel />
+      </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )
@@ -47,7 +56,7 @@ function NeedsYouStrip({ pending, onGo }) {
   return (
     <button
       onClick={onGo}
-      className="w-full rounded-xl border border-zt-yellow/50 bg-zt-yellow/10 px-4 py-3 text-left text-sm font-medium text-zt-yellow transition hover:bg-zt-yellow/15"
+      className="w-full rounded-xl border border-zt-rose/50 bg-zt-rose/10 px-4 py-3 text-left text-sm font-medium text-zt-rose transition hover:bg-zt-rose/15"
     >
       ⚠ {pending} decision{pending === 1 ? '' : 's'} need you →
     </button>
@@ -88,79 +97,6 @@ function CountsStrip({ health, healthError, refreshHealth }) {
             <span> · a second checker reviews fairness too</span>
           )}
         </p>
-      )}
-    </Panel>
-  )
-}
-
-// Module health as bars (GET /modules): the share of students failing each
-// module, red once it passes that module's own intervention line. The white
-// tick on each bar is the module's threshold from the same payload — nothing
-// is estimated here.
-function ModulesPanel() {
-  const { data, error, loading, refresh } = useApi('/modules')
-  const modules = Array.isArray(data) ? data : []
-  const asPct = (v) => (v <= 1 ? v * 100 : v)
-  return (
-    <Panel
-      title="Module health"
-      icon={BarChart3}
-      right={
-        <button onClick={refresh} className="text-xs text-slate-400 transition hover:text-zt-cyan">
-          Refresh
-        </button>
-      }
-    >
-      <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        How many students are failing each module. A red bar means the module has passed the line
-        where the university steps in — the white tick marks that line.
-      </p>
-      <PanelState
-        loading={loading}
-        error={error}
-        empty={!loading && !error && modules.length === 0}
-        emptyText="No modules on record yet — they appear here once the university's module data is loaded."
-        onRetry={refresh}
-      />
-      {modules.length > 0 && (
-        <ul className="space-y-3.5">
-          {modules.map((m) => {
-            const pct = asPct(m.fail_rate)
-            const thr = asPct(m.threshold)
-            return (
-              <li key={m.id}>
-                <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
-                  <span className="font-mono text-zt-cyan">{m.id}</span>
-                  <span className="text-slate-200">{m.name}</span>
-                  <span className="ml-auto text-slate-400">
-                    {Math.round(pct)}% failing · {fmtNum(m.students)} students
-                  </span>
-                </div>
-                <div
-                  className="relative mt-1.5 h-2.5 w-full rounded-full bg-ink"
-                  role="img"
-                  aria-label={`${m.name}: ${Math.round(pct)}% failing, intervention line at ${Math.round(thr)}%`}
-                >
-                  <div
-                    className={`h-full rounded-full ${m.alert ? 'bg-red-400' : 'bg-zt-teal'}`}
-                    style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                  />
-                  <span
-                    className="absolute -top-[3px] h-4 w-0.5 bg-slate-100/80"
-                    style={{ left: `${Math.min(100, Math.max(0, thr))}%` }}
-                  />
-                </div>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  {m.alert ? (
-                    <span className="text-red-300">Past the intervention line ({Math.round(thr)}%) — needs attention.</span>
-                  ) : (
-                    <>Intervention line: {Math.round(thr)}%</>
-                  )}
-                </p>
-              </li>
-            )
-          })}
-        </ul>
       )}
     </Panel>
   )
@@ -349,8 +285,8 @@ function TwinPanel() {
         </div>
       )}
       {!result && !error && (
-        <p className="mt-3 flex items-center gap-2 text-xs text-slate-600">
-          <StatusChip status="COMMITTED" /> Results appear here from the real backend — no simulated mock data in this UI.
+        <p className="mt-3 text-xs text-slate-600">
+          Results appear here from the real backend — no simulated mock data in this UI.
         </p>
       )}
     </Panel>

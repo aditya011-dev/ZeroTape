@@ -215,7 +215,7 @@ def create_contract(body: ContractIn, x_zt_role: str | None = Header(default=Non
 
 @app.post("/contracts/{cid}/decision")
 def decide(cid: str, body: Decision, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"assistant", "dean", "teacher"}, "decide a contract")
+    require(x_zt_role, {"assistant", "dean", "teacher", "mentor"}, "decide a contract")
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
     mapping = {"approve": "COMMITTED", "reject": "REJECTED", "escalate": "ESCALATED"}
@@ -566,7 +566,7 @@ def cohorts(x_zt_role: str | None = Header(default=None)):
 
 @app.post("/cohorts/{cid}/launch")
 def launch_cohort(cid: str, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher"}, "launch a cohort channel")
+    require(x_zt_role, {"teacher", "mentor"}, "launch a cohort channel")
     with db.conn() as c:
         r = c.execute("SELECT * FROM cohorts WHERE id=?", (cid,)).fetchone()
         if not r: raise HTTPException(404, "cohort not found")
@@ -591,12 +591,12 @@ def _store_evidence_job(subs: list[dict], created_by: str) -> dict:
 
 @app.post("/evidence/jobs")
 def create_evidence(body: EvidenceIn, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher"}, "create an evidence job")
+    require(x_zt_role, {"teacher", "mentor"}, "create an evidence job")
     return _store_evidence_job([s.model_dump() for s in body.submissions], body.created_by)
 
 @app.post("/evidence/jobs/zip")
 def create_evidence_zip(body: ZipIn, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher"}, "create an evidence job from a ZIP")
+    require(x_zt_role, {"teacher", "mentor"}, "create an evidence job from a ZIP")
     try:
         raw = base64.b64decode(body.zip_base64, validate=True)
     except Exception:
@@ -614,7 +614,7 @@ def create_evidence_zip(body: ZipIn, x_zt_role: str | None = Header(default=None
 
 @app.get("/evidence/jobs")
 def list_evidence(x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher", "dean", "developer"}, "evidence jobs")
+    require(x_zt_role, {"teacher", "mentor", "dean", "developer"}, "evidence jobs")
     with db.conn() as c: rows = c.execute("SELECT * FROM evidence_jobs ORDER BY created_at").fetchall()
     return [{"job_id": r["id"], "created_by": r["created_by"], "status": r["status"],
              "pairs": len(db.jload(r["pairs"], {}).get("pairs", [])), "created_at": r["created_at"],
@@ -622,7 +622,7 @@ def list_evidence(x_zt_role: str | None = Header(default=None)):
 
 @app.get("/evidence/jobs/{jid}/report")
 def evidence_report(jid: str, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher", "dean"}, "evidence report")
+    require(x_zt_role, {"teacher", "mentor", "dean"}, "evidence report")
     with db.conn() as c: r = c.execute("SELECT * FROM evidence_jobs WHERE id=?", (jid,)).fetchone()
     if not r: raise HTTPException(404, "evidence job not found")
     subs = db.jload(r["submissions"], []); result = db.jload(r["pairs"], {})
@@ -638,7 +638,7 @@ def evidence_report(jid: str, x_zt_role: str | None = Header(default=None)):
 
 @app.post("/evidence/jobs/{jid}/disposition")
 def evidence_disposition(jid: str, body: Disposition, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher"}, "record an evidence disposition")
+    require(x_zt_role, {"teacher", "mentor"}, "record an evidence disposition")
     disp = {"reviewer": body.reviewer, "disposition": body.disposition, "note": body.note, "ts": db.now(),
             "note_on_process": "Disposition is a human decision recorded for the audit trail; the system makes no determination itself."}
     with db.conn() as c:
@@ -671,7 +671,7 @@ def misconception_lessons(x_zt_role: str | None = Header(default=None)):
 
 @app.patch("/misconceptions/lessons/{lesson_id}")
 def misconception_lesson_review(lesson_id: str, body: LessonReview, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher"}, "review a micro-lesson")
+    require(x_zt_role, {"teacher", "mentor"}, "review a micro-lesson")
     out = mc_service.review_lesson(lesson_id, body.reviewer, body.disposition, body.edits)
     if out is None: raise HTTPException(404, "micro-lesson not found")
     return out
@@ -733,7 +733,7 @@ def list_feedback(x_zt_role: str | None = Header(default=None)):
 
 @app.post("/feedback/{fid}/review")
 def review_feedback(fid: str, body: ReviewIn, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"teacher", "dean"}, "review feedback")
+    require(x_zt_role, {"teacher", "mentor", "dean"}, "review feedback")
     review = {"reviewer": body.reviewer, "disposition": body.disposition, "ts": db.now()}
     with db.conn() as c:
         cur = c.execute("UPDATE feedback SET status='reviewed', review=? WHERE id=?", (db.jdump(review), fid))
@@ -852,7 +852,7 @@ def demo_trigger(scenario: str, x_zt_role: str | None = Header(default=None)):
 
 @app.post("/digital-twin/simulate")
 def digital_twin(body: TwinIn, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"dean", "assistant", "teacher", "developer"}, "the digital twin")
+    require(x_zt_role, {"dean", "assistant", "teacher", "mentor", "developer"}, "the digital twin")
     try: return twin_simulate(body.deadline_shift_days, body.module, disparity_threshold=body.disparity_threshold)
     except ValueError as e: raise HTTPException(404, str(e))
 
@@ -977,5 +977,5 @@ def brain_shield_run(x_zt_role: str | None = Header(default=None)):
 
 @app.get("/learning/digest")
 def learning_digest(x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"dean", "assistant", "developer", "teacher"}, "the learning digest")
+    require(x_zt_role, {"dean", "assistant", "developer", "teacher", "mentor"}, "the learning digest")
     return learning_service.digest()

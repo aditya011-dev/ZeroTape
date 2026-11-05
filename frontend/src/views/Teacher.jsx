@@ -14,6 +14,11 @@ import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, fmtTs } from '../components/ui'
 import EvidenceReport from '../components/EvidenceReport'
+import DigestPanel from '../components/DigestPanel'
+import EvidenceIntake from '../components/EvidenceIntake'
+import CoursesPanel from '../components/CoursesPanel'
+import TasksPanel from '../components/TasksPanel'
+import AskPanel from '../components/AskPanel'
 
 // Teacher / Mentor console. Everything here is decision SUPPORT: the
 // at-risk list is an explainable score, misconception lessons stay DRAFT
@@ -25,7 +30,7 @@ const BAND_STYLES = {
   low: 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal',
   moderate: 'border-zt-cyan/40 bg-zt-cyan/10 text-zt-cyan',
   high: 'border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow',
-  critical: 'border-red-400/40 bg-red-400/10 text-red-300',
+  critical: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
 }
 
 // Fill colour for the load level bar, keyed by the backend's own band.
@@ -33,16 +38,29 @@ const BAND_FILL = {
   low: 'bg-zt-teal',
   moderate: 'bg-zt-cyan',
   high: 'bg-zt-yellow',
-  critical: 'bg-red-400',
+  critical: 'bg-zt-rose',
 }
 
+// Teacher and Mentor share this console completely — same tools, same
+// access, neither above the other. The digest (report card) comes first:
+// it is the 20-second answer to "how is my class doing?".
 export default function Teacher() {
+  const [queueNonce, setQueueNonce] = useState(0)
   return (
     <div className="space-y-4">
+      <DigestPanel />
       <AtRiskPanel />
+      <EvidenceIntake onCreated={() => setQueueNonce((n) => n + 1)} />
+      <EvidenceQueuePanel key={queueNonce} />
       <MisconceptionsPanel />
-      <EvidenceQueuePanel />
-      <FeedbackPanel />
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <CoursesPanel />
+        <TasksPanel title="Teaching tasks" />
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <FeedbackPanel />
+        <AskPanel />
+      </div>
     </div>
   )
 }

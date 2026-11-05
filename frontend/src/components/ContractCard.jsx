@@ -13,8 +13,8 @@ function VoteBar({ contract: c }) {
   const parts = [
     { n: seg.approved, cls: 'bg-zt-teal', label: 'approved' },
     { n: seg.objected, cls: 'bg-amber-400', label: 'objected' },
-    { n: seg.vetoed, cls: 'bg-red-400', label: 'blocked' },
-    { n: seg.waiting, cls: 'bg-slate-600', label: 'waiting' },
+    { n: seg.vetoed, cls: 'bg-zt-rose', label: 'blocked' },
+    { n: seg.waiting, cls: 'bg-slate-700', label: 'waiting' },
   ].filter((p) => p.n > 0)
   return (
     <div
@@ -41,7 +41,7 @@ const STEP_DOT = {
 }
 const STEP_DOT_FINAL = {
   done: 'border-zt-teal bg-zt-teal',
-  blocked: 'border-red-400 bg-red-400',
+  blocked: 'border-zt-rose bg-zt-rose',
   human: 'border-zt-yellow bg-zt-yellow',
 }
 
@@ -117,9 +117,9 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
       {vetoes.map((o, i) => (
         <p
           key={i}
-          className="mt-2 flex items-start gap-2 rounded-md border border-red-500/60 bg-red-500/10 px-2.5 py-1.5 text-xs leading-relaxed text-red-200"
+          className="mt-2 flex items-start gap-2 rounded-md border border-zt-rose/60 bg-zt-rose/10 px-2.5 py-1.5 text-xs leading-relaxed text-rose-100"
         >
-          <AlertOctagon size={14} className="mt-0.5 shrink-0 text-red-400" />
+          <AlertOctagon size={14} className="mt-0.5 shrink-0 text-zt-rose" />
           <span>{plainVeto(o)}</span>
         </p>
       ))}
@@ -186,15 +186,15 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null }) {
                   key={i}
                   className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-relaxed ${
                     o.hard_veto
-                      ? 'border-red-500/60 bg-red-500/10 text-red-200'
+                      ? 'border-zt-rose/60 bg-zt-rose/10 text-rose-100'
                       : 'border-orange-400/30 bg-orange-400/5 text-slate-300'
                   }`}
                 >
-                  {o.hard_veto && <AlertOctagon size={14} className="mt-0.5 shrink-0 text-red-400" />}
+                  {o.hard_veto && <AlertOctagon size={14} className="mt-0.5 shrink-0 text-zt-rose" />}
                   <span>
                     <span className="font-semibold">{o.by}</span>
                     {o.hard_veto && (
-                      <span className="ml-1.5 rounded bg-red-500/20 px-1 py-px font-mono text-[10px] font-bold text-red-300">
+                      <span className="ml-1.5 rounded bg-zt-rose/20 px-1 py-px font-mono text-[10px] font-bold text-zt-rose">
                         HARD VETO
                       </span>
                     )}

@@ -55,13 +55,13 @@ export function PanelState({ loading, error, empty, emptyText = 'Nothing here ye
 }
 
 const STATUS_STYLES = {
-  PROPOSED: 'border-sky-400/40 bg-sky-400/10 text-sky-300',
+  PROPOSED: 'border-zt-cyan/40 bg-zt-cyan/10 text-zt-cyan',
   OBJECTED: 'border-orange-400/40 bg-orange-400/10 text-orange-300',
-  COUNTERED: 'border-violet-400/40 bg-violet-400/10 text-violet-300',
-  VOTING: 'border-zt-cyan/40 bg-zt-cyan/10 text-zt-cyan',
+  COUNTERED: 'border-slate-300/40 bg-slate-300/10 text-slate-100',
+  VOTING: 'border-zt-cyan/50 bg-zt-cyan/10 text-zt-cyan',
   COMMITTED: 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal',
-  REJECTED: 'border-red-400/40 bg-red-400/10 text-red-300',
-  ESCALATED: 'border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow',
+  REJECTED: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
+  ESCALATED: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
   SHADOW: 'border-slate-400/40 bg-slate-400/10 text-slate-300',
 }
 

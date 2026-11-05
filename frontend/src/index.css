@@ -7,12 +7,12 @@ html {
 }
 
 body {
-  background-color: #0a0f14;
-  color: #e2e8f0;
+  background-color: #0c0c0e;
+  color: #f4f1e6;
 }
 
 ::selection {
-  background: rgba(250, 204, 21, 0.35);
+  background: rgba(191, 255, 60, 0.35);
 }
 
 /* thin scrollbars for console panels */
@@ -21,7 +21,7 @@ body {
   height: 6px;
 }
 .zt-scroll::-webkit-scrollbar-thumb {
-  background: #1e2c3a;
+  background: #26262b;
   border-radius: 9999px;
 }
 .zt-scroll::-webkit-scrollbar-track {
@@ -83,6 +83,31 @@ body {
 }
 .fd-cue-dot {
   animation: fd-cue 2.2s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
+}
+
+/* Print: the digest is a report card — print it clean, without the app
+   chrome, dark text on white. */
+@media print {
+  aside,
+  header,
+  nav,
+  footer {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  body {
+    background: #fff;
+  }
+  .digest-print {
+    border: none !important;
+    background: #fff !important;
+  }
+  .digest-print * {
+    color: #141412 !important;
+    background: transparent !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

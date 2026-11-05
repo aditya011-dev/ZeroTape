@@ -4,6 +4,9 @@ import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState } from '../components/ui'
 import { ContractCard, ReceiptModal } from '../components/ContractCard'
+import CoursesPanel from '../components/CoursesPanel'
+import TasksPanel from '../components/TasksPanel'
+import AskPanel from '../components/AskPanel'
 import { plainVeto } from '../plain'
 
 // Decision Queue: contracts the swarm could not settle (status ESCALATED)
@@ -22,7 +25,7 @@ export default function Assistant() {
         </p>
       )}
       {!loading && !error && queue.length > 0 && (
-        <p className="rounded-xl border border-zt-yellow/50 bg-zt-yellow/10 px-4 py-3 text-sm font-medium text-zt-yellow">
+        <p className="rounded-xl border border-zt-rose/50 bg-zt-rose/10 px-4 py-3 text-sm font-medium text-zt-rose">
           ⚠ {queue.length} decision{queue.length === 1 ? '' : 's'} need you — listed below ↓
         </p>
       )}
@@ -55,6 +58,11 @@ export default function Assistant() {
           </div>
         )}
       </Panel>
+      <TasksPanel title="Your office tasks" ownerFilter="assistant" />
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <CoursesPanel />
+        <AskPanel />
+      </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )

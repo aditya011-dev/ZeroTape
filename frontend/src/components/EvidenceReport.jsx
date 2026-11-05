@@ -15,7 +15,7 @@ const METHOD_LABELS = {
 }
 
 function scoreTone(v) {
-  if (v >= 0.6) return 'text-red-300'
+  if (v >= 0.6) return 'text-zt-rose'
   if (v >= 0.3) return 'text-zt-yellow'
   return 'text-slate-300'
 }
@@ -106,7 +106,7 @@ export default function EvidenceReport({ report }) {
                       <span
                         className={`ml-auto rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                           p.review_priority === 'high'
-                            ? 'bg-red-500/15 text-red-300'
+                            ? 'bg-zt-rose/15 text-zt-rose'
                             : 'bg-zt-yellow/15 text-zt-yellow'
                         }`}
                       >
