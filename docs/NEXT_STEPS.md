@@ -37,12 +37,25 @@
   full **plain-language sweep** (no short forms anywhere a user reads), and
   the **audit-chain race fix** (`audit_append` atomic). **101 tests
   passing.**
+- **Owner-amendment pass — v2.0.0-beta.18** (5 Nov, from Aditya's own
+  live testing of beta.17): **Ask ZeroTape goes free-form** (fixed
+  questions stay instant; anything else is answered from a role-scoped
+  pack of the real records — a student only ever sees their own world,
+  pinned by a privacy test); the Check-work **file picker appends**
+  (repeat picks, drag-and-drop, whole-folder); the **evidence review
+  queue repaired** (detail route, decision envelope pinned by test,
+  plain-words errors, pair counts persisted at creation so headlines
+  tell the truth). Also designed: the **communication layer**
+  (`docs/COMMUNICATION_LAYER.md`) — personal, two-way, system-initiated
+  mail for everyone in v3, texts/calls joining in v4; channel rule
+  updated: students = email + text, calls stay staff-only. **115 tests
+  passing.**
 
 ## Next
 
 1. **Production — v3.0.0 (current focus).** The complete local system
    (backend + frontend + website + console) is built through
-   v2.0.0-beta.17. Next: make it real — **real email sending via Gmail**
+   v2.0.0-beta.18. Next: make it real — **real email sending via Gmail**
    (today notifications are recorded, not sent), **hosting** so the system
    runs 24/7 on the internet instead of one laptop, and **real logins**
    (replacing the `X-ZT-Role` demo header). Any API change = update

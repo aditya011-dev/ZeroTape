@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { BookOpen, CheckCheck, ClipboardList, Eye, PencilLine, Send, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { api, getRole } from '../api'
 import { useApi } from '../hooks'
@@ -534,11 +534,18 @@ function LessonCard({ lesson: l, onReviewed }) {
 // ---------------- evidence queue + detail ----------------
 
 function jobHeadline(j) {
-  const flagged = (j.pairs_detail || []).filter((p) => p.flagged).length
-  if ((j.pairs || 0) === 0) return 'Nothing looked alike — nothing to decide.'
+  // The list serializer sends the real counts (pairs_checked / pairs_flagged,
+  // computed at creation). Rows stored before the counts existed have no
+  // pairs_checked (null) — the headline then only says what is known, and a
+  // flagged legacy row still says a pair crossed the line.
+  const flagged = j.pairs_flagged || 0
+  const checked = j.pairs_checked
   if (flagged > 0)
-    return `${flagged} of ${j.pairs} pair(s) looked alike enough to check — your call.`
-  return `${j.pairs} pair(s) checked — none crossed the line.`
+    return checked
+      ? `${checked} pair(s) checked — ${flagged} crossed the line, look closely.`
+      : `${flagged} pair(s) crossed the line — look closely.`
+  if (checked) return `${checked} pair(s) checked — none crossed the line.`
+  return 'Nothing looked alike — nothing to decide.'
 }
 
 const JOB_STATUS_CHIP = {
@@ -589,7 +596,11 @@ function EvidenceQueuePanel() {
                     {decided ? 'You decided' : 'Waiting for you'}
                   </span>
                   <span className="font-mono text-xs text-zt-cyan">{j.job_id}</span>
-                  <span className="text-xs text-slate-400">{jobHeadline(j)}</span>
+                  <span
+                    className={`text-xs ${(j.pairs_flagged || 0) > 0 ? 'font-medium text-zt-rose' : 'text-slate-400'}`}
+                  >
+                    {jobHeadline(j)}
+                  </span>
                   <span className="ml-auto flex items-center gap-2 text-[11px] text-slate-500">
                     {fmtTs(j.created_at)}
                     <Eye size={13} className="text-slate-400" />
@@ -611,35 +622,44 @@ function EvidenceQueuePanel() {
 }
 
 function EvidenceDetail({ job, onDecided }) {
-  const detailQ = useApi(`/evidence/jobs/${job.job_id}`)
+  // The detail IS the job's report: GET /evidence/jobs/{id}/report is the
+  // only per-job read the backend has (there is no GET /evidence/jobs/{id}
+  // — asking for it 404s). The report carries the pairs detail, the
+  // methods, the inventory and any decision already recorded, and the
+  // shared EvidenceReport renderer knows that exact shape.
+  const detailQ = useApi(`/evidence/jobs/${job.job_id}/report`)
   const [form, setForm] = useState({ disposition: '', reason: '' })
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState(null)
 
   const d = detailQ.data
-  // Show the list row until the detail lands so the panel never blanks.
-  const pairs = (d?.pairs_detail || job.pairs_detail || []).map((p) => ({
-    ...p,
-    flagged: !!p.flagged,
-  }))
-
-  useEffect(() => {
-    if (d?.disposition) {
-      setForm((f) => ({ ...f, disposition: d.disposition.disposition || '' }))
-    }
-  }, [d?.disposition])
+  // The list row already knows whether a decision was recorded; the report
+  // confirms it. Either source is enough to hide the form.
+  const recorded = d?.disposition || job.disposition
 
   async function decide(e) {
     e.preventDefault()
+    const decision = form.disposition.trim()
+    if (!decision) {
+      // A light guard: an empty decision would only bounce back as a
+      // validation error — say what to do instead, in plain words.
+      setFeedback({ ok: false, text: 'Write your decision first — even a few words — then save it.' })
+      return
+    }
     setBusy(true)
     setFeedback(null)
     try {
+      // The backend contract is { reviewer, disposition, note }, and it
+      // answers { job_id, disposition } (there is no status field), so the
+      // saved line is built from the disposition it returns.
       const out = await api.post(`/evidence/jobs/${job.job_id}/disposition`, {
-        decided_by: getRole(),
-        disposition: form.disposition.trim(),
-        reason: form.reason.trim() || undefined,
+        reviewer: getRole(),
+        disposition: decision,
+        note: form.reason.trim(),
       })
-      setFeedback({ ok: true, text: `Decision saved: ${out.disposition?.disposition || form.disposition}. Status: ${out.status}.` })
+      const saved = out.disposition?.disposition || decision
+      setFeedback({ ok: true, text: `Decision saved: ${saved}. It is now written into the record.` })
+      detailQ.refresh()
       onDecided()
     } catch (err) {
       setFeedback({ ok: false, text: err.message })
@@ -654,29 +674,11 @@ function EvidenceDetail({ job, onDecided }) {
   return (
     <div>
       <PanelState loading={detailQ.loading && !d} error={detailQ.error} onRetry={detailQ.refresh} />
-      {pairs.length === 0 && !detailQ.loading && (
+      {!d && !detailQ.loading && !detailQ.error && (job.pairs || 0) === 0 && (
         <p className="text-sm text-slate-400">No pairs in this check — nothing looked alike.</p>
       )}
-      {pairs.length > 0 && (
-        <div className="space-y-3">
-          {pairs.map((p, i) => (
-            <EvidenceReport key={i} pair={p} defaultOpen={pairs.length === 1} />
-          ))}
-        </div>
-      )}
-      {d && (
-        <p className="mt-3 text-xs leading-relaxed text-slate-500">
-          Checked by separate methods: {d.pairs_detail?.[0]?.metrics ? 'text overlap, code patterns, code structure, notebook cells' : '—'}.
-          Any part that came with the assignment is left out. Never one mixed score.
-        </p>
-      )}
-      {d?.disposition ? (
-        <p className="mt-3 rounded-md border border-zt-teal/30 bg-zt-teal/5 px-3 py-2 text-sm text-slate-200">
-          Your decision: <span className="font-medium text-zt-teal">{d.disposition.disposition}</span>
-          {d.disposition.reason ? <> — {d.disposition.reason}</> : null}
-          <span className="text-slate-500"> · by {d.disposition.decided_by} · {fmtTs(d.disposition.ts)}</span>
-        </p>
-      ) : (
+      {d && <EvidenceReport report={d} />}
+      {!recorded && (
         <form onSubmit={decide} className="mt-3 space-y-2 border-t border-line/60 pt-3">
           <p className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
             <ClipboardList size={13} className="text-zt-cyan" /> Your decision — you decide, not the computer
@@ -712,7 +714,6 @@ function EvidenceDetail({ job, onDecided }) {
     </div>
   )
 }
-
 // ---------------- feedback ----------------
 
 const FEEDBACK_CATEGORIES = [

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Eye, Upload } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Eye, FolderOpen, Upload, X } from 'lucide-react'
 import { api, getRole } from '../api'
 import { ActionButton, Panel } from './ui'
 import EvidenceReport from './EvidenceReport'
@@ -29,17 +29,52 @@ export default function EvidenceIntake({ onCreated, kicker }) {
   const [result, setResult] = useState(null)
   const [report, setReport] = useState(null)
   const [reportError, setReportError] = useState(null)
+  const [dragActive, setDragActive] = useState(false)
+  const folderRef = useRef(null)
 
-  function pick(list) {
+  // One door for every way of choosing: the file picker, a drag-and-drop,
+  // or a whole folder. `displayName` lets folder picks show (and be named
+  // by) the file's own name instead of its folder path. Every pick ADDS to
+  // the list — it never replaces it (a teacher builds the class set over
+  // several picks). The same file picked twice (same name + size) is kept
+  // only once.
+  function pick(list, displayName) {
     setFail(null)
-    const next = Array.from(list || []).map((f) => ({
-      file: f,
-      name: f.name,
-      kind: kindOf(f.name),
-      alias: aliasOf(f.name),
-      isStarter: /^starter|template|boilerplate/i.test(f.name),
-    }))
-    setFiles(next)
+    const incoming = Array.from(list || []).map((f) => {
+      const name = displayName ? displayName(f) : f.name
+      return {
+        file: f,
+        name,
+        size: f.size,
+        kind: kindOf(name),
+        alias: aliasOf(name),
+        isStarter: /^starter|template|boilerplate/i.test(name),
+      }
+    })
+    setFiles((prev) => {
+      const seen = new Set(prev.map((x) => `${x.name}::${x.size}`))
+      const fresh = incoming.filter((x) => {
+        const key = `${x.name}::${x.size}`
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      return [...prev, ...fresh]
+    })
+  }
+
+  function removeFile(i) {
+    setFiles((fs) => fs.filter((_, j) => j !== i))
+  }
+
+  function pickFolder(list) {
+    pick(list, (f) => (f.webkitRelativePath || f.name).split('/').pop() || f.name)
+  }
+
+  function onDrop(e) {
+    e.preventDefault()
+    setDragActive(false)
+    if (e.dataTransfer?.files?.length) pick(e.dataTransfer.files)
   }
 
   async function submit(e) {
@@ -94,56 +129,124 @@ export default function EvidenceIntake({ onCreated, kicker }) {
         executed.
       </p>
       <form onSubmit={submit} className="space-y-3">
-        <input
-          type="file"
-          multiple
-          accept=".py,.ipynb,.txt,.md"
-          onChange={(e) => pick(e.target.files)}
-          className="block w-full cursor-pointer rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-300 file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-panel2 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-100"
-        />
+        <div
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragActive(true)
+          }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={onDrop}
+          className={`space-y-2 rounded-lg border border-dashed p-3 transition ${
+            dragActive ? 'border-zt-cyan/70 bg-zt-cyan/5' : 'border-line'
+          }`}
+        >
+          <input
+            type="file"
+            multiple
+            accept=".py,.ipynb,.txt,.md"
+            onChange={(e) => {
+              pick(e.target.files)
+              e.target.value = ''
+            }}
+            className="block w-full cursor-pointer rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-300 file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-panel2 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-100"
+          />
+          <p className="text-xs leading-relaxed text-slate-500">
+            Choose files — you can add more after. Hold the Command key and click to pick several
+            at once, come back and pick again to add more, or drag a whole set onto this box.
+            Every pick adds to the list below.
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => folderRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-zt-cyan/50 hover:text-zt-cyan"
+            >
+              <FolderOpen size={13} /> …or pick a whole folder
+            </button>
+            <span className="text-[11px] text-slate-500">
+              Every readable file in the folder is added, named by its file name.
+            </span>
+          </div>
+          <input
+            ref={(el) => {
+              folderRef.current = el
+              if (el) el.setAttribute('webkitdirectory', '')
+            }}
+            type="file"
+            accept=".py,.ipynb,.txt,.md"
+            onChange={(e) => {
+              pickFolder(e.target.files)
+              e.target.value = ''
+            }}
+            className="hidden"
+          />
+        </div>
         {files.length > 0 && (
-          <ul className="space-y-1.5">
-            {files.map((f, i) => (
-              <li
-                key={`${f.name}-${i}`}
-                className="flex flex-wrap items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 text-xs text-slate-300"
+          <>
+            <div className="flex items-center gap-3">
+              <p className="text-xs font-medium text-slate-200">
+                {files.length} file{files.length === 1 ? '' : 's'} ready to compare
+              </p>
+              <button
+                type="button"
+                onClick={() => setFiles([])}
+                className="text-xs text-slate-500 underline-offset-2 transition hover:text-zt-rose hover:underline"
               >
-                <span className="font-mono">{f.name}</span>
-                {f.kind ? (
-                  <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] text-zt-cyan">{f.kind}</span>
-                ) : (
-                  <span className="rounded bg-zt-rose/10 px-1.5 py-0.5 font-mono text-[10px] text-zt-rose">
-                    unsupported — will be skipped
-                  </span>
-                )}
-                {f.kind && (
-                  <>
-                    <label className="flex items-center gap-1.5 text-slate-400">
-                      student
-                      <input
-                        value={f.alias}
-                        onChange={(e) =>
-                          setFiles((fs) => fs.map((x, j) => (j === i ? { ...x, alias: e.target.value } : x)))
-                        }
-                        className="w-32 rounded border border-line bg-ink px-1.5 py-0.5 font-mono text-[11px] text-slate-100 outline-none focus:border-zt-cyan/60"
-                      />
-                    </label>
-                    <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-slate-400">
-                      <input
-                        type="checkbox"
-                        checked={f.isStarter}
-                        onChange={(e) =>
-                          setFiles((fs) => fs.map((x, j) => (j === i ? { ...x, isStarter: e.target.checked } : x)))
-                        }
-                        className="accent-zt-teal"
-                      />
-                      starter / template code
-                    </label>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+                Clear all
+              </button>
+            </div>
+            <ul className="space-y-1.5">
+              {files.map((f, i) => (
+                <li
+                  key={`${f.name}-${f.size}`}
+                  className="flex flex-wrap items-center gap-2 rounded-md bg-panel2 px-2.5 py-1.5 text-xs text-slate-300"
+                >
+                  <span className="font-mono">{f.name}</span>
+                  {f.kind ? (
+                    <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] text-zt-cyan">{f.kind}</span>
+                  ) : (
+                    <span className="rounded bg-zt-rose/10 px-1.5 py-0.5 font-mono text-[10px] text-zt-rose">
+                      unsupported — will be skipped
+                    </span>
+                  )}
+                  {f.kind && (
+                    <>
+                      <label className="flex items-center gap-1.5 text-slate-400">
+                        student
+                        <input
+                          value={f.alias}
+                          onChange={(e) =>
+                            setFiles((fs) => fs.map((x, j) => (j === i ? { ...x, alias: e.target.value } : x)))
+                          }
+                          className="w-32 rounded border border-line bg-ink px-1.5 py-0.5 font-mono text-[11px] text-slate-100 outline-none focus:border-zt-cyan/60"
+                        />
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-1.5 text-slate-400">
+                        <input
+                          type="checkbox"
+                          checked={f.isStarter}
+                          onChange={(e) =>
+                            setFiles((fs) => fs.map((x, j) => (j === i ? { ...x, isStarter: e.target.checked } : x)))
+                          }
+                          className="accent-zt-teal"
+                        />
+                        starter / template code
+                      </label>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${f.name}`}
+                    title={`Remove ${f.name}`}
+                    onClick={() => removeFile(i)}
+                    className="ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-500 transition hover:bg-ink hover:text-zt-rose"
+                  >
+                    <X size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         {skipped.length > 0 && (
           <p className="text-xs text-slate-500">

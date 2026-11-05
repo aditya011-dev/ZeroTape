@@ -39,6 +39,45 @@ export class ApiError extends Error {
   }
 }
 
+// FastAPI error bodies: `detail` is a plain string for HTTPException, but
+// an ARRAY of { loc, msg, type } objects for 422 validation errors — and
+// String() on that array is the infamous "[object Object]". Turn every
+// shape into one plain-words line, e.g. "reviewer: field required".
+function softenMsg(msg) {
+  const m = String(msg).replace(/^Value error,\s*/i, '')
+  // Sentence case, unless the second letter is also a capital (an acronym).
+  if (m.length > 1 && /[A-Z]/.test(m.charAt(0)) && !/[A-Z]/.test(m.charAt(1))) {
+    return m.charAt(0).toLowerCase() + m.slice(1)
+  }
+  return m
+}
+
+function formatDetail(raw) {
+  if (raw == null) return ''
+  if (typeof raw === 'string') return raw
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => {
+        if (typeof item === 'string') return item
+        if (item && typeof item === 'object') {
+          const where = Array.isArray(item.loc)
+            ? item.loc.filter((p) => p !== 'body').join('.')
+            : ''
+          const msg = softenMsg(item.msg || item.message || 'is not valid')
+          return where ? `${where}: ${msg}` : msg
+        }
+        return String(item)
+      })
+      .filter(Boolean)
+      .join('; ')
+  }
+  if (typeof raw === 'object') {
+    if (raw.msg || raw.message) return formatDetail(raw.msg || raw.message)
+    return 'something went wrong — the server sent an error we could not read'
+  }
+  return String(raw)
+}
+
 async function request(path, { method = 'GET', body, role } = {}) {
   const headers = {
     'Content-Type': 'application/json',
@@ -68,10 +107,11 @@ async function request(path, { method = 'GET', body, role } = {}) {
     data = text
   }
   if (!res.ok) {
-    const detail =
+    const detail = formatDetail(
       (data && (data.detail || data.message || data.error)) ||
-      (typeof data === 'string' && data) ||
-      res.statusText
+        (typeof data === 'string' && data) ||
+        res.statusText,
+    )
     const msg =
       res.status === 403
         ? `403 — role "${role || getRole()}" is not allowed to do this. Switch role or ask for access. (${detail})`

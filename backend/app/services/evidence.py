@@ -89,6 +89,7 @@ def compare(submissions: list[dict], threshold: float = 0.30) -> dict:
     inventory = [{"student_alias": s.get("student_alias"), "kind": s.get("kind", "text"),
                   "is_starter": bool(s.get("is_starter")), "parse_status": _parse_status(s)} for s in submissions]
     pairs = []
+    pairs_checked = 0
     for i in range(len(active)):
         for j in range(i+1, len(active)):
             a, b = active[i], active[j]
@@ -109,7 +110,10 @@ def compare(submissions: list[dict], threshold: float = 0.30) -> dict:
                 aa, ab = _ast_tokens(a.get("content", "")), _ast_tokens(b.get("content", ""))
                 if aa is not None and ab is not None:
                     scores["ast_similarity"] = _jaccard(_shingles(aa, 4), _shingles(ab, 4))
-            if not scores or max(scores.values()) < threshold:
+            if not scores:
+                continue
+            pairs_checked += 1
+            if max(scores.values()) < threshold:
                 continue
             best = max(scores.values())
             pair = {"a": a.get("student_alias"), "b": b.get("student_alias"), "kind": kind,
@@ -119,7 +123,13 @@ def compare(submissions: list[dict], threshold: float = 0.30) -> dict:
                     "methods_note": "Each score stands on its own — never add them up into one number."}
             pairs.append(pair)
     pairs.sort(key=lambda p: -max(v for k, v in p.items() if k.endswith("_similarity")))
-    return {"pairs": pairs, "excluded_starter": excluded,
+    return {"pairs": pairs,
+            # Summary counts, persisted on the job row with this result so a
+            # list view can say truthfully how many pairs were compared and
+            # how many crossed the line — the pairs list itself only holds
+            # the flagged ones.
+            "pairs_checked": pairs_checked, "pairs_flagged": len(pairs),
+            "excluded_starter": excluded,
             "excluded_boilerplate_note": (f"{len(excluded)} starter/template submission(s) were excluded from comparison: {excluded}. "
                                           "Everyone starts from the same starter code, so counting it would make every pair look alike.") if excluded else
                                          "No starter or template files were sent with this job.",

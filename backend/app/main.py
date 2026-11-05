@@ -619,9 +619,20 @@ def create_evidence_zip(body: ZipIn, x_zt_role: str | None = Header(default=None
 def list_evidence(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"teacher", "mentor", "dean", "developer"}, "evidence jobs")
     with db.conn() as c: rows = c.execute("SELECT * FROM evidence_jobs ORDER BY created_at").fetchall()
-    return [{"job_id": r["id"], "created_by": r["created_by"], "status": r["status"],
-             "pairs": len(db.jload(r["pairs"], {}).get("pairs", [])), "created_at": r["created_at"],
-             "disposition": db.jload(r["disposition"], None)} for r in rows]
+    out = []
+    for r in rows:
+        stored = db.jload(r["pairs"], {})
+        stored_pairs = stored.get("pairs", [])
+        out.append({"job_id": r["id"], "created_by": r["created_by"], "status": r["status"],
+                    "pairs": len(stored_pairs), "created_at": r["created_at"],
+                    # Pair summary for list headlines. Rows stored before the
+                    # summary existed carry no pairs_checked (None = unknown,
+                    # never invented); their stored pairs list IS the flagged
+                    # set, so the flagged count still falls back truthfully.
+                    "pairs_checked": stored.get("pairs_checked"),
+                    "pairs_flagged": stored.get("pairs_flagged", len(stored_pairs)),
+                    "disposition": db.jload(r["disposition"], None)})
+    return out
 
 @app.get("/evidence/jobs/{jid}/report")
 def evidence_report(jid: str, x_zt_role: str | None = Header(default=None)):
@@ -712,9 +723,12 @@ def shadow_report(x_zt_role: str | None = Header(default=None)):
     return shadow_service.report()
 
 @app.post("/ask")
-def ask(body: AskIn, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "ask ZeroTape")
-    return ask_service.answer(body.question)
+def ask(body: AskIn, x_zt_role: str | None = Header(default=None),
+        x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "ask ZeroTape")
+    # Role + student identity scope the free-form context pack server-side:
+    # a student-role caller only ever gets their own records in the pack.
+    return ask_service.answer(body.question, role=role, student_id=x_zt_student_id)
 
 # ---------------- feedback ----------------
 @app.post("/feedback")

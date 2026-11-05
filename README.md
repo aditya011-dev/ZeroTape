@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **101 pytest tests, all passing · 59 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.17** — the official frontend lives in `frontend/`:
+- **115 pytest tests, all passing · 59 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.18** — the official frontend lives in `frontend/`:
   an NYC-grade public front door (Ink & Signal identity, the exact final
   ring mark with its orbiting triangle, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -69,6 +69,28 @@ decision takes minutes, and can be proved later.
 - **Audit-chain race fixed (beta.17):** `audit_append` now assigns chain
   numbers atomically, so simultaneous writes can no longer collide —
   pinned by a concurrency test that appends from many threads at once.
+- **Ask ZeroTape answers anything (beta.18):** the fixed questions still
+  get instant, exact answers straight from the records; any other question
+  is worked out by the AI adviser from a **role-scoped pack of the same
+  real records** — staff see the whole picture, a student only ever their
+  own world (pinned by a privacy test). The adviser may not invent names
+  or numbers, says plainly when the records hold no answer, and never
+  acts — Ask is read-only. With the adviser off, free questions get an
+  honest "the adviser is off" reply, never a made-up one.
+- **Evidence intake + review queue repaired (beta.18):** file picking in
+  the teacher's Check-work panel now *adds* — pick in several visits,
+  drag a set onto the box, or pick a whole folder; nothing is wiped, each
+  row can be removed, and a live counter shows how many files are ready.
+  The review queue's detail view, decision-saving and headlines were
+  repaired: pair counts are now counted when a job is created and stored
+  on the record, so a list headline can never again claim "none crossed
+  the line" over a flagged pair, and every error speaks plain words
+  instead of raw codes.
+- **Communication layer designed (beta.18 docs):** how ZeroTape will talk
+  to people — personal, two-way, initiated by the system when it sees
+  something — is written up in `docs/COMMUNICATION_LAYER.md`; the channel
+  rule now reads students = email + text (never calls), staff = email +
+  text + call (`docs/CALLING_PLAN.md`).
 
 ## Quickstart (macOS)
 

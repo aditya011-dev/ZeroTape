@@ -58,6 +58,11 @@ class AIProvider(ABC):
     def vote(self, agent: str, action: str, params: dict) -> str: ...
     @abstractmethod
     def summarise(self, text: str) -> str: ...
+    def chat(self, system: str, user: str) -> str:
+        """Free-form completion (advisory only — Ask ZeroTape's answer voice).
+        Providers that cannot chat raise ProviderError; callers must treat
+        that as 'the adviser is off' and say so honestly, never improvise."""
+        raise ProviderError(f"{self.name}: free-form chat is not available from this provider")
 
 # ---------------------------------------------------------------- local
 class LocalDeterministicProvider(AIProvider):
@@ -158,6 +163,8 @@ class _LLMProvider(AIProvider):
             return out.strip()[:400]
         except Exception:
             return text if len(text) <= 220 else text[:217] + "..."
+    def chat(self, system, user):
+        return self._chat(system, user)
 
 # ---------------------------------------------------------------- OpenAI-compatible (Groq / DeepSeek / OpenRouter / Ollama)
 OPENAI_COMPATIBLE_DEFAULTS = {
@@ -296,6 +303,21 @@ class FallbackProvider(AIProvider):
                           lambda: self.fallback.vote(agent, action, params))
     def summarise(self, text):
         return self._call("summarise", lambda: self.primary.summarise(text), lambda: self.fallback.summarise(text))
+    def chat(self, system, user):
+        """Free-form chat has NO local fallback: the deterministic provider
+        cannot write a grounded free-form answer, and inventing one would
+        break the honesty law. A failure is logged, then raised as
+        ProviderError so the caller can say 'the adviser is off' plainly."""
+        try:
+            out = self.primary.chat(system, user)
+        except Exception as e:
+            self._log_fallback("chat", e)
+            raise ProviderError(f"{self.primary.name}: adviser unavailable ({str(e)[:200]})")
+        self.last_latency_ms = getattr(self.primary, "last_latency_ms", None)
+        self.last_tokens = getattr(self.primary, "last_tokens", None)
+        self.last_prompt_tokens = getattr(self.primary, "last_prompt_tokens", None)
+        self.last_completion_tokens = getattr(self.primary, "last_completion_tokens", None)
+        return out
 
 # ---------------------------------------------------------------- selection
 def get_provider() -> AIProvider:

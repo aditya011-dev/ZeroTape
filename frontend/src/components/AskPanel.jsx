@@ -13,26 +13,40 @@ const INTENT_LABELS = {
   cost_so_far: 'AI cost',
   audit_verify: 'record check',
   contract_counts: 'decision counts',
+  free_form: 'free question — worked out from the records',
   unknown: 'not sure',
 }
 
-// Ask ZeroTape (POST /ask): answers are computed from real contracts, the
-// audit log and student data — templated summaries, never generated
-// guesses. Shared by every role view.
+// Starter chips: examples, NOT a limit list. The first two are fixed
+// questions (answered straight from the records); the last two show the
+// free-form style the AI adviser can work out from the same records.
+const STARTERS = [
+  'Who is at risk of falling behind?',
+  'How many decisions were approved?',
+  'Why is CS201 struggling, and what should we do first?',
+  'What needs my attention this week?',
+]
+
+// Ask ZeroTape (POST /ask): ask anything in your own words. Fixed questions
+// are answered deterministically from real contracts, the audit log and
+// student data. Free questions go to the AI adviser with a role-scoped pack
+// of the same real records — grounded in the pack only, never invented, and
+// the panel says plainly when the adviser is off. Shared by every role view.
 export default function AskPanel({ kicker }) {
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
   const [answer, setAnswer] = useState(null)
   const [error, setError] = useState(null)
 
-  async function ask(e) {
-    e.preventDefault()
-    if (!question.trim()) return
+  async function runAsk(text) {
+    const q = (text ?? question).trim()
+    if (!q || busy) return
+    setQuestion(q)
     setBusy(true)
     setError(null)
     setAnswer(null)
     try {
-      setAnswer(await api.post('/ask', { question: question.trim() }))
+      setAnswer(await api.post('/ask', { question: q }))
     } catch (err) {
       setError(err)
     } finally {
@@ -40,40 +54,73 @@ export default function AskPanel({ kicker }) {
     }
   }
 
+  function ask(e) {
+    e.preventDefault()
+    runAsk()
+  }
+
+  const chips =
+    Array.isArray(answer?.supported_questions) && answer.supported_questions.length > 0
+      ? answer.supported_questions
+      : STARTERS
+
   return (
     <Panel title="Ask ZeroTape" kicker={kicker}>
       <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Answers are worked out from ZeroTape&apos;s real decisions, records and student data —
-        never made-up guesses. Try “which students are at risk?”, “how many decisions were
-        approved?” or “were any decisions blocked?”.
+        Ask anything, in your own words. Some questions are answered straight from ZeroTape&apos;s
+        real decisions, records and student data. Open questions are worked out by the AI adviser
+        from those same records — it never makes up names or numbers, and it says so when the
+        records do not hold the answer.
       </p>
       <form onSubmit={ask} className="flex gap-2">
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about deadlines, decisions, blocked decisions, cost…"
+          placeholder="Ask anything — a decision, a student, a course, your week…"
           className="min-w-0 flex-1 rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-100 outline-none focus:border-zt-cyan/60"
         />
         <ActionButton busy={busy} className="shrink-0 py-2">
           <Send size={13} /> Ask
         </ActionButton>
       </form>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {chips.map((q) => (
+          <button
+            key={q}
+            type="button"
+            disabled={busy}
+            onClick={() => runAsk(q)}
+            className="rounded-full border border-line bg-ink px-2.5 py-1 text-[11px] text-slate-400 transition hover:border-zt-cyan/50 hover:text-slate-200 disabled:opacity-50"
+          >
+            {q}
+          </button>
+        ))}
+      </div>
       {error && <p className="mt-3 text-sm text-red-400">{error.message}</p>}
       {answer && (
         <div className="mt-4 space-y-2">
-          <p className="text-sm leading-relaxed text-slate-100">{answer.summary}</p>
+          <p className="whitespace-pre-line text-sm leading-relaxed text-slate-100">{answer.summary}</p>
+          {answer.adviser === 'off' && (
+            <p className="rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+              Free questions need the AI adviser — it is off right now. The fixed questions above
+              still work. (The adviser runs when the backend has a Groq or Gemini key set.)
+            </p>
+          )}
           <p className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
             <span className="rounded bg-ink px-1.5 py-0.5">About: {INTENT_LABELS[answer.intent] || humanize(answer.intent)}</span>
             <span className="inline-flex items-center gap-1">
               <Info size={12} /> Source: {answer.data_source}
             </span>
           </p>
-          {Array.isArray(answer.supported_questions) && answer.supported_questions.length > 0 && (
-            <ul className="list-inside list-disc space-y-0.5 text-xs text-slate-400">
-              {answer.supported_questions.map((q) => (
-                <li key={q}>{q}</li>
+          {Array.isArray(answer.sources) && answer.sources.length > 0 && (
+            <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+              <span>Worked out from:</span>
+              {answer.sources.map((s) => (
+                <span key={s} className="rounded-full border border-line bg-ink px-2 py-0.5 text-slate-300">
+                  {s}
+                </span>
               ))}
-            </ul>
+            </p>
           )}
           {answer.results && Object.keys(answer.results).length > 0 && (
             <div className="zt-scroll overflow-x-auto rounded-lg border border-line bg-ink p-3">

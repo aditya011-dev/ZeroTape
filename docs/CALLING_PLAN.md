@@ -3,7 +3,7 @@
 **Status:** DESIGN ONLY — not built. Ships as Part 4, after the frontend (v2.0.0)
 and production deployment (v3.0.0). Owner of the requirement: Aditya
 (confirmed 2026-10-27, incl. the Escalation Ladder extension below).
-Source constraints: Master Spec Part 4 + non-negotiables (students email-only,
+Source constraints: Master Spec Part 4 + non-negotiables (students never called — email + text only, per the owner's 2026-11-05 update,
 consent / verified numbers / quiet hours / cost caps / opt-out / kill switch).
 
 ---
@@ -70,16 +70,19 @@ urgent it will also text and call you up to N times until you respond. You
 can opt out at any time."* Nobody is chased by a system they didn't agree
 to hear from.
 
-**STUDENTS ARE NEVER ON THE LADDER.** No calls, no SMS, no WhatsApp to
-students — email only, forever (Master Spec non-negotiable). The ladder
-exists only for staff role-holders who consented.
+**STUDENTS ARE NEVER CALLED — but texts are now open to them (Aditya,
+2026-11-05, superseding the email-only part of his 2026-10-28 rule).**
+The full staff ladder (mail → text → call → call again) exists only for
+staff role-holders who consented. A student's ladder stops at text:
+email first, then a text — never a call, and no WhatsApp unless the owner
+opens it separately.
 
-**This runs in both directions (Aditya, restated 2026-10-28):** a student
-can never receive a call from ZeroTape, and a student can never call
-ZeroTape either — the inbound line serves verified staff numbers only, and
-any other number gets the polite refusal above. The ONLY channel that ever
-reaches a student is email. Calls and SMS are reserved for designated
-staff roles: the Dean, the Dean's Assistant, and Teachers/Mentors.
+**Calls run staff-only in both directions (unchanged):** a student can
+never receive a call from ZeroTape, and a student can never call ZeroTape
+either — the inbound line serves verified staff numbers only, and any
+other number gets the polite refusal above. The channels that can reach a
+student are email and text. Calls are reserved for designated staff
+roles: the Dean, the Dean's Assistant, and Teachers/Mentors.
 
 ## 4. Safety gates (all mandatory before any live call)
 
