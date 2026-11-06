@@ -22,6 +22,19 @@ POLICY = {
 BANNED_FEATURES = ["race", "ethnicity", "religion", "mental_health", "zip",
                    "gender", "disability", "caste", "nationality", "sexual_orientation"]
 
+# The built-in floor, frozen at import. POLICY above is the LIVE dict every
+# negotiation reads; the policy compiler overlays approved/compiled rules
+# onto it (see services/policy_compiler.sync_live_policy). Tests reset the
+# database per fixture, and db.reset_db() restores this snapshot so a rule
+# approved in one test can never leak into another.
+BUILTIN_POLICY = dict(POLICY)
+
+def restore_builtin_policy() -> None:
+    """Reset the live POLICY dict to the built-in values, in place (every
+    module that imported POLICY holds this same dict object)."""
+    POLICY.clear()
+    POLICY.update(BUILTIN_POLICY)
+
 def find_banned(obj) -> list[str]:
     """Recursively scan keys/values (dict/list/str) for banned feature names.
     Separator-insensitive: 'mental health', 'mental-health' and 'mental_health'

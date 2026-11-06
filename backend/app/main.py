@@ -18,6 +18,8 @@ from .core.load_score import cognitive_load
 from .services import negotiation, evidence as ev_service
 from .services import receipts as receipt_service, trust as trust_service, caps, shadow as shadow_service
 from .services import policy_compiler, chaos as chaos_service, ask as ask_service, misconceptions as mc_service
+from .services import rules as rules_service
+from .services import directives as directives_service
 from .services import reportcard as reportcard_service, shield as shield_service, learning as learning_service
 from .services.twin import simulate as twin_simulate
 
@@ -34,12 +36,17 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http
 
 try:
     db.init_db(); seed.seed_if_empty()
+    policy_compiler.sync_live_policy()
 except Exception:
     pass
 
 @app.on_event("startup")
 def _startup():
     db.init_db(); seed.seed_if_empty()
+    try:
+        policy_compiler.sync_live_policy()
+    except Exception:
+        pass
 
 # ---------------- auth ----------------
 def require(role: str | None, allowed: set[str], what: str = "this endpoint"):
@@ -63,7 +70,14 @@ class ContractIn(BaseModel):
     rationale: str = ""; affected_agents: list[str] = ["Assistant", "Mentor", "Auditor"]
     contract_id: str | None = None; features_used: list[str] = []
 class Decision(BaseModel): decision: str; by: str = "human"
-class Appeal(BaseModel): by: str; reason: str
+class Appeal(BaseModel):
+    by: str; reason: str
+    # Dean's Directive (beta.20): a Dean may attach a direction to her
+    # challenge — the decision is then stopped at once and the named
+    # approver answers for that one case. No Courtroom sits over the Dean.
+    direction: str | None = None
+    needs_approval_from: str | None = None
+class DirectiveAnswer(BaseModel): approve: bool; by: str = ""
 class TaskIn(BaseModel):
     title: str; type: str = "admin"; owner_role: str = "assistant"
     priority: str = "normal"; deadline: str | None = None; idempotency_key: str | None = None; data: dict = {}
@@ -75,6 +89,8 @@ class FeedbackIn(BaseModel): text: str; submitter: str = "user"; role: str = "te
 class ReviewIn(BaseModel): reviewer: str; disposition: str
 class TwinIn(BaseModel): deadline_shift_days: int = 3; module: str = "CS201"; disparity_threshold: float | None = None
 class PolicyCompileIn(BaseModel): text: str; compiled_by: str = "dean"
+class RuleProposeIn(BaseModel): text: str; by: str = ""
+class RuleDecideIn(BaseModel): approve: bool; reason: str = ""
 class AskIn(BaseModel): question: str
 class ZipIn(BaseModel): zip_base64: str; created_by: str = "teacher-1"
 class LessonReview(BaseModel): reviewer: str; disposition: str; edits: dict | None = None
@@ -191,6 +207,37 @@ def policy_versions(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "policy versions")
     return policy_compiler.versions()
 
+# ---------------- rules system: suggest -> Dean approves -> live ----------------
+@app.post("/rules/propose")
+def rule_propose(body: RuleProposeIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"teacher", "mentor", "dean"}, "suggest a rule")
+    if not body.text.strip(): raise HTTPException(400, "no rule text supplied")
+    out = rules_service.propose(body.text.strip(), body.by.strip() or role, role)
+    p = out["proposal"]
+    telemetry.emit("Dean" if role == "dean" else "Mentor", "thought",
+                   f"Rule suggested by {p['proposer']} ({role}): {p['status']}", contract_id=None)
+    return out
+
+@app.get("/rules/proposals")
+def rule_proposals(x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean", "developer", "teacher", "mentor"}, "rule suggestions")
+    if role in {"teacher", "mentor"}:
+        return rules_service.list_proposals(role, proposer_role=role)
+    return rules_service.list_proposals(role)
+
+@app.post("/rules/proposals/{pid}/decide")
+def rule_decide(pid: str, body: RuleDecideIn, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean"}, "decide a rule suggestion")
+    out = rules_service.decide(pid, body.approve, body.reason, "dean")
+    telemetry.emit("Dean", "thought",
+                   f"Rule suggestion {pid}: {'approved — now live' if body.approve else 'said no'}", contract_id=None)
+    return out
+
+@app.get("/rules/active")
+def rules_active(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, ALL, "the rules in use")
+    return rules_service.active()
+
 # ---------------- contracts ----------------
 @app.get("/contracts")
 def list_contracts(status: str | None = None, x_zt_role: str | None = Header(default=None)):
@@ -233,11 +280,26 @@ def decide(cid: str, body: Decision, x_zt_role: str | None = Header(default=None
 
 @app.post("/contracts/{cid}/appeal")
 def appeal(cid: str, body: Appeal, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"student", "teacher", "mentor", "dean"}, "appeal a contract")
+    role = require(x_zt_role, {"student", "teacher", "mentor", "dean"}, "appeal a contract")
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
     if c["status"] not in {"COMMITTED", "REJECTED", "ESCALATED"}:
         raise HTTPException(400, "only a decided contract can be appealed")
+    # --- Dean's Directive (beta.20): a challenge WITH a direction is not
+    # judged by the Courtroom at all. The Dean is the top authority: the
+    # decision freezes at once and the named approver answers for this
+    # one case. Only the Dean can issue one; everyone else's challenge —
+    # and a Dean challenge without a direction — keeps the Courtroom
+    # flow below, untouched.
+    if body.direction and body.direction.strip():
+        if role != "dean":
+            db.audit_append({"kind": "security", "text": f"Denied: role '{role}' tried to stop a decision with a direction"})
+            raise HTTPException(403, "Only the Dean can stop a decision and give a direction — every other challenge goes to the checker")
+        approver = (body.needs_approval_from or "").strip().lower()
+        if approver not in directives_service.APPROVER_ROLES:
+            raise HTTPException(400, "a direction must name whose approval this case needs: mentor, teacher or assistant")
+        d = directives_service.issue(c, body.direction.strip(), approver, body.by)
+        return {"contract_id": cid, "outcome": "directed", "status": "ON_HOLD", "directive": d}
     banned = find_banned({"params": c["params"], "rationale": c["rationale"]})
     approvals = sum(1 for v in c["votes"].values() if v == "approve")
     if banned:
@@ -286,6 +348,32 @@ def list_appeals(x_zt_role: str | None = Header(default=None)):
              "reasoning": r["reasoning"], "learning_note": r["learning_note"],
              "learning_note_attached_to": r["attached_to"], "created_at": r["created_at"],
              "learning_notes_policy": "For information only — these notes never change how an agent behaves on their own."} for r in rows]
+
+# ---------------- Dean's directives: stop a case, direct it, precedents follow ----------------
+@app.get("/directives")
+def list_directives(for_role: str | None = None, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "the Dean's directions")
+    return directives_service.list_directives(for_role)
+
+@app.post("/directives/{did}/answer")
+def directive_answer(did: str, body: DirectiveAnswer, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "answer a case waiting on the Dean's direction")
+    d = directives_service.get_directive(did)
+    if not d: raise HTTPException(404, "direction not found")
+    if role != "dean" and role != d["needs_approval_from"]:
+        db.audit_append({"kind": "security", "text": f"Denied: role '{role}' tried to answer a case waiting for '{d['needs_approval_from']}'"})
+        raise HTTPException(403, f"This case is waiting for the {d['needs_approval_from']} — or the Dean — to answer")
+    return directives_service.answer(did, body.approve, body.by.strip() or role)
+
+@app.post("/directives/{did}/retire")
+def directive_retire(did: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean"}, "retire a direction")
+    return directives_service.retire(did, "dean")
+
+@app.post("/directives/{did}/promote")
+def directive_promote(did: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean"}, "make a direction into a rule for everyone")
+    return directives_service.promote(did, "dean")
 
 @app.get("/contracts/{cid}/receipt")
 def receipt(cid: str, lang: str = "en", x_zt_role: str | None = Header(default=None)):

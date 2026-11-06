@@ -1,9 +1,58 @@
 import { useState } from 'react'
-import { AlertOctagon, ChevronDown, ChevronUp, FileCheck2, X } from 'lucide-react'
-import { StatusChip, VoteChip } from './ui'
+import { AlertOctagon, ChevronDown, ChevronUp, FileCheck2, PauseCircle, X } from 'lucide-react'
+import { StatusChip, VoteChip, fmtTs } from './ui'
 import ReceiptBlock from './ReceiptBlock'
 import ChallengeBox from './ChallengeBox'
 import { contractHeadline, journeySteps, plainPolicy, plainVeto, statusWord, voteSegments, votesSummary } from '../plain'
+
+const APPROVER_LABELS = { mentor: 'mentor', teacher: 'teacher', assistant: "Dean's Assistant" }
+
+// The Dean's direction on this card (beta.20): while a case is paused the
+// banner says who paused it, her exact words, and whose answer it waits
+// for. A case paused by precedent says so plainly — it is following the
+// Dean's direction on an earlier, similar case. After the answer, a
+// quieter line keeps the pause on the record.
+function DirectiveBanner({ contract: c }) {
+  const d = c.directive
+  if (!d) return null
+  const who = APPROVER_LABELS[d.needs_approval_from] || d.needs_approval_from
+  if (c.status === 'ON_HOLD') {
+    return (
+      <div className="mt-3 rounded-lg border border-zt-yellow/40 bg-zt-yellow/5 px-3.5 py-3">
+        <p className="flex items-start gap-2 text-sm font-semibold leading-relaxed text-zt-yellow">
+          <PauseCircle size={15} className="mt-0.5 shrink-0" />
+          {d.kind === 'precedent' && d.source ? (
+            <span>
+              Following the Dean&apos;s direction from {fmtTs(d.source.created_at)} on a similar
+              case — this case needs the {who}&apos;s OK first.
+            </span>
+          ) : (
+            <span>Paused by the Dean — waiting for the {who}&apos;s answer.</span>
+          )}
+        </p>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
+          <span className="font-medium text-slate-400">Her direction: </span>“{d.direction}”
+        </p>
+      </div>
+    )
+  }
+  if (d.status === 'satisfied') {
+    return (
+      <p className="mt-2 text-[13px] leading-relaxed text-slate-400">
+        The Dean paused this case once; the {who} approved it for this case, so it rests as
+        decided.
+      </p>
+    )
+  }
+  if (d.status === 'declined') {
+    return (
+      <p className="mt-2 text-[13px] leading-relaxed text-slate-400">
+        The Dean paused this case and the {who} said no for this case, so it was turned down.
+      </p>
+    )
+  }
+  return null
+}
 
 // One plain line from the precedents the brain attaches to every decision:
 // what happened the last time this same kind of ask came up. Informational
@@ -122,6 +171,8 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
   const summary = votesSummary(c)
   const subject = subjectOf(c)
   const settled = c.status === 'COMMITTED' || c.status === 'REJECTED'
+  // A paused case was decided and carries its receipt — it is shown too.
+  const decided = settled || c.status === 'ON_HOLD'
   const appealable = settled || c.status === 'ESCALATED'
   const precedent = precedentLine(c)
   return (
@@ -136,6 +187,8 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
       </p>
 
       <JourneyStepper contract={c} />
+
+      <DirectiveBanner contract={c} />
 
       {vetoes.map((o, i) => (
         <p
@@ -250,7 +303,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
         </div>
       )}
 
-      {settled && (
+      {decided && (
         <div className="mt-4 border-t border-line/60 pt-3.5">
           <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal">
             Receipt — proof of this decision

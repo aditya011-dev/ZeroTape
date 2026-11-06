@@ -9,6 +9,7 @@ import EvidenceIntake from '../components/EvidenceIntake'
 import CoursesPanel from '../components/CoursesPanel'
 import TasksPanel from '../components/TasksPanel'
 import AskPanel from '../components/AskPanel'
+import DirectiveAnswers from '../components/DirectiveAnswers'
 import SeeMore from '../components/SeeMore'
 import { CanDoPanel, StatusLine, WatchesStrip, WhatsHappening } from '../components/Seamless'
 import { humanize } from '../plain'
@@ -45,6 +46,7 @@ export default function Teacher() {
   const lessonsQ = useApi('/misconceptions/lessons')
   const feedbackQ = useApi('/feedback')
   const jobsQ = useApi('/evidence/jobs')
+  const dirQ = useApi(`/directives?for_role=${getRole()}`)
 
   const lessons = Array.isArray(lessonsQ.data) ? lessonsQ.data : []
   const draftLessons = lessons.filter((l) => l.status === 'DRAFT')
@@ -52,9 +54,10 @@ export default function Teacher() {
   const unreadFeedback = feedback.filter((f) => f.status === 'unreviewed')
   const jobs = Array.isArray(jobsQ.data) ? jobsQ.data : []
   const openJobs = jobs.filter((j) => j.status === 'open' && !j.disposition)
+  const openDirectives = Array.isArray(dirQ.data) ? dirQ.data : []
 
-  const needs = draftLessons.length + unreadFeedback.length + openJobs.length
-  const anyLoaded = lessonsQ.data || feedbackQ.data || jobsQ.data
+  const needs = draftLessons.length + unreadFeedback.length + openJobs.length + openDirectives.length
+  const anyLoaded = lessonsQ.data || feedbackQ.data || jobsQ.data || dirQ.data
 
   function bumpLessons() {
     lessonsQ.refresh()
@@ -64,6 +67,8 @@ export default function Teacher() {
   return (
     <div className="space-y-5">
       <StatusLine needs={anyLoaded ? needs : 0} />
+
+      <DirectiveAnswers />
 
       {needs > 0 && (
         <Panel title="Needs you" kicker="Waiting for you">

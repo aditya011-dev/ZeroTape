@@ -50,6 +50,26 @@
   mail for everyone in v3, texts/calls joining in v4; channel rule
   updated: students = email + text, calls stay staff-only. **115 tests
   passing.**
+- **Human authority, two more strengths — v2.0.0-beta.20** (6 Nov; one
+  release carrying beta.19 + beta.20, owner designs from his own live
+  use): **Rules system (beta.19)** — any teacher (mentor too, by parity)
+  suggests a rule in simple words on the Rule book page; the system
+  shows what it understood; only the **Dean's approval** makes it live,
+  merged into the same policy the negotiations obey; **the Dean's own
+  rules are live at once**; a "no" carries a reason the suggester reads;
+  **students can never suggest rules**; words that don't map to a
+  numbered limit travel as honestly-labelled guidance, never
+  fake-enforced. **Dean's Directives (beta.20)** — when the Dean
+  challenges a settled decision *with a direction*, there is no
+  Courtroom over her: the decision **freezes at once** (`ON_HOLD`,
+  "Paused by the Dean") and that one case waits for the person she
+  names (mentor / teacher / Assistant) to answer — yes reinstates it
+  exactly, no rejects that case alone. Directions are **case-scoped,
+  never a rule for everyone**, but **precedent-following**: a later case
+  of the same action type is paused the same way, banner on its card,
+  until the Dean **retires** the direction or **promotes** it into a
+  rule through the beta.19 flow. **148 tests passing.** Next = v3
+  production (below).
 
 ## Next
 

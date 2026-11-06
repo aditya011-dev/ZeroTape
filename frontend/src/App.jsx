@@ -224,7 +224,7 @@ function ConsoleApp({ onHome }) {
           </div>
 
           <footer className="mt-8 border-t border-line pt-3 pb-2 text-center text-[11px] leading-relaxed text-slate-600">
-            Synthetic demo data · students are email-only by design · ZeroTape never calls or texts a student.
+            Synthetic demo data · students get mail and texts — ZeroTape never calls a student.
           </footer>
         </div>
       </main>

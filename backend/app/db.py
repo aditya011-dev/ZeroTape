@@ -71,6 +71,23 @@ CREATE TABLE IF NOT EXISTS student_prefs(student_id TEXT PRIMARY KEY,
 -- (report card / shield). The runs themselves execute on throwaway DBs;
 -- only the summary lands here, same pattern as chaos_runs.
 CREATE TABLE IF NOT EXISTS brain_runs(id TEXT PRIMARY KEY, kind TEXT, ts TEXT, summary TEXT);
+-- Rules system pack (v2.0.0-beta.19) — rule proposals: a teacher/mentor
+-- suggests a rule in plain words, the Dean approves or says no, the Dean's
+-- own rules go live at once. mapped_rule is the JSON {key: value} the
+-- compiler understood, or NULL when the text is a guidance note instead.
+CREATE TABLE IF NOT EXISTS rule_proposals(id TEXT PRIMARY KEY, text TEXT, proposer TEXT,
+  proposer_role TEXT, kind TEXT, mapped_rule TEXT, status TEXT, decider TEXT,
+  decision_reason TEXT, policy_version TEXT, created_at TEXT, decided_at TEXT);
+-- Dean's Directives pack (v2.0.0-beta.20) — the Dean stops ONE decision
+-- and directs THAT case (kind='direct'); later cases with the same action
+-- are paused the same way through a linked instance (kind='precedent',
+-- precedent_id -> the original directive). previous_status is the decided
+-- status the contract returns to when the named approver says yes.
+-- retired=1 on an original stops all future precedent following.
+CREATE TABLE IF NOT EXISTS directives(id TEXT PRIMARY KEY, contract_id TEXT, action TEXT,
+  direction TEXT, needs_approval_from TEXT, issued_by TEXT, kind TEXT,
+  precedent_id TEXT, previous_status TEXT, status TEXT, answer TEXT, answered_by TEXT,
+  retired INTEGER NOT NULL DEFAULT 0, created_at TEXT, answered_at TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -95,9 +112,13 @@ def init_db():
 def reset_db():
     with conn() as c:
         for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
-                  "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs"]:
+                  "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
+    # The live policy dict is process-global: a rule approved against a
+    # previous incarnation of the database must not survive a reset.
+    from .core.policy import restore_builtin_policy
+    restore_builtin_policy()
 
 # ---------- generic helpers ----------
 def jdump(x): return json.dumps(x, default=str)

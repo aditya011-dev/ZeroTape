@@ -7,6 +7,7 @@ import { ContractCard, ReceiptModal } from '../components/ContractCard'
 import CoursesPanel from '../components/CoursesPanel'
 import TasksPanel from '../components/TasksPanel'
 import AskPanel from '../components/AskPanel'
+import DirectiveAnswers, { useDirectiveCount } from '../components/DirectiveAnswers'
 import SeeMore from '../components/SeeMore'
 import { CanDoPanel, StatusLine, WatchesStrip, WhatsHappening } from '../components/Seamless'
 import { plainVeto, statusWord } from '../plain'
@@ -21,10 +22,13 @@ export default function Assistant() {
   const { data, error, loading, refresh } = useApi('/contracts?status=ESCALATED')
   const [receiptFor, setReceiptFor] = useState(null)
   const queue = Array.isArray(data) ? [...data].reverse() : []
+  const dirCount = useDirectiveCount()
 
   return (
     <div className="space-y-5">
-      <StatusLine needs={!loading && !error ? queue.length : 0} />
+      <StatusLine needs={!loading && !error ? queue.length + dirCount.count : 0} />
+
+      <DirectiveAnswers />
 
       <Panel
         title="Needs you — decisions waiting for a person"

@@ -90,6 +90,7 @@ const STATUS_LOWER = {
   COMMITTED: 'approved',
   REJECTED: 'turned down',
   ESCALATED: 'sent to a human to decide',
+  ON_HOLD: 'paused by the Dean',
   SHADOW: 'test only',
   PROPOSED: 'proposed',
   OBJECTED: 'being discussed',
@@ -184,6 +185,8 @@ export function plainOutcome(c) {
       return hasVeto ? 'blocked by the fairness check' : 'not approved'
     case 'ESCALATED':
       return 'waiting for a human decision'
+    case 'ON_HOLD':
+      return 'paused by the Dean'
     case 'VOTING':
       return 'agents are voting'
     case 'PROPOSED':
@@ -242,9 +245,16 @@ export function journeySteps(c) {
       ? { label: 'Blocked', tone: 'blocked' }
       : status === 'ESCALATED'
         ? { label: 'Sent to a human', tone: 'human' }
-        : { label: 'Done', tone: 'done' }
+        : status === 'ON_HOLD'
+          ? { label: 'Paused', tone: 'human' }
+          : { label: 'Done', tone: 'done' }
   let states
   switch (status) {
+    case 'ON_HOLD':
+      // The decision was made, then the Dean paused it — every step up to
+      // the pause is done; the pause itself is where the case now sits.
+      states = ['done', 'done', 'done', 'current']
+      break
     case 'PROPOSED':
       states = ['done', 'current', 'todo', 'todo']
       break

@@ -15,6 +15,7 @@ from ..core.plain import action_words, status_word, terms_words, votes_words
 from ..agents.agents import build_registry
 from ..ai.provider import get_provider, estimate_cost_usd
 from . import shadow, caps, policy_compiler
+from . import directives as directives_service
 
 # All agents share the selected provider (ZT_AI_PROVIDER). Live providers are
 # wrapped in the fallback chain, so this is local_deterministic by default and
@@ -70,11 +71,34 @@ def _precedents_for(contract_id: str, action: str) -> tuple[list[dict], str]:
     noun = "contract" if len(prec) == 1 else "contracts"
     return prec, f"{len(prec)} similar past {noun}: {parts}"
 
+def _attach_directive(out: dict) -> dict:
+    """Dean's Directives (beta.20): attach the directive touching this
+    contract, if any. For a precedent instance, the followed direction is
+    ALSO recorded on the precedents list (additively, as a trailing entry
+    carrying `followed_direction`) and as `precedent_followed` — the card
+    banner and the Challenges page read these; the plain precedents above
+    stay informational, exactly as before."""
+    d = directives_service.for_contract(out["contract_id"])
+    if d:
+        out["directive"] = d
+        if d.get("kind") == "precedent" and d.get("source"):
+            src = d["source"]
+            followed = {"directive_id": d["id"], "source_directive_id": src["id"],
+                        "direction": d["direction"],
+                        "needs_approval_from": d["needs_approval_from"],
+                        "since": src["created_at"]}
+            out.setdefault("precedents", []).append(
+                {"contract_id": src["contract_id"], "proposer": "Dean",
+                 "action": out["action"], "status": src.get("contract_status"),
+                 "rounds": None, "followed_direction": followed})
+            out["precedent_followed"] = followed
+    return out
+
 def _attach_precedents(out: dict) -> dict:
     prec, note = _precedents_for(out["contract_id"], out["action"])
     out["precedents"] = prec
     out["precedent_note"] = note
-    return out
+    return _attach_directive(out)
 
 def _trace(agent_name: str, payload_for_hash: dict, started: float, contract_id: str | None = None, step: str | None = None):
     agent = REGISTRY.get(agent_name)
@@ -180,6 +204,19 @@ def _maybe_shadow(cid: str, c: Contract, proposer: str) -> dict:
     out.update({"shadow": True, "would_status": would, "executed": False, "shadow_id": srec["shadow_id"]})
     return _attach_precedents(out)
 
+def _settle(cid: str, c: Contract, proposer: str) -> dict:
+    """Final gate for every negotiation outcome. Shadow bookkeeping first
+    (a test-only outcome is never executed, so it is never paused either),
+    then Dean's-directive precedent routing (beta.20): a contract that
+    would rest as COMMITTED while a Dean's direction stands for its
+    action is paused (ON_HOLD) until the named approver answers for
+    that one case."""
+    out = _maybe_shadow(cid, c, proposer)
+    if out and out.get("status") == "COMMITTED":
+        if directives_service.route_if_precedent(out):
+            out = get(cid)
+    return out
+
 def update_status(contract_id: str, status: str, receipt: str | None = None) -> dict | None:
     with db.conn() as conn:
         conn.execute("UPDATE contracts SET status=?, updated_at=? WHERE contract_id=?", (status, db.now(), contract_id))
@@ -217,7 +254,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         _step(cid, "System", "escalate", "Sent to a human to decide after 3 rounds with no agreement", timeline, audit=False)
         save(c, timeline, receipt)
         _finish(cid, t0)
-        return _maybe_shadow(cid, c, proposer)
+        return _settle(cid, c, proposer)
 
     # --- review phase: Auditor first (veto power), then other affected agents ---
     started = time.perf_counter()
@@ -276,7 +313,7 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         receipt = (f"Why: this proposal was blocked before any vote. The Auditor — whose job is to challenge "
                    f"every proposal — stopped it: {hard['reason']} Nothing was carried out. "
                    "This outcome is written in the record log.")
-        save(c, timeline, receipt); _finish(cid, t0); return _maybe_shadow(cid, c, proposer)
+        save(c, timeline, receipt); _finish(cid, t0); return _settle(cid, c, proposer)
 
     if fixable:
         c.object(fixable["by"], fixable["reason"], fixable["severity"])
@@ -321,4 +358,4 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
         receipt = f"Why: the vote did not get enough yes votes ({votes_words(votes)}), so the proposal was turned down and nothing was carried out."
     save(c, timeline, receipt)
     _finish(cid, t0)
-    return _maybe_shadow(cid, c, proposer)
+    return _settle(cid, c, proposer)

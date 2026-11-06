@@ -112,6 +112,7 @@ const STATUS_STYLES = {
   COMMITTED: 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal',
   REJECTED: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
   ESCALATED: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
+  ON_HOLD: 'border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow',
   SHADOW: 'border-slate-400/40 bg-slate-400/10 text-slate-300',
 }
 
@@ -123,6 +124,7 @@ const STATUS_WORDS = {
   COMMITTED: 'Approved',
   REJECTED: 'Turned down',
   ESCALATED: 'Sent to a human',
+  ON_HOLD: 'Paused by the Dean',
   SHADOW: 'Test only',
 }
 

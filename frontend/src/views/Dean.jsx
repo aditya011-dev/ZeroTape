@@ -11,6 +11,7 @@ import AgentsAtWork from '../components/AgentsAtWork'
 import BrainSummary from '../components/BrainSummary'
 import SeeMore from '../components/SeeMore'
 import TwinFairness from '../components/TwinFairness'
+import DirectiveAnswers, { useDirectiveCount } from '../components/DirectiveAnswers'
 import { CanDoPanel, StatusLine, WatchesStrip, WhatsHappening } from '../components/Seamless'
 
 // The Dean's desk, seamless (beta.17): one status line, the decisions that
@@ -23,11 +24,14 @@ export default function Dean({ health, healthError, refreshHealth }) {
   const [receiptFor, setReceiptFor] = useState(null)
   const escQ = useApi('/contracts?status=ESCALATED')
   const escalated = Array.isArray(escQ.data) ? [...escQ.data].reverse() : []
-  const pending = Array.isArray(escQ.data) ? escQ.data.length : 0
+  const dirCount = useDirectiveCount()
+  const pending = (Array.isArray(escQ.data) ? escQ.data.length : 0) + dirCount.count
 
   return (
     <div className="space-y-5">
       <StatusLine needs={pending} />
+
+      <DirectiveAnswers />
 
       {pending > 0 && (
         <Panel title="Needs you" kicker="Waiting for a person">

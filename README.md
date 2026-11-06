@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **115 pytest tests, all passing · 59 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.18** — the official frontend lives in `frontend/`:
+- **148 pytest tests, all passing · 67 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.20** — the official frontend lives in `frontend/`:
   an NYC-grade public front door (Ink & Signal identity, the exact final
   ring mark with its orbiting triangle, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -86,6 +86,25 @@ decision takes minutes, and can be proved later.
   on the record, so a list headline can never again claim "none crossed
   the line" over a flagged pair, and every error speaks plain words
   instead of raw codes.
+- **Rules system (beta.19):** any teacher or mentor can suggest a rule in
+  their own simple words on the Rule book page — the system shows back
+  what it understood, the Dean approves it (or says no, with a reason the
+  suggester can read), and only then does it go live: approved limits
+  merge into the same live policy the negotiations obey and contracts
+  cite. The Dean's own rules go live at once. Words that cannot become a
+  numbered limit travel as honestly-labelled guidance notes — never
+  fake-enforced — and students can never suggest rules. Every step
+  (suggest / approve / say no) is written into the hash-chained record.
+- **Dean's Directives (beta.20):** when the Dean challenges a decision
+  WITH a direction, no checker judges her word — the decision is paused
+  at once and the person she names (mentor, teacher or her Assistant)
+  answers for that one case: yes, and it rests as decided; no, and that
+  case is turned down. It is a case order, not a rule. Later cases with
+  the same action follow the direction the same way, with the following
+  shown on the card and written into the record, until the Dean retires
+  the direction or promotes it into a rule for everyone through the
+  beta.19 flow. Everyone else's challenges — and the Dean's own
+  challenges without a direction — keep the Courtroom flow, untouched.
 - **Communication layer designed (beta.18 docs):** how ZeroTape will talk
   to people — personal, two-way, initiated by the system when it sees
   something — is written up in `docs/COMMUNICATION_LAYER.md`; the channel
