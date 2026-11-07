@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertOctagon, ChevronDown, ChevronUp, FileCheck2, PauseCircle, X } from 'lucide-react'
 import { StatusChip, VoteChip, fmtTs } from './ui'
 import ReceiptBlock from './ReceiptBlock'
@@ -176,9 +176,9 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
   const appealable = settled || c.status === 'ESCALATED'
   const precedent = precedentLine(c)
   return (
-    <article className="rounded-lg border border-line bg-panel2 p-4">
+    <article className="rounded-2xl border border-line bg-[linear-gradient(180deg,#1A1A20,#141418)] p-5 shadow-[0_20px_50px_-34px_rgba(0,0,0,0.95)] sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 text-[15px] font-semibold leading-snug text-slate-100">{contractHeadline(c)}</h3>
+        <h3 className="min-w-0 text-[17px] font-semibold leading-snug text-slate-50">{contractHeadline(c)}</h3>
         <StatusChip status={c.status} />
         <span className="ml-auto shrink-0 text-[11px] text-slate-500">round {c.round} / 3</span>
       </div>
@@ -258,7 +258,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
       </div>
 
       {detailsOpen && (
-        <div className="mt-3 space-y-3 border-t border-line/60 pt-3">
+        <div className="cv-fade-quick mt-3 space-y-3 border-t border-line/60 pt-3">
           <p className="break-all font-mono text-[11px] leading-relaxed text-slate-500">
             contract {c.contract_id} · action {c.action}
             {subject && <> · {subject}</>}
@@ -326,8 +326,27 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
 // Used where a card can't carry the receipt inline — the Assistant queue
 // and the Student receipts list.
 export function ReceiptModal({ contractId, onClose }) {
+  // The modal fades in on the console's fade, and fades out before it
+  // unmounts (fades only — the motion language, 2026-11-07).
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef(null)
+  useEffect(() => () => clearTimeout(closeTimer.current), [])
+  function requestClose() {
+    if (closing) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onClose()
+      return
+    }
+    setClosing(true)
+    closeTimer.current = setTimeout(onClose, 150)
+  }
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" onClick={onClose}>
+    <div
+      className={`fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4 ${
+        closing ? 'opacity-0 transition-opacity duration-150 ease-out' : 'cv-fade-quick'
+      }`}
+      onClick={requestClose}
+    >
       <div
         className="zt-scroll max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-line bg-panel shadow-2xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -340,7 +359,7 @@ export function ReceiptModal({ contractId, onClose }) {
             </h2>
           </div>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             className="ml-auto rounded-md p-1.5 text-slate-400 transition hover:bg-panel2 hover:text-slate-100"
             aria-label="Close receipt"
           >

@@ -3,6 +3,7 @@ import { FlaskConical, Pause, Play, RotateCcw, ShieldAlert, ShieldCheck, Triangl
 import { api } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, ChunkBar, Panel, PanelState, VoteChip, fmtNum, fmtTs } from '../components/ui'
+import PageHead from '../components/PageHead'
 import AgentsAtWork from '../components/AgentsAtWork'
 import { actionWord, humanize, statusWord } from '../plain'
 
@@ -17,6 +18,11 @@ const SCENARIOS = [
 export default function Controller({ health, healthError, refreshHealth }) {
   return (
     <div className="space-y-5">
+      <PageHead
+        kicker="Controller"
+        title="The developer surface."
+        intro="Everything, in full detail — services, controls, the record chain, the brain's tests and the spending guard. This is the one place in the console where the clutter is allowed to live."
+      />
       <ServicesPanel health={health} healthError={healthError} refreshHealth={refreshHealth} />
       <AgentsAtWork kicker="02 · The swarm" />
       <ControlsPanel health={health} healthError={healthError} refreshHealth={refreshHealth} />

@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **148 pytest tests, all passing · 67 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.20** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.21** — the official frontend lives in `frontend/`:
   an NYC-grade public front door (Ink & Signal identity, the exact final
   ring mark with its orbiting triangle, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -51,7 +51,27 @@ decision takes minutes, and can be proved later.
   are made of particles that clear around the visitor's cursor — in front
   of the console, wired to the real backend, built against
   `docs/api-contract.md`.
-- **Console (beta.17): seamless by design.** Every real-user view opens with
+- **Console (beta.21): the conversation console.** The panel dashboards
+  are replaced: every role's home is now a conversation with ZeroTape,
+  in the same Ink & Signal finish as the front door. A hero opens each
+  home — the ring mark with its orbiting triangle, the wordmark large,
+  and one live status sentence composed from the real record — then
+  "What ZeroTape did" (finished work as sentences, each with its
+  receipt), then everything that needs the person, asked in sentences
+  with the real action wired in (a Dean's-direction case is answered
+  right in the thread; a suggested rule is approved or refused with a
+  reason; a drafted lesson is approved before it can reach a student),
+  then the ongoing thread with the composer wired to Ask ZeroTape
+  (fixed intents plus the role-scoped free-form answers of beta.18).
+  There is no sidebar: a slim top bar carries the mark, the live state
+  and whose eyes you are looking through, and the deep surfaces —
+  Decisions and receipts, Courses and one designed page per course,
+  the Rule book, Challenges and directions, Check work, the receipt
+  checker, each role's desk, the Controller and the live stream — open
+  as pages from the conversation. The Developer keeps the Controller
+  as their home; all density still lives there only. The brain is
+  unchanged: 148 pytest tests, all passing.
+- **Console (beta.17): seamless by design.** Every real-user view opened with
   one plain status line, then only what needs that person, a plain
   what's-happening feed, and a "what ZeroTape watches for you" strip — all
   density and raw detail lives in the Developer/Controller view only.

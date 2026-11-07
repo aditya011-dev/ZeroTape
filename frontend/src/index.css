@@ -85,6 +85,126 @@ body {
   animation: fd-cue 2.2s cubic-bezier(0.3, 0.7, 0.3, 1) infinite;
 }
 
+/* ===== Conversation console (beta.21) — cv- prefixed, used only by the
+   new console shell, homes and pages. ===== */
+
+/* Motion language (owner direction, 2026-11-07): FADES ONLY.
+   Arrivals fade in, departures fade out, pages crossfade; stagger is
+   expressed only as a delay on the same fade. The only loops are
+   opacity loops (the watching pulse, the hero glow's breath, the
+   thinking dots) plus the website's signature ring orbit, which lives
+   in RingMark. Nothing slides, scales, bounces or spins in here. */
+@keyframes cv-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Arrival: a pure fade, soft ease-out. Hero elements and page content. */
+.cv-fade {
+  animation: cv-fade-in 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* A quicker fade for small in-place reveals (details opening, the
+   reason box under an ask, the receipt modal). */
+.cv-fade-quick {
+  animation: cv-fade-in 0.28s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* A message arriving in the thread: a shorter, softer fade. */
+.cv-arrive {
+  animation: cv-fade-in 0.32s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* Page and role changes: the stage fades the old view out (the shell
+   holds it for a beat, then swaps), and the new view fades in. */
+.cv-stage {
+  transition: opacity 0.14s ease-out;
+}
+.cv-stage-out {
+  opacity: 0;
+}
+.cv-page {
+  animation: cv-fade-in 0.38s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* The soft live pulse on the "watching" dot — an opacity loop. */
+@keyframes cv-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+.cv-pulse-dot {
+  animation: cv-pulse 2.6s ease-in-out infinite;
+}
+
+/* ZeroTape is thinking — three quiet dots fading in turn. */
+@keyframes cv-think {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+.cv-think-dot {
+  animation: cv-think 1.2s ease-in-out infinite;
+}
+.cv-think-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.cv-think-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Hero glow breath — the glows behind the mark fade slowly in and
+   out; they never move. */
+@keyframes cv-glow {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.cv-glow {
+  animation: cv-glow 9s ease-in-out infinite;
+}
+.cv-glow-slow {
+  animation: cv-glow 13s ease-in-out infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-fade,
+  .cv-fade-quick,
+  .cv-arrive,
+  .cv-page {
+    animation-duration: 0.01s;
+  }
+  .cv-stage {
+    transition-duration: 0.01s;
+  }
+  .cv-pulse-dot,
+  .cv-glow,
+  .cv-glow-slow {
+    animation: none;
+  }
+  .cv-think-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
 /* Print: the digest is a report card — print it clean, without the app
    chrome, dark text on white. */
 @media print {

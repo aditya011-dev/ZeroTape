@@ -1,5 +1,6 @@
 import { useApi } from '../hooks'
 import { Panel, PanelState, fmtTs } from '../components/ui'
+import PageHead from '../components/PageHead'
 import { kindWord } from '../plain'
 
 const KIND_STYLES = {
@@ -25,6 +26,11 @@ export default function Telemetry() {
 
   return (
     <div className="space-y-5">
+      <PageHead
+        kicker="Live stream"
+        title="What the agents just did."
+        intro="The raw record of the helpers' moves, newest first — the same sentences the conversation draws from, unfiltered."
+      />
       <Panel
         title="Live stream — what the agents just did"
         kicker="01 · Live stream"

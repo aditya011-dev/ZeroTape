@@ -11,6 +11,7 @@ export default {
         ink: '#0C0C0E',
         panel: '#121214',
         panel2: '#17171A',
+        raise: '#1D1D23',
         line: '#26262B',
         slate: {
           50: '#FAF8F1',

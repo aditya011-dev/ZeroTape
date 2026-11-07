@@ -1,22 +1,25 @@
 import { AlertTriangle, Ban, Loader2, RefreshCw, WifiOff } from 'lucide-react'
 
-// Panel shell — editorial, front-door language: a small-caps lime kicker
-// over a big Space Grotesk headline, hairline rule, generous whitespace.
-// (The `icon` prop is still accepted by every caller but no longer drawn:
-// decorative icon chips were cut in the beta.16 de-slop pass.)
+// Panel shell — the conversation console's page language (beta.21): a
+// small-caps lime kicker over a Fraunces headline, a tinted raised
+// surface, hairline rule, generous whitespace. Pages use panels; the
+// role homes (the conversation) do not.
+// (The `icon` prop is still accepted by every caller but no longer drawn.)
 export function Panel({ title, kicker, right, children, className = '' }) {
   return (
-    <section className={`rounded-xl border border-line bg-panel ${className}`}>
-      <header className="border-b border-line px-5 pb-3.5 pt-4 sm:px-6 sm:pt-5">
+    <section
+      className={`rounded-2xl border border-line bg-[linear-gradient(180deg,#15151A,#101013)] shadow-[0_24px_60px_-40px_rgba(0,0,0,0.9)] ${className}`}
+    >
+      <header className="border-b border-line/70 px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
         {kicker && (
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal">{kicker}</p>
         )}
-        <div className="mt-1 flex flex-wrap items-end gap-2">
-          <h2 className="text-xl font-semibold leading-tight tracking-tight text-slate-50">{title}</h2>
+        <div className="mt-1.5 flex flex-wrap items-end gap-2">
+          <h2 className="font-display text-[23px] font-medium leading-tight tracking-tight text-slate-50">{title}</h2>
           {right && <div className="ml-auto flex items-center gap-2 pb-0.5">{right}</div>}
         </div>
       </header>
-      <div className="p-5 sm:p-6">{children}</div>
+      <div className="p-5 sm:p-7">{children}</div>
     </section>
   )
 }
@@ -70,7 +73,7 @@ export function PanelState({ loading, error, empty, emptyText = 'Nothing here ye
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-6 text-sm text-slate-400">
-        <Loader2 size={16} className="animate-spin text-zt-cyan" /> Loading…
+        <Loader2 size={16} className="animate-pulse text-zt-cyan" /> Loading…
       </div>
     )
   }
@@ -172,9 +175,9 @@ export function ActionButton({ onClick, busy, children, tone = 'default', classN
     <button
       onClick={onClick}
       disabled={busy}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
     >
-      {busy && <Loader2 size={13} className="animate-spin" />}
+      {busy && <Loader2 size={13} className="animate-pulse" />}
       {children}
     </button>
   )

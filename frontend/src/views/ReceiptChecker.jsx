@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ShieldCheck, TriangleAlert } from 'lucide-react'
 import { api } from '../api'
 import { ActionButton, Panel, fmtTs } from '../components/ui'
+import PageHead from '../components/PageHead'
 import { kindWord } from '../plain'
 
 // Receipt checker: every decision gets a receipt with a long code. Paste
@@ -80,6 +81,11 @@ export default function ReceiptChecker() {
 
   return (
     <div className="space-y-5">
+      <PageHead
+        kicker="Receipt checker"
+        title="Check a receipt."
+        intro="Every decision gets a receipt with a long code. Type or paste the code here to check the decision is real and that nobody changed the record later."
+      />
       <Panel title="Check a receipt" kicker="Receipt checker">
         <p className="max-w-3xl text-sm leading-relaxed text-slate-300">
           Every decision gets a receipt with a long code. Type or paste the code here to check

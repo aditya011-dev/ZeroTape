@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, fmtTs } from '../components/ui'
+import PageHead from '../components/PageHead'
 import { contractHeadline } from '../plain'
 
 const APPROVER_LABELS = { mentor: 'mentor', teacher: 'teacher', assistant: "Dean's Assistant" }
@@ -30,6 +31,11 @@ export default function Challenges() {
 
   return (
     <div className="space-y-5">
+      <PageHead
+        kicker="Challenges and directions"
+        title="Questioned decisions, and the Dean's directions."
+        intro="Two strengths of a person's authority: anyone can question a decision and a checker answers from the whole record — and the Dean can stop one case outright and direct it, which no checker sits over."
+      />
       <Panel title="Challenges to decisions" kicker="Challenges">
         <p className="max-w-3xl text-sm leading-relaxed text-slate-300">
           When a person thinks a decision was wrong, they challenge it here. A checker reads the

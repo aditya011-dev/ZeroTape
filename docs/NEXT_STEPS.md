@@ -1,4 +1,4 @@
-# NEXT STEPS — updated Thursday 5 Nov 2026
+# NEXT STEPS — updated Friday 6 Nov 2026
 
 ## ✅ Done
 
@@ -70,12 +70,23 @@
   until the Dean **retires** the direction or **promotes** it into a
   rule through the beta.19 flow. **148 tests passing.** Next = v3
   production (below).
+- **The conversation console — v2.0.0-beta.21** (6 Nov): the panel
+  console (beta.15–beta.20) was rejected by the owner at the basics and
+  replaced the same night: every role's home is now a conversation —
+  hero (ring mark with orbiting triangle, big wordmark, one live
+  status sentence) → "What ZeroTape did" → needs-you asked in
+  sentences with the real actions wired in-thread → the thread with
+  Ask ZeroTape in the composer → watching strip + page doors. The
+  "full picture" document idea is replaced by designed pages (one per
+  course); no sidebar; the Developer home is the Controller. Backend
+  untouched, **148 tests passing**. Built, framed, awaiting the
+  owner's verdict before push.
 
 ## Next
 
 1. **Production — v3.0.0 (current focus).** The complete local system
    (backend + frontend + website + console) is built through
-   v2.0.0-beta.18. Next: make it real — **real email sending via Gmail**
+   v2.0.0-beta.21. Next: make it real — **real email sending via Gmail**
    (today notifications are recorded, not sent), **hosting** so the system
    runs 24/7 on the internet instead of one laptop, and **real logins**
    (replacing the `X-ZT-Role` demo header). Any API change = update

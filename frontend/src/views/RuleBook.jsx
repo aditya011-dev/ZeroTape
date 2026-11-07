@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, fmtTs } from '../components/ui'
+import PageHead from '../components/PageHead'
 import { humanize, plainPolicy, plainTrait } from '../plain'
 
 // The rule book: the rules the helpers obey, in plain words, where each one
@@ -187,6 +188,11 @@ export default function RuleBook() {
 
   return (
     <div className="space-y-5">
+      <PageHead
+        kicker="Rule book"
+        title="The rules the helpers live by."
+        intro="Every rule running now, where it came from, and what is never used to judge a student. A teacher or mentor can suggest a new rule in plain words — the Dean approves it before it goes live, and the Dean's own rules go live at once."
+      />
       <Panel title="Rules running now" kicker="Rule book">
         <PanelState
           loading={activeQ.loading}
