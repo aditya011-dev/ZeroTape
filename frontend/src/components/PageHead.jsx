@@ -1,26 +1,35 @@
 import { ArrowLeft } from 'lucide-react'
 import { useNav } from '../convo/nav'
 
-// The designed page header (beta.21): pages open from the conversation,
-// so each one leads back to it, then states itself the way the front
-// door does — a small-caps kicker, a big Fraunces title, one plain
-// sentence about what the page is for.
-export default function PageHead({ kicker, title, intro }) {
+// The sheet head (beta.24, the approved app shell): every page opens
+// as a sheet inside the app — a "← ZeroTape" pill back to the home,
+// the title in Space Grotesk (chrome is product sans; Fraunces is
+// data only), an optional quiet note on the right, and the page's one
+// plain intro line underneath. (Older callers pass a `kicker`; sheet
+// heads do not carry one — it is accepted and not rendered.)
+export default function PageHead({ title, intro, note }) {
   const { go } = useNav()
+  const t = String(title || '').replace(/\.\s*$/, '')
   return (
-    <header className="mb-8">
-      <button
-        type="button"
-        onClick={() => go({ name: 'home' })}
-        className="inline-flex items-center gap-1.5 text-[14.5px] font-medium text-slate-400 transition hover:text-zt-teal"
-      >
-        <ArrowLeft size={15} /> Back to the conversation
-      </button>
-      <p className="mt-7 text-[11.5px] font-semibold uppercase tracking-[0.18em] text-zt-teal">{kicker}</p>
-      <h1 className="mt-2 font-display text-[40px] font-medium leading-[1.12] tracking-tight text-slate-50 sm:text-[46px]">
-        {title}
-      </h1>
-      {intro && <p className="mt-3 max-w-[640px] text-[16px] leading-[1.65] text-slate-400">{intro}</p>}
+    <header className="mb-7">
+      <div className="flex items-center gap-3.5">
+        <button
+          type="button"
+          onClick={() => go({ name: 'home' })}
+          className="sh-press inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-line bg-panel2 py-2 pl-3 pr-4 text-[14.5px] font-medium text-slate-100 hover:border-slate-500"
+        >
+          <ArrowLeft size={16} /> ZeroTape
+        </button>
+        <h1 className="min-w-0 truncate text-2xl font-semibold tracking-[-0.01em] text-slate-50">
+          {t}
+        </h1>
+        {note && (
+          <span className="ml-auto hidden shrink-0 text-[13px] text-slate-500 sm:block">{note}</span>
+        )}
+      </div>
+      {intro && (
+        <p className="mt-4 max-w-[640px] text-[15.5px] leading-[1.6] text-slate-400">{intro}</p>
+      )}
     </header>
   )
 }

@@ -62,15 +62,15 @@ export function plainVeto(objection) {
 const POLICIES = {
   max_extension_days: 'Extra days limit',
   max_rounds: 'Rounds of talking limit',
-  ta_budget_cap: 'Helper teacher limit',
-  ta_max_weeks: 'Helper teacher weeks limit',
+  ta_budget_cap: 'Teaching assistant limit',
+  ta_max_weeks: 'Teaching assistant weeks limit',
   budget_threshold_escalate: 'Big spending limit',
   fail_threshold: 'Students failing limit',
 }
 
-// A raw action id in plain words ("request_tas" -> "ask for helper teachers").
+// A raw action id in plain words ("request_tas" -> "ask for teaching assistants").
 const ACTION_WORDS = {
-  request_tas: 'ask for helper teachers',
+  request_tas: 'ask for teaching assistants',
   request_extension: 'ask for more time',
   book_mentor: 'book a mentor meeting',
   create_cohort_channel: 'open a class help channel',
@@ -151,8 +151,8 @@ export function plainAction(c) {
     const n = p.tas ?? p.count
     let s =
       n !== undefined
-        ? `Asked for ${n} helper teacher${n === 1 ? '' : 's'}`
-        : 'Asked for helper teachers'
+        ? `Asked for ${n} teaching assistant${n === 1 ? '' : 's'}`
+        : 'Asked for teaching assistants'
     if (p.module) s += ` for ${p.module}`
     if (p.weeks !== undefined) s += ` for ${p.weeks} week${p.weeks === 1 ? '' : 's'}`
     return s

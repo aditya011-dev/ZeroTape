@@ -174,6 +174,7 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
             <div className="flex flex-col items-center">
               <RingMark
                 size={560}
+                spin
                 className="h-auto w-[min(80vw,380px)] sm:w-[min(60vw,460px)] lg:w-[min(38vw,560px)]"
               />
               <p className="mt-6 text-center font-mono text-[11px] uppercase tracking-[0.24em] text-paper/40">
@@ -668,7 +669,7 @@ function TopBar({ onEnter, onExperience }) {
     <header className="fixed inset-x-0 top-0 z-50 border-b border-paper/10 bg-void/75 backdrop-blur-md">
       <div className="mx-auto flex w-full max-w-[1500px] items-center justify-between px-6 py-3.5 sm:px-10 lg:px-[5vw]">
         <span className="flex items-center gap-3">
-          <RingMark size={30} orbit={false} />
+          <RingMark size={30} spin />
           <span className="text-[17px] font-semibold tracking-tight">
             ZeroTape<span className="text-[#FF4030]">.</span>
           </span>
@@ -728,7 +729,7 @@ function Footer({ onEnter }) {
       <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-12 px-6 py-16 sm:px-10 lg:flex-row lg:items-end lg:justify-between lg:px-[5vw]">
         <div>
           <span className="flex items-center gap-3.5">
-            <RingMark size={46} orbit={false} />
+            <RingMark size={46} spin />
             <span className="font-display text-2xl font-medium tracking-tight">
               ZeroTape<span className="text-[#FF4030]">.</span>
             </span>

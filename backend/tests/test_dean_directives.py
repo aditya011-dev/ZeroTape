@@ -138,12 +138,22 @@ def test_only_the_named_approver_or_the_dean_can_answer(client):
 
 def test_open_cases_waiting_for_a_role_are_listed_for_that_role(client):
     c = _extension(client)
-    _direct(client, c["contract_id"], approver="assistant")
-    mine = client.get("/directives?for_role=assistant", headers=ASSISTANT).json()
+    _direct(client, c["contract_id"], approver="mentor")
+    mine = client.get("/directives?for_role=mentor", headers=MENTOR).json()
     assert len(mine) == 1 and mine[0]["contract_id"] == c["contract_id"]
     assert mine[0]["case"]["params"]["student"] == "s-003"
     others = client.get("/directives?for_role=teacher", headers=TEACHER).json()
     assert others == []
+
+
+def test_a_direction_cannot_name_the_assistant(client):
+    # Truth fix (beta.22, R6): the Dean's Assistant runs the Dean's
+    # office and answers no academic case — a direction naming it as
+    # approver is refused, and the case is not frozen.
+    c = _extension(client)
+    r = _direct(client, c["contract_id"], approver="assistant")
+    assert r.status_code == 400
+    assert _get(client, c["contract_id"])["status"] == "COMMITTED"
 
 
 # ---------- nobody else can direct; the Courtroom is untouched ----------

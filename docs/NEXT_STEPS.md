@@ -1,4 +1,4 @@
-# NEXT STEPS — updated Friday 6 Nov 2026
+# NEXT STEPS — updated Sunday 8 Nov 2026
 
 ## ✅ Done
 
@@ -79,14 +79,66 @@
   Ask ZeroTape in the composer → watching strip + page doors. The
   "full picture" document idea is replaced by designed pages (one per
   course); no sidebar; the Developer home is the Controller. Backend
-  untouched, **148 tests passing**. Built, framed, awaiting the
-  owner's verdict before push.
+  untouched, **148 tests passing**. Shipped 7 Nov (commit 5d7cc03)
+  after the owner's "Perfecto" and his fade-motion pass.
+- **Truth fix + Department Setup — v2.0.0-beta.22** (7 Nov): the owner
+  caught Ask deflecting a teacher from their own job, stated the real
+  university model, and signed the corrected truth table the same
+  night. The register is cleared: deadlines are real (teacher-set,
+  and approved extensions move the real row), the Dean's Assistant is
+  office-only everywhere, the Dean agent no longer rubber-stamps,
+  Ask answers who-does-what from the truth table itself, final
+  warnings exist as a person's chained, student-visible words,
+  student contact text matches the standing rule (email and text,
+  never calls), and Department Setup v1 makes the world data — the
+  seeded world is Department 1 (Centre for Global Education —
+  Computer Science) with a Dean-facing setup page and per-department
+  limits. Console shell is now a fixed app frame with one scroll
+  region and per-view scroll memory. **172 tests passing.** Built,
+  framed, awaiting the owner's verdict before push.
+- **Ask becomes the Centre — v2.0.0-beta.23** (7 Nov): the owner's
+  direction — "ask is not only ask now, its the centre, it must be able
+  to do everything on its own" — the composer is now the command
+  centre. `POST /centre` (+ confirm/cancel) runs one pipeline for
+  questions and orders: deterministic grammar first (no key needed),
+  optional labelled LLM interpretation behind the same gates,
+  truth-table authorisation, in-thread confirms for consequential
+  acts (nothing executes unconfirmed; the yes is re-validated
+  server-side), execution through the same services the buttons use,
+  and the spoken instruction itself chained as a `centre_command`.
+  Full action set v1 (deadlines, notes/warnings, extensions, case
+  answers, rules, directives, challenges, courses, limits, tasks,
+  evidence in words, feedback) — role-scoped, with human refusals
+  that name the real path. Thread persists per role in the browser;
+  needs-you cards stay. Same build: "teaching assistant" replaces the
+  rejected coined term in every user-facing word. **203 tests
+  passing.** Built, framed, awaiting the owner's verdict; beta.22 +
+  beta.23 push together on his word.
+- **The app shell + the logo order — v2.0.0-beta.24** (8 Nov): the
+  shell the owner approved from the V4 mock ("good to go") is built
+  into the real console — fixed app frame, slim top bar, one scroll
+  region, pinned composer + tab bar (ZeroTape · Decisions badged with
+  the real needs-you count · Courses · More), a live status row of
+  real numbers on the home, needs-you as headline + chips with the
+  story folded, Decisions as the designed sheet (every action still
+  wired; settled decisions one line each with the full record folded
+  inside), Courses as tiles (teacher/mentor from the setup data,
+  state as a number with its meter), More as the grouped drawer over
+  the unchanged desks. Typography: Space Grotesk chrome, Fraunces
+  only as data + the Dean's quote. Same message, the owner's logo
+  order: **the triangle is removed from the logo everywhere and the
+  3C ring itself rotates slowly wherever the mark is alive** (identity
+  asset rebuilt, website hero, console marks, the mock); the red "."
+  on the website stays. Backend untouched. **203 tests passing.**
+  This is the bundle release: beta.22 + beta.23 + beta.24 are built
+  and framed — **one push to GitHub on the owner's word.**
 
 ## Next
 
 1. **Production — v3.0.0 (current focus).** The complete local system
    (backend + frontend + website + console) is built through
-   v2.0.0-beta.21. Next: make it real — **real email sending via Gmail**
+   v2.0.0-beta.24 — the beta.22 + beta.23 + beta.24 bundle goes to
+   GitHub in one push on the owner's word. Next: make it real — **real email sending via Gmail**
    (today notifications are recorded, not sent), **hosting** so the system
    runs 24/7 on the internet instead of one laptop, and **real logins**
    (replacing the `X-ZT-Role` demo header). Any API change = update

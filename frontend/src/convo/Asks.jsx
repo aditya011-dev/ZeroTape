@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import { api, getRole } from '../api'
 import { useNav } from './nav'
-import { Chip, Chips, Quote, ZTTurn } from './Thread'
-import { contractHeadline } from '../plain'
+import { Chip, Chips } from './Thread'
+import { AskTurn, DeanQuote, PairViz } from './ShellBits'
+import { plainAction } from '../plain'
 import { humanize } from '../plain'
-import { jobHeadline, understoodLine } from './sentences'
+import { capWord, jobHeadline, understoodLine } from './sentences'
 
-// Needs-you, as conversation asks (beta.21): each real pending item for
-// the role, asked by ZeroTape in sentences, with its REAL action wired
-// underneath. After the person answers, the ask stays in place and
-// ZeroTape acknowledges it in words — "Done — recorded." Nothing here
-// fakes an action: every button posts to the same endpoints the old
-// panels used, with the same payloads.
+// Needs-you, as conversation asks (beta.21; shell shape, beta.24):
+// each real pending item for the role, asked by ZeroTape as ONE bold
+// headline with its tap answers, and the story — the explanation, the
+// person's own quoted words, what an answer means — folded behind a
+// tap. After the person answers, the ask stays in place and ZeroTape
+// acknowledges it in words. Nothing here fakes an action: every
+// button posts to the same endpoints the pages use, with the same
+// payloads.
 
 export const ROLE_LABELS = {
   student: 'Student',
@@ -20,10 +23,6 @@ export const ROLE_LABELS = {
   assistant: "Dean's Assistant",
   dean: 'Dean',
   developer: 'Developer',
-}
-
-function AskFrame({ children }) {
-  return <ZTTurn tag={{ text: 'Needs you', tone: 'rose' }}>{children}</ZTTurn>
 }
 
 function Fail({ text }) {
@@ -37,8 +36,8 @@ export function DirectiveAsk({ directive: d, onAnswered }) {
   const [busy, setBusy] = useState('')
   const [fail, setFail] = useState(null)
   const headline = d.case
-    ? contractHeadline({ action: d.case.action, params: d.case.params, status: d.previous_status })
-    : 'One decision'
+    ? `${plainAction({ action: d.case.action, params: d.case.params })} — paused by the Dean.`
+    : 'One decision — paused by the Dean.'
   // The case is waiting on the person the Dean named. That person hears
   // "the Dean stopped it"; the Dean herself hears it as her own open
   // direction (she may also answer it — she is the top authority).
@@ -68,28 +67,37 @@ export function DirectiveAsk({ directive: d, onAnswered }) {
   }
 
   return (
-    <AskFrame>
-      {named ? (
-        <p>
-          One case is waiting for your answer. {headline} —{' '}
-          {d.kind === 'precedent'
-            ? 'then it paused on its own, because it is like an earlier case the Dean directed. Her words from that case:'
-            : 'then the Dean stopped it, and directed that you look at this one case again. Her words:'}
-        </p>
-      ) : (
-        <p>
-          {d.kind === 'precedent'
-            ? `This case paused on its own, following your direction on an earlier case like it, and it is waiting on ${who}. `
-            : `This case is paused by your direction, and it is waiting on ${who}. `}
-          {headline}. Your words:
-        </p>
-      )}
-      <Quote>{d.direction}</Quote>
-      <p>
-        {named
-          ? 'If you say yes, the decision stands. If you say no, this case is turned down.'
-          : `The ${who.replace('the ', '')} can answer this — or you can, here. If the answer is yes, the decision stands; if no, this case is turned down.`}
-      </p>
+    <AskTurn
+      headline={headline}
+      story={
+        <>
+          {named ? (
+            <p>
+              {d.kind === 'precedent'
+                ? 'This case paused on its own, because it is like an earlier case the Dean directed. Her words from that case:'
+                : 'The Dean stopped this case, and directed that you look at this one case again. Her words:'}
+            </p>
+          ) : (
+            <p>
+              {d.kind === 'precedent'
+                ? `This case paused on its own, following your direction on an earlier case like it, and it is waiting on ${who}. Your words from that case:`
+                : `This case is paused by your direction, and it is waiting on ${who}. Your words:`}
+            </p>
+          )}
+          <DeanQuote>{d.direction}</DeanQuote>
+          <p>
+            {named
+              ? 'If you say yes, the decision stands. If you say no, this case is turned down.'
+              : `The ${who.replace('the ', '')} can answer this — or you can, here. If the answer is yes, the decision stands; if no, this case is turned down.`}
+          </p>
+          <p className="text-[13.5px] leading-relaxed text-slate-500">
+            {named
+              ? "Your answer is for this one case only. It changes nothing for anyone else — and it is written into the record, next to the Dean's words."
+              : 'Your answer is for this one case only. It changes nothing for anyone else — and it is written into the record, next to your words.'}
+          </p>
+        </>
+      }
+    >
       <Chips>
         <Chip tone="go" busy={busy === 'approve'} onClick={() => answer(true)}>
           Approve for this case
@@ -98,13 +106,8 @@ export function DirectiveAsk({ directive: d, onAnswered }) {
           Say no for this case
         </Chip>
       </Chips>
-      <p className="text-[13.5px] leading-relaxed text-slate-500">
-        {named
-          ? "Your answer is for this one case only. It changes nothing for anyone else — and it is written into the record, next to the Dean's words."
-          : 'Your answer is for this one case only. It changes nothing for anyone else — and it is written into the record, next to your words.'}
-      </p>
       {fail && <Fail text={fail} />}
-    </AskFrame>
+    </AskTurn>
   )
 }
 
@@ -143,51 +146,51 @@ export function RuleAsk({ proposal: p, onAnswered }) {
   }
 
   return (
-    <AskFrame>
-      <p>
-        A {p.proposer_role === 'mentor' ? 'mentor' : 'teacher'} suggested a new rule, and it is
-        waiting for your word:
-      </p>
-      <Quote>{p.text}</Quote>
-      {understood ? (
-        <p>
-          I understood it as: <span className="text-slate-100">{understood}</span>. If you approve
-          it, that is the rule that goes live.
-        </p>
-      ) : (
-        <p>
-          I cannot turn it into a numbered limit — if you approve it, it travels as a guidance
-          note a person reads, never as a rule the helpers enforce.
-        </p>
-      )}
-      <>
+    <AskTurn
+      headline={`A ${p.proposer_role === 'mentor' ? 'mentor' : 'teacher'} suggested a new rule — it is waiting for your word.`}
+      story={
+        <>
+          <DeanQuote caption="Their words">{p.text}</DeanQuote>
+          {understood ? (
+            <p>
+              I understood it as: <span className="text-slate-100">{understood}</span>. If you
+              approve it, that is the rule that goes live.
+            </p>
+          ) : (
+            <p>
+              I cannot turn it into a numbered limit — if you approve it, it travels as a
+              guidance note a person reads, never as a rule the helpers enforce.
+            </p>
+          )}
+        </>
+      }
+    >
+      <Chips>
+        <Chip tone="go" busy={busy === 'approve'} onClick={() => decide(true)}>
+          Approve — make it live
+        </Chip>
+        <Chip tone="no" busy={!!busy} onClick={() => setSaying((v) => !v)}>
+          Say no
+        </Chip>
+      </Chips>
+      {saying && (
+        <div className="cv-fade-quick space-y-2.5 pt-1">
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={2}
+            placeholder="Why not? The suggester will read this."
+            className="w-full max-w-[520px] rounded-xl border border-line bg-panel px-4 py-3 text-[15px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-500 focus:border-zt-rose/60"
+          />
           <Chips>
-            <Chip tone="go" busy={busy === 'approve'} onClick={() => decide(true)}>
-              Approve — make it live
-            </Chip>
-            <Chip tone="no" busy={!!busy} onClick={() => setSaying((v) => !v)}>
-              Say no
+            <Chip tone="no" busy={busy === 'reject'} onClick={() => decide(false)}>
+              Send the no, with this reason
             </Chip>
           </Chips>
-          {saying && (
-            <div className="cv-fade-quick space-y-2.5 pt-1">
-              <textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                rows={2}
-                placeholder="Why not? The suggester will read this."
-                className="w-full max-w-[520px] rounded-xl border border-line bg-panel px-4 py-3 text-[15px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-500 focus:border-zt-rose/60"
-              />
-              <Chips>
-                <Chip tone="no" busy={busy === 'reject'} onClick={() => decide(false)}>
-                  Send the no, with this reason
-                </Chip>
-              </Chips>
-            </div>
-          )}
-      </>
+        </div>
+      )}
       {fail && <Fail text={fail} />}
-    </AskFrame>
+    </AskTurn>
   )
 }
 
@@ -213,57 +216,73 @@ export function FeedbackAsk({ item: f, onAnswered }) {
   }
 
   return (
-    <AskFrame>
-      <p>A {f.role || 'person'} left a note for a person to read:</p>
-      <Quote>{f.text}</Quote>
-      <p className="text-[15px] text-slate-400">
-        From {f.submitter} · about {humanize(f.category)}. Unread feedback changes nothing —
-        reading it is what counts.
-      </p>
+    <AskTurn
+      headline={`A note from a ${f.role || 'person'} is waiting to be read.`}
+      storyLabel="The note"
+      story={
+        <>
+          <DeanQuote caption="The note">{f.text}</DeanQuote>
+          <p className="text-[15px] text-slate-400">
+            From {f.submitter} · about {humanize(f.category)}. Unread feedback changes nothing —
+            reading it is what counts.
+          </p>
+        </>
+      }
+    >
       <Chips>
         <Chip busy={busy} onClick={markRead}>
           Mark as read
         </Chip>
       </Chips>
       {fail && <Fail text={fail} />}
-    </AskFrame>
+    </AskTurn>
   )
 }
 
 // Work that looked alike, waiting for a person's decision — the
-// decision itself happens on the Evidence page, never here.
+// decision itself happens on the Check work page, never here.
 export function EvidenceAsk({ job: j }) {
   const { go } = useNav()
   return (
-    <AskFrame>
-      <p>
-        Two pieces of work in a check I ran look alike — {jobHeadline(j)} I never decide this
-        myself: a person looks at the pair, side by side, and decides.
-      </p>
+    <AskTurn
+      headline="Two pieces of work look alike."
+      storyLabel="Why it matters"
+      story={
+        <p>
+          {jobHeadline(j)} I never decide this myself: a person looks at the pair, side by side,
+          and decides.
+        </p>
+      }
+    >
+      <PairViz />
       <Chips>
         <Chip onClick={() => go({ name: 'evidence' })}>Look at the pair</Chip>
       </Chips>
-    </AskFrame>
+    </AskTurn>
   )
 }
 
-// Decisions the helpers could not settle. The deciding happens on the
-// Decisions page, where the full record sits next to the buttons.
-export function EscalationAsk({ count, decider = false }) {
+// Decisions the helpers could not settle wait on a PERSON with a name —
+// the teacher of the subject first, then the Dean (truth table,
+// beta.22). They never wait at the Dean's Assistant's desk: the
+// Assistant runs the Dean's office and decides no academic case.
+export function EscalationAsk({ count }) {
   const { go } = useNav()
   return (
-    <AskFrame>
-      <p>
-        The helpers could not agree on {count === 1 ? 'one decision' : `${count} decisions`}, so
-        they stopped and are waiting for a person.{' '}
-        {decider
-          ? 'Deciding them is your job — each one is on the Decisions page, with its full record.'
-          : 'They are decided at the Assistant’s desk — you can read every one, with its proof, on the Decisions page.'}
-      </p>
+    <AskTurn
+      headline={`${count === 1 ? 'One decision' : `${capWord(count)} decisions`} the helpers could not settle — waiting for a person.`}
+      story={
+        <p>
+          The helpers could not agree, so they stopped. Each one is now waiting with the teacher
+          of its subject — and where a teacher cannot settle it, it goes to the Dean. Every one
+          names on its record who it is waiting for, on the Decisions page.
+        </p>
+      }
+    >
       <Chips>
         <Chip onClick={() => go({ name: 'decisions' })}>Open the decisions</Chip>
       </Chips>
-    </AskFrame>
+    </AskTurn>
   )
 }
 
@@ -293,17 +312,20 @@ export function LessonAsk({ lesson: l, onAnswered }) {
   }
 
   return (
-    <AskFrame>
-      <p>
-        I drafted a short lesson from the question your class keeps getting wrong — “
-        {l.question}” in {l.module}. It is called “{l.title}”. Nothing reaches students until you
-        say yes.
-      </p>
+    <AskTurn
+      headline={`I drafted a short lesson — “${l.title}”.`}
+      story={
+        <p>
+          It comes from the question your class keeps getting wrong — “{l.question}” in{' '}
+          {l.module}. Nothing reaches students until you say yes.
+        </p>
+      }
+    >
       <Chips>
         <Chip tone="go" busy={busy === 'approved'} onClick={() => review('approved')}>
           Approve the lesson
         </Chip>
-        <Chip busy={!!busy} onClick={() => go({ name: 'more' })}>
+        <Chip busy={!!busy} onClick={() => go({ name: 'desk' })}>
           Read or change it first
         </Chip>
         <Chip tone="no" busy={busy === 'rejected'} onClick={() => review('rejected')}>
@@ -311,6 +333,6 @@ export function LessonAsk({ lesson: l, onAnswered }) {
         </Chip>
       </Chips>
       {fail && <Fail text={fail} />}
-    </AskFrame>
+    </AskTurn>
   )
 }

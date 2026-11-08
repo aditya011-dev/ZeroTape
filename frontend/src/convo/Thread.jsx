@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowUp, Info } from 'lucide-react'
-import { api } from '../api'
+import { api, getRole } from '../api'
 import RingMark from '../landing/RingMark'
 import { actionWord, humanize, statusWord } from '../plain'
+import { useNav } from './nav'
 
-// The conversation itself (beta.21): ZeroTape speaks in plain text
-// turns — no boxes around its words — the human's messages are the only
-// bubbles, and the composer at the bottom is wired to the real Ask
-// ZeroTape (POST /ask). Answers arrive in the thread: fixed questions
-// straight from the records, free questions from the AI adviser with
-// its sources named, and an honest line when the adviser is off.
+// The conversation itself (beta.21), now the Centre (beta.23): the
+// composer is the command centre of the whole product. A person talks
+// in plain words — questions AND orders — and ZeroTape understands,
+// checks the speaker's authority against the truth table, confirms
+// consequential acts in-thread, executes through the same endpoints
+// the buttons use, and narrates the result with its receipt
+// (POST /centre; /ask lives on inside it as the question capability).
+// The thread's turns are kept per role in this browser (localStorage),
+// so a refresh does not wipe the conversation; they never leave the
+// device except as the messages themselves are sent.
 
 export function ZTMark({ size = 30 }) {
   return (
@@ -18,7 +24,7 @@ export function ZTMark({ size = 30 }) {
       style={{ width: size + 8, height: size + 8 }}
       aria-hidden="true"
     >
-      <RingMark size={size - 8} orbit={false} />
+      <RingMark size={size - 8} spin />
     </span>
   )
 }
@@ -35,7 +41,17 @@ export function ZTTurn({ tag = null, children, arrive = false }) {
           {tag && (
             <>
               {'  ·  '}
-              <span className={tag.tone === 'rose' ? 'text-zt-rose' : 'text-zt-yellow'}>{tag.text}</span>
+              <span
+                className={
+                  tag.tone === 'rose'
+                    ? 'text-zt-rose'
+                    : tag.tone === 'lime'
+                      ? 'text-zt-teal'
+                      : 'text-zt-yellow'
+                }
+              >
+                {tag.text}
+              </span>
             </>
           )}
         </p>
@@ -223,16 +239,132 @@ const DEFAULT_STARTERS = [
   'What needs my attention this week?',
 ]
 
+// Where a done turn's receipt link leads, and what the link says.
+const LINK_ROUTES = {
+  deadlines: { route: { name: 'desk' }, label: 'See the deadlines' },
+  students: { route: { name: 'desk' }, label: 'See the students' },
+  rules: { route: { name: 'rules' }, label: 'Open the Rule book' },
+  courses: { route: { name: 'courses' }, label: 'See the courses' },
+  setup: { route: { name: 'setup' }, label: 'Open Department setup' },
+  tasks: { route: { name: 'desk' }, label: 'See the tasks' },
+  evidence: { route: { name: 'evidence' }, label: 'Open Check work' },
+}
+
+// One turn from the Centre, rendered in the conversation language:
+// narration in sentences, a confirm with tap answers before anything
+// consequential runs, clarify chips when a reference could mean more
+// than one thing, and a receipt link on what was done.
+function CentreTurn({ turn, busy, answered, onConfirm, onCancel, onClarify }) {
+  const { go } = useNav()
+  if (turn.type === 'answer' && turn.answer) {
+    return (
+      <ZTTurn arrive>
+        <AnswerBody answer={turn.answer} />
+      </ZTTurn>
+    )
+  }
+  if (turn.type === 'done') {
+    const link = LINK_ROUTES[turn.link]
+    return (
+      <ZTTurn arrive tag={{ text: 'Done', tone: 'lime' }}>
+        <p>{turn.say}</p>
+        {link && (
+          <p>
+            <QuietLink onClick={() => go(link.route)}>{link.label} ↓</QuietLink>
+          </p>
+        )}
+      </ZTTurn>
+    )
+  }
+  if (turn.type === 'refusal') {
+    return (
+      <ZTTurn arrive tag={{ text: "Can't do that", tone: 'rose' }}>
+        <p>{turn.say}</p>
+      </ZTTurn>
+    )
+  }
+  if (turn.type === 'clarify') {
+    return (
+      <ZTTurn arrive tag={{ text: 'One question', tone: 'amber' }}>
+        <p>{turn.say}</p>
+        {Array.isArray(turn.options) && turn.options.length > 0 && (
+          <Chips>
+            {turn.options.map((o, i) => (
+              <Chip key={i} busy={busy} onClick={() => onClarify(o)}>
+                {o.label}
+              </Chip>
+            ))}
+          </Chips>
+        )}
+      </ZTTurn>
+    )
+  }
+  if (turn.type === 'confirm') {
+    const actions = turn.actions || []
+    return (
+      <ZTTurn arrive tag={{ text: 'Your call', tone: 'amber' }}>
+        {actions.length > 1 && <p>{turn.say}</p>}
+        {actions.map((pending, i) => {
+          const key = `${pending.action}:${JSON.stringify(pending.slots)}`
+          const done = answered.has(key)
+          return (
+            <div key={i} className="space-y-3">
+              <p>{pending.say}</p>
+              {!done && (
+                <Chips>
+                  <Chip tone="go" busy={busy} onClick={() => onConfirm(pending, key)}>
+                    Yes, do it
+                  </Chip>
+                  <Chip tone="no" busy={busy} onClick={() => onCancel(pending, key)}>
+                    Not this
+                  </Chip>
+                </Chips>
+              )}
+              {done && <p className="text-[13.5px] text-slate-500">Answered above.</p>}
+            </div>
+          )
+        })}
+      </ZTTurn>
+    )
+  }
+  return (
+    <ZTTurn arrive>
+      <p>{turn.say}</p>
+    </ZTTurn>
+  )
+}
+
 // The thread: the seed turns the home composed (what happened, in
-// sentences), then this person's own questions and ZeroTape's answers.
+// sentences), then this person's own conversation with the Centre.
 // The composer stays in reach at the bottom of the column.
-export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS }) {
-  const [turns, setTurns] = useState([])
+export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, contextItems = [] }) {
+  const { dockEl } = useNav()
+  const role = getRole()
+  const storeKey = `zt-centre-turns-${role}`
+  const [turns, setTurns] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storeKey) || '[]')
+      return Array.isArray(saved) ? saved.slice(-40) : []
+    } catch {
+      return []
+    }
+  })
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [chips, setChips] = useState(starters)
+  const [answered, setAnswered] = useState(() => new Set())
   const endRef = useRef(null)
   const firstRender = useRef(true)
+  const contextRef = useRef(contextItems)
+  contextRef.current = contextItems
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(turns.slice(-40)))
+    } catch {
+      // A full or blocked store never breaks the conversation.
+    }
+  }, [turns, storeKey])
 
   useEffect(() => {
     if (firstRender.current) {
@@ -243,18 +375,57 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS }) 
     endRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' })
   }, [turns, busy])
 
-  async function ask(text) {
+  function appendCentre(out) {
+    const fresh = (out?.turns || []).map((t) => ({ kind: 'centre', turn: t }))
+    if (fresh.length > 0) setTurns((t) => [...t, ...fresh])
+    return fresh
+  }
+
+  async function send(text, resume = null, displayText = null) {
+    if (busy) return
     const q = (text ?? draft).trim()
-    if (!q || busy) return
+    if (!q && !resume) return
     setDraft('')
     setBusy(true)
-    setTurns((t) => [...t, { kind: 'user', text: q }])
+    if (q) setTurns((t) => [...t, { kind: 'user', text: q }])
+    else if (displayText) setTurns((t) => [...t, { kind: 'user', text: displayText }])
     try {
-      const answer = await api.post('/ask', { question: q })
-      setTurns((t) => [...t, { kind: 'answer', answer }])
-      if (Array.isArray(answer?.supported_questions) && answer.supported_questions.length > 0) {
-        setChips(answer.supported_questions.slice(0, 4))
+      const out = await api.post('/centre', {
+        text: q,
+        context: contextRef.current || [],
+        resume,
+      })
+      const fresh = appendCentre(out)
+      const ans = fresh.find((f) => f.turn.type === 'answer')?.turn?.answer
+      if (Array.isArray(ans?.supported_questions) && ans.supported_questions.length > 0) {
+        setChips(ans.supported_questions.slice(0, 4))
       }
+    } catch (e) {
+      setTurns((t) => [...t, { kind: 'error', text: e.message }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function confirmPending(pending, key) {
+    if (busy) return
+    setBusy(true)
+    setAnswered((s) => new Set(s).add(key))
+    try {
+      appendCentre(await api.post('/centre/confirm', { pending }))
+    } catch (e) {
+      setTurns((t) => [...t, { kind: 'error', text: e.message }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancelPending(pending, key) {
+    if (busy) return
+    setBusy(true)
+    setAnswered((s) => new Set(s).add(key))
+    try {
+      appendCentre(await api.post('/centre/cancel', { pending }))
     } catch (e) {
       setTurns((t) => [...t, { kind: 'error', text: e.message }])
     } finally {
@@ -274,11 +445,17 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS }) 
               </UserTurn>
             )
           }
-          if (t.kind === 'answer') {
+          if (t.kind === 'centre') {
             return (
-              <ZTTurn key={i} arrive>
-                <AnswerBody answer={t.answer} />
-              </ZTTurn>
+              <CentreTurn
+                key={i}
+                turn={t.turn}
+                busy={busy}
+                answered={answered}
+                onConfirm={confirmPending}
+                onCancel={cancelPending}
+                onClarify={(o) => send('', o.resume, o.label)}
+              />
             )
           }
           return (
@@ -297,7 +474,7 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS }) 
             key={q}
             type="button"
             disabled={busy}
-            onClick={() => ask(q)}
+            onClick={() => send(q)}
             className="rounded-full border border-line bg-panel px-3.5 py-2 text-[12.5px] text-slate-400 transition hover:border-zt-cyan/50 hover:text-slate-100 disabled:opacity-50"
           >
             {q}
@@ -305,34 +482,44 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS }) 
         ))}
       </div>
 
-      <div className="sticky bottom-4 z-20 mt-5">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            ask()
-          }}
-          className="flex items-center gap-3 rounded-full border border-line bg-[#141419]/95 py-[7px] pl-6 pr-[7px] shadow-[0_18px_44px_-18px_rgba(0,0,0,0.85)] backdrop-blur"
-        >
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Tell ZeroTape what to do, or ask anything…"
-            aria-label="Ask ZeroTape anything, or tell it what to do"
-            className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-100 outline-none placeholder:text-slate-500"
-          />
-          <button
-            type="submit"
-            disabled={busy || !draft.trim()}
-            aria-label="Send"
-            className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-zt-teal text-ink transition hover:brightness-110 disabled:opacity-40"
-          >
-            <ArrowUp size={19} strokeWidth={2.5} />
-          </button>
-        </form>
-        <p className="mt-2.5 px-2 text-[12.5px] text-slate-600">
-          ZeroTape answers from the real record. Anything it cannot do, it will say so here.
-        </p>
-      </div>
+      {/* The composer lives in the shell's dock now (beta.24): pinned
+          above the tab bar, outside the scroll region, exactly as the
+          approved shell draws it. It is the same form, portalled; if
+          no dock exists it falls back to its old sticky place. */}
+      {(() => {
+        const composer = (
+          <div className={dockEl ? 'pt-3' : 'sticky bottom-4 z-20 mt-5'}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                send()
+              }}
+              className="flex items-center gap-3 rounded-full border border-line bg-[#141419]/95 py-[7px] pl-6 pr-[7px] shadow-[0_18px_44px_-18px_rgba(0,0,0,0.85)] backdrop-blur"
+            >
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="Tell ZeroTape what to do, or ask anything…"
+                aria-label="Ask ZeroTape anything, or tell it what to do"
+                className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-100 outline-none placeholder:text-slate-500"
+              />
+              <button
+                type="submit"
+                disabled={busy || !draft.trim()}
+                aria-label="Send"
+                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-zt-teal text-ink transition hover:brightness-110 disabled:opacity-40"
+              >
+                <ArrowUp size={19} strokeWidth={2.5} />
+              </button>
+            </form>
+            <p className="mt-2.5 px-2 text-[12.5px] text-slate-600">
+              ZeroTape answers from the real record. Anything it cannot do, it will say so
+              here. This conversation is kept in this browser, for this role.
+            </p>
+          </div>
+        )
+        return dockEl ? createPortal(composer, dockEl) : composer
+      })()}
     </div>
   )
 }

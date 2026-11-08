@@ -9,7 +9,7 @@ Prod (Part 3): replace with Cognito/JWT role claim. Frontend is NEVER the auth s
 | GET /system/health | Service + controls status | developer |
 | GET /agents/{role}/state | Dashboard state + open items | all (own scope) |
 | GET /contracts?status= | List contracts | dean, assistant, teacher |
-| POST /contracts/{id}/decision | approve \| reject \| escalate | assistant, dean, teacher, mentor |
+| POST /contracts/{id}/decision | approve \| reject \| escalate | dean, teacher, mentor (beta.22: the Assistant makes no final call) |
 | POST /cohorts/{id}/launch | Create cohort channel + micro-syllabus | teacher, mentor |
 | GET /students/at-risk | At-risk list + explainable load scores | teacher, mentor(assigned only) |
 | POST /system/pause, /system/safe-mode | Pause swarm / cached-only mode | developer |
@@ -34,6 +34,8 @@ Prod (Part 3): replace with Cognito/JWT role claim. Frontend is NEVER the auth s
 | GET /policy/versions | Compiled policy versions (active marked) | all |
 | POST /chaos/run · GET /chaos/last | Resilience checklist in a THROWAWAY DB (negotiation, outage, provider fallback, tamper, pause) + score; last run summary | developer · staff |
 | POST /ask {question} | Ask ZeroTape — deterministic intent parsing over real contracts/audit/trust/deadline data; templated summaries only | all |
+| POST /centre {text, context[], resume?} | The Centre (beta.23): questions AND orders in plain words — understand → resolve → authorise → (confirm) → execute → narrate; returns conversation turns (answer / done / confirm / clarify / refusal / note); the spoken instruction is chained as a `centre_command` | all |
+| POST /centre/confirm {pending} · POST /centre/cancel {pending} | The person's yes / no on a confirm turn — re-authorised and state-re-checked server-side before anything runs | all |
 | POST /brain/report-card · GET /brain/report-card/last | Brain Report Card: fixed benchmark pack (5 demo scenarios, 10× consistency repeat, 5 fairness probes, AI-trace stats) run in a THROWAWAY DB; only the summary is stored · last stored run | developer · staff |
 | GET /brain/shield/cases · POST /brain/shield/run | Paraphrase Shield battery: 19 disguised-bias cases + 9 benign controls scored through the deterministic scan AND the configured provider's review(); mode reported honestly ("live"/"offline") | staff · developer |
 | GET /learning/digest | Learning-loop digest: appeals totals/overturn rate, learning notes by agent, feedback-gate counts by status, misconception lessons pending vs approved (real stored data only) | dean, assistant, developer, teacher, mentor |
@@ -55,8 +57,8 @@ The course catalogue lives in the `modules` table; the module `id` IS the course
 | Method & path | Purpose | Roles |
 |---|---|---|
 | GET /modules | Full catalogue, ordered by fail rate (highest first) | all |
-| POST /modules | Add a course/subject to the catalogue | dean, assistant, teacher, mentor, developer |
-| PATCH /modules/{code} | Edit a course's catalogue details | dean, assistant, teacher, mentor, developer |
+| POST /modules | Add a course/subject to the catalogue | dean, teacher, mentor, developer |
+| PATCH /modules/{code} | Edit a course's catalogue details | dean, teacher, mentor, developer |
 
 Students can read the catalogue but can never create or edit courses (403, audited like
 every RBAC denial). There is deliberately **no DELETE**: module codes are referenced by
@@ -88,6 +90,41 @@ unknown code on PATCH → **404** `module not found`; student/unknown role → *
 missing or blank `code`/`name`, `threshold` outside 0–1, or negative `credits` → **422**.
 Every create/update writes an audit record (`module_created` / `module_updated`, with the
 caller's role), so catalogue changes are provable in the hash chain like everything else.
+The module object also carries `department_id` since beta.22.
+
+## Truth fix + Department Setup (v2.0.0-beta.22, 2026-11-07)
+The Role Truth Table (owner-signed 2026-11-07) is enforced by these endpoints and
+changes: **POST /contracts/{id}/decision** roles are now dean/teacher/mentor (the
+Dean's Assistant makes no final call on academic decisions); **POST /contracts**'
+default `affected_agents` is now `["Mentor","Student","Auditor"]`; a Dean's
+direction (`POST /contracts/{id}/appeal` with `direction`) accepts
+`needs_approval_from` of **mentor|teacher only**; **POST /rules/propose** accepts
+`{scope: "department"|"own", module}` — a teacher's own-subject extra-days limit
+inside the department ceiling returns status `active-by-teacher` and is live at
+once. Contract reads additionally carry `teacher_seat` (the subject's teacher)
+and, for ESCALATED contracts, `waiting_on` (the named owner). The transparency
+response additionally carries `notes_on_record`.
+
+| Method & path | Purpose | Roles |
+|---|---|---|
+| GET /deadlines?module=&student_id= | Deadline rows (the teacher's own surface) | all |
+| POST /deadlines {student_id, module, title, due_date, weight_pct} | Set a deadline | teacher, mentor |
+| PATCH /deadlines/{id} {due_date} | Move a deadline (response carries `old_due_date`) | teacher, mentor |
+| POST /students/{id}/notes {kind: note\|warning\|final warning, text, module?, by?} | Record a teacher's words on a student's record — never a score input | teacher, mentor |
+| GET /students/{id}/notes | The notes on one student's record | staff; student = own record only |
+| GET /departments | Department list with counts | dean, developer |
+| GET /departments/{id} | One department in full: classes, people, subjects, ceilings | staff |
+| POST /departments {name} | Set up a new department (starts with the standard ceilings) | dean |
+| PATCH /departments/{id} {name} | Rename a department | dean |
+| POST /departments/{id}/classes {name, pathway?, mentor_id?} | Add a class | dean |
+| PATCH /departments/{id}/classes/{cid} {name?, pathway?, mentor_id?} | Edit a class / set its mentor | dean |
+| POST /departments/{id}/people {name, role} | Add a person (teacher\|mentor\|dean\|assistant) | dean |
+| PATCH /departments/{id}/subjects/{code} {teacher_id?, mentor_id?} | Set who teaches a subject | dean, teacher, mentor |
+| PUT /departments/{id}/policy {ceilings: {max_extension_days?, ta_budget_cap?, ta_max_weeks?}} | Set the department's limits | dean |
+
+Every write above is audit-chained. An approved (COMMITTED) extension contract
+moves the student's earliest upcoming deadline in that subject by the approved
+days — exactly once per contract (`extension_applied` audit record is the guard).
 
 ## Contract object
 ```json

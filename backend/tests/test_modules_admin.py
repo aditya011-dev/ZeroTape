@@ -20,7 +20,10 @@ ASSISTANT = {"X-ZT-Role": "assistant"}
 TEACHER = {"X-ZT-Role": "teacher"}
 MENTOR = {"X-ZT-Role": "mentor"}
 STUDENT = {"X-ZT-Role": "student"}
-WRITE_ROLES = [DEAN, ASSISTANT, TEACHER, MENTOR, DEV]
+# Truth fix (beta.22, R8): the Dean's Assistant is office-only and no
+# longer writes the course catalogue; the writers are the Dean, the
+# teaching staff, and the developer.
+WRITE_ROLES = [DEAN, TEACHER, MENTOR, DEV]
 
 COURSE = {"code": "26CSE0104", "name": "Source Code Management", "cohort": "BSc-2027",
           "credits": 4.0, "semester": "3", "teacher": "teacher-1", "mentor": "mentor-1",
@@ -86,7 +89,7 @@ def test_unknown_role_cannot_create(client):
 
 # ---------- create: duplicates ----------
 def test_duplicate_code_conflict_incl_case_and_spacing(client):
-    assert client.post("/modules", json=COURSE, headers=ASSISTANT).status_code == 200
+    assert client.post("/modules", json=COURSE, headers=DEAN).status_code == 200
     assert client.post("/modules", json=COURSE, headers=TEACHER).status_code == 409
     assert client.post("/modules", json={**COURSE, "code": "26cse0104"}, headers=TEACHER).status_code == 409
     assert client.post("/modules", json={**COURSE, "code": " 26CSE0104 "}, headers=TEACHER).status_code == 409
@@ -121,7 +124,7 @@ def test_create_threshold_boundaries_ok(client):
 
 # ---------- patch: happy path ----------
 def test_patch_updates_and_get_reflects(client):
-    client.post("/modules", json=COURSE, headers=ASSISTANT)
+    client.post("/modules", json=COURSE, headers=DEAN)
     r = client.patch("/modules/26CSE0104", headers=TEACHER, json={
         "name": "Source Code Management (revised)", "credits": 3.0, "semester": "4",
         "teacher": "teacher-2", "description": "Updated syllabus.", "cohort": "BSc-2028",
@@ -176,19 +179,26 @@ def test_patch_validation_errors(client):
 
 # ---------- catalogue integrity / audit ----------
 def test_catalogue_shape_and_student_read(client):
-    client.post("/modules", json=COURSE, headers=ASSISTANT)
+    client.post("/modules", json=COURSE, headers=TEACHER)
     mods = client.get("/modules", headers=STUDENT).json()  # students may READ the catalogue
     assert mods[0]["id"] == "CS201" and mods[0]["alert"] is True  # seed ordering/alert semantics intact
     new = _get(client, "26CSE0104")
+    # department_id joined the shape with Department Setup (beta.22).
     assert set(new) == {"id", "name", "fail_rate", "threshold", "students", "cohort", "alert",
-                        "credits", "semester", "teacher", "mentor", "description"}
+                        "credits", "semester", "teacher", "mentor", "description", "department_id"}
+
+
+def test_assistant_cannot_write_the_catalogue(client):
+    # Truth fix (beta.22, R8): office-only — create and edit both refuse.
+    assert client.post("/modules", json=COURSE, headers=ASSISTANT).status_code == 403
+    assert client.patch("/modules/CS201", json={"semester": "9"}, headers=ASSISTANT).status_code == 403
 
 def test_module_writes_are_audited(client):
-    client.post("/modules", json=COURSE, headers=ASSISTANT)
+    client.post("/modules", json=COURSE, headers=DEAN)
     client.patch("/modules/26CSE0104", json={"semester": "4"}, headers=TEACHER)
     events = [r["payload"] for r in client.get("/audit", headers=DEV).json()]
     created = [e for e in events if e.get("kind") == "module_created"]
     updated = [e for e in events if e.get("kind") == "module_updated"]
-    assert created and created[-1]["module_id"] == "26CSE0104" and created[-1]["by_role"] == "assistant"
+    assert created and created[-1]["module_id"] == "26CSE0104" and created[-1]["by_role"] == "dean"
     assert updated and updated[-1]["fields"] == ["semester"] and updated[-1]["by_role"] == "teacher"
     assert client.get("/audit/verify", headers=DEV).json()["ok"] is True  # chain still verifies

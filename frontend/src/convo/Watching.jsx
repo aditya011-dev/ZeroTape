@@ -53,14 +53,15 @@ export function WatchingStrip() {
   )
 }
 
-// A section heading inside a home — the front door's kicker voice over
-// a Fraunces line, with a hairline. Sections, not panels: the home is a
-// conversation, these are its chapters.
+// A section heading inside a sheet — a small-caps kicker over a
+// Space Grotesk title, with a hairline (beta.24 typography law:
+// titles are product sans; Fraunces is data only). Sections, not
+// panels: these are the sheet's chapters.
 export function SectionHead({ kicker, title, tone = 'text-zt-teal' }) {
   return (
     <div className="mb-6">
       <p className={`text-[11.5px] font-semibold uppercase tracking-[0.18em] ${tone}`}>{kicker}</p>
-      <h2 className="mt-1.5 font-display text-[30px] font-medium leading-tight tracking-tight text-slate-50">
+      <h2 className="mt-1.5 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-slate-50">
         {title}
       </h2>
       <div className="mt-4 h-px bg-line" aria-hidden="true" />

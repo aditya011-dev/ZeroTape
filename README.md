@@ -38,10 +38,10 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **148 pytest tests, all passing · 67 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.21** — the official frontend lives in `frontend/`:
+- **203 pytest tests, all passing · 80 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.24** — the official frontend lives in `frontend/`:
   an NYC-grade public front door (Ink & Signal identity, the exact final
-  ring mark with its orbiting triangle, live brain data) plus a separate
+  ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
   CC0) rendered as glowing scanlines that unravels into six ropes of long,
   loose individual strands with light pulses travelling along them, agent
@@ -71,6 +71,102 @@ decision takes minutes, and can be proved later.
   as pages from the conversation. The Developer keeps the Controller
   as their home; all density still lives there only. The brain is
   unchanged: 148 pytest tests, all passing.
+- **Truth fix + Department Setup (beta.22, 2026-11-07).** The owner
+  live-tested beta.21, caught Ask ZeroTape sending a teacher to an
+  invented screen and to the Dean's Assistant for a deadline — the
+  teacher's own job — and set out the real university model; a full
+  truth-check followed (`SYSTEM_TRUTH_AND_SETUP.md`: role truth table
+  + contradiction register), the owner signed the model, and this
+  release clears the register. **Deadlines are real:** a teacher or
+  mentor sets and moves deadlines on the course page (audit-chained),
+  and an approved extension now moves the student's actual deadline
+  row. **The Dean's Assistant is office-only:** out of the academic
+  decision queue, the default voter set and the final human call; its
+  home is the Dean's office work; a Dean's direction can no longer
+  name it as a case's approver; unsettled cases name their real owner
+  (the subject's teacher, then the Dean). **The Dean agent no longer
+  rubber-stamps** — it votes only on its own department-level signal,
+  inside the limits. **Ask tells the truth:** the role truth table is
+  grounded fact in both context packs, who-does-what questions are
+  answered deterministically from the table, and the redirect wording
+  that manufactured the bad answer is deleted. **Final warnings** are
+  a teacher's own words on a student's record — audit-chained,
+  student-visible, never an auto-punishment. **Department Setup v1:**
+  departments, classes, people and per-department limits as real data;
+  the seeded world is Department 1, "Centre for Global Education —
+  Computer Science", and the Dean sets their department up on a new
+  console page; a teacher's own-subject extra-days rule inside the
+  department ceiling is live at once. The console shell is now a fixed
+  app frame — top bar and composer stay put, one scroll region per
+  view, pages open in place, the conversation restores its place.
+  172 pytest tests, all passing.
+- **Ask becomes the Centre (beta.23, 2026-11-07).** The owner's word:
+  "ask is not only ask now, its the centre, it must be able to do
+  everything on its own as well be like actual human, about everything
+  literally everything." The composer in every role home is now the
+  command centre of the whole product (`POST /centre`; `/ask` lives on
+  inside it as the question capability). A person talks in plain
+  words — questions AND orders — and one pipeline runs for everything:
+  understand → resolve → authorise → (confirm) → execute → narrate.
+  Understanding is a deterministic grammar first (course codes,
+  student ids, dates and numbers slotted with no AI key at all); when
+  a provider key exists, an LLM interpretation pass may propose an
+  action, but the proposal walks the same slot validation, the same
+  truth-table authority checks and the same confirm step — language
+  stays advisory, exactly as B8 demands. References resolve from the
+  thread's visible items plus the record; more than one candidate
+  means a clarify turn with tap options, never a guess. Consequential
+  acts (moving a deadline, recording a warning, issuing a directive,
+  changing a department limit, deciding a case or a rule) execute
+  NOTHING until the person taps "Yes, do it", and the yes is
+  re-validated server-side. Execution calls the same services and
+  endpoint functions the buttons call, and the spoken instruction
+  itself is written into the hash-chained proof log as a
+  `centre_command` — the command is part of the proof. The action set:
+  deadlines set/moved, notes/warnings/final warnings, extension asks,
+  paused-case answers and final calls, rules suggested and decided,
+  Dean's directives issued and retired, challenges, courses added and
+  renamed, department limits, tasks created and finished, evidence
+  state read in words, feedback marked read — each scoped to the
+  speaker's role, with out-of-authority orders refused in human words
+  that name whose call it is and the real path. The thread persists
+  per role in the browser. Same release: the words "teaching
+  assistant" replace the rejected coined term everywhere a user
+  reads, in both trees. 203 pytest tests, all passing.
+- **The app shell + the logo order (beta.24, 2026-11-08).** The bundle
+  release: beta.22's truth fix, beta.23's Centre, and now the console
+  rebuilt into the app shell the owner approved from the V4 mock
+  ("good to go"). The frame never scrolls as a page: a slim top bar
+  (the rotating ring, the wordmark, the live state, whose eyes, the
+  role switcher), ONE scroll region, and a pinned dock — the Centre
+  composer on the home, over a tab bar: **ZeroTape · Decisions ·
+  Courses · More**, the Decisions tab badged with the role's real
+  needs-you count. The big hero is gone; the home opens with a live
+  status row (the worst course's failing count against its limit
+  line, how much is waiting on people, how much was finished today —
+  every number from the real record), then what ZeroTape did in one
+  line each, then the greeting inside the thread, then needs-you as
+  one bold headline + tap answers with the story folded behind a tap.
+  Decisions is a sheet: needs-a-person cards first (the Dean's words
+  as a designed quote moment; paused cases, waiting rules and final
+  calls all answered in place), then one-line settled rows with the
+  full record folded inside. Courses is tiles — teacher and mentor
+  from the department setup, the state as a number with its meter,
+  one summary line, the waiting facts as chips — each opening the
+  course's own page as a sheet. More is the grouped drawer (the
+  record / the work / the department / the system / you) over the
+  same role desks. Typography: chrome and titles are Space Grotesk;
+  Fraunces survives only as data (status numerals, course codes) and
+  the Dean's-quote moment. Motion is the approved minimalist system:
+  fades with a breath of rise, count-up numerals, filling meters,
+  sheets settling, press feedback — and the ring. **The logo order,
+  same day: the orbiting triangle is removed from the logo
+  everywhere** (identity asset, website hero, console marks, the
+  design mock) **and the 3C ring itself rotates slowly wherever the
+  mark is alive**; the red "." after ZeroTape on the website stays —
+  red now lives only there. Backend untouched; 203 pytest tests, all
+  passing; frontend build green. NOT pushed yet: beta.22 + beta.23 +
+  beta.24 go to GitHub as one bundle on the owner's word.
 - **Console (beta.17): seamless by design.** Every real-user view opened with
   one plain status line, then only what needs that person, a plain
   what's-happening feed, and a "what ZeroTape watches for you" strip — all

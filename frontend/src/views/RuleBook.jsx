@@ -20,9 +20,9 @@ function plainRule(key, value) {
     case 'max_extension_days':
       return `More time for work: up to ${value} extra days`
     case 'ta_budget_cap':
-      return `Helper teachers: up to ${value} for one subject in a term`
+      return `Teaching assistants: up to ${value} for one subject in a term`
     case 'ta_max_weeks':
-      return `A helper teacher can stay for up to ${value} weeks`
+      return `A teaching assistant can stay for up to ${value} weeks`
     case 'fail_threshold':
       return `ZeroTape steps in when more than ${Math.round(Number(value) * 100)} out of 100 students are failing a subject`
     case 'max_rounds':
@@ -60,6 +60,7 @@ function ProposalStatus({ proposal }) {
     waiting: ['border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow', 'Waiting for the Dean'],
     approved: ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', 'Live'],
     'active-by-dean': ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', "Live — the Dean's own rule"],
+    'active-by-teacher': ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', 'Live — your own working rule'],
     rejected: ['border-red-400/40 bg-red-400/10 text-red-300', 'The Dean said no'],
   }
   const [cls, words] = map[proposal.status] || ['border-line bg-panel2 text-slate-300', proposal.status]
@@ -92,6 +93,7 @@ export default function RuleBook() {
   const role = getRole()
   const activeQ = useApi('/rules/active')
   const versionsQ = useApi('/policy/versions')
+  const modulesQ = useApi('/modules')
 
   const canSuggest = ['teacher', 'mentor', 'dean'].includes(role)
   const canSeeProposals = ['dean', 'developer', 'teacher', 'mentor'].includes(role)
@@ -113,13 +115,23 @@ export default function RuleBook() {
   const [suggestBusy, setSuggestBusy] = useState(false)
   const [suggestError, setSuggestError] = useState(null)
   const [suggestResult, setSuggestResult] = useState(null)
+  // Scope (beta.22, R5): a teacher's rule for their OWN subject — the
+  // extra-days limit inside the department's ceiling — is live at once;
+  // a rule for the whole department goes to the Dean.
+  const [scope, setScope] = useState('department')
+  const [scopeModule, setScopeModule] = useState('')
 
   async function suggest() {
     setSuggestBusy(true)
     setSuggestError(null)
     setSuggestResult(null)
     try {
-      const data = await api.post('/rules/propose', { text: suggestText, by: role })
+      const body = { text: suggestText, by: role }
+      if (!isDean) {
+        body.scope = scope
+        if (scope === 'own' && scopeModule) body.module = scopeModule
+      }
+      const data = await api.post('/rules/propose', body)
       setSuggestResult(data)
       setSuggestText('')
       refreshProposals()
@@ -191,7 +203,7 @@ export default function RuleBook() {
       <PageHead
         kicker="Rule book"
         title="The rules the helpers live by."
-        intro="Every rule running now, where it came from, and what is never used to judge a student. A teacher or mentor can suggest a new rule in plain words — the Dean approves it before it goes live, and the Dean's own rules go live at once."
+        intro="Every rule running now, where it came from, and what is never used to judge a student. A teacher or mentor can suggest a new rule in plain words — the Dean approves it before it goes live, and the Dean's own rules go live at once. One thing is the teacher's own call: the limit on extra days for their own subject, inside the department's limit, goes live at once."
       />
       <Panel title="Rules running now" kicker="Rule book">
         <PanelState
@@ -211,6 +223,25 @@ export default function RuleBook() {
                 </li>
               ))}
             </ul>
+            {(active.teacher_rules || []).length > 0 && (
+              <div className="mt-4 border-t border-line pt-3">
+                <p className="text-sm font-medium text-slate-100">Teachers&rsquo; own working rules</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                  A teacher&rsquo;s own limit for their own subject — live at once, inside the
+                  department&rsquo;s limit, and it binds only that subject.
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {active.teacher_rules.map((tr) => (
+                    <li key={tr.id} className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm leading-relaxed text-slate-300">
+                        {plainRule(tr.key, tr.value)} — for {tr.module} only
+                      </span>
+                      <span className="ml-auto"><TagChip tag={tr.tag} /></span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {(active.guidance || []).length > 0 && (
               <div className="mt-4 border-t border-line pt-3">
                 <p className="text-sm font-medium text-slate-100">Guidance the helpers follow</p>
@@ -247,7 +278,7 @@ export default function RuleBook() {
           <label className="block">
             <span className="mb-1.5 block text-sm leading-relaxed text-slate-300">
               Write your rule in your own words — for example: &lsquo;don&rsquo;t give more than
-              3 extra days&rsquo; or &lsquo;at most 2 helper teachers&rsquo;.
+              3 extra days&rsquo; or &lsquo;at most 2 teaching assistants&rsquo;.
               {isDean
                 ? ' Your rules go live at once.'
                 : ' The Dean reads it first — it goes live only if the Dean approves it.'}
@@ -260,6 +291,44 @@ export default function RuleBook() {
               placeholder="Write your rule in your own words"
             />
           </label>
+          {!isDean && (
+            <div className="mt-4">
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who is this rule for">
+                <button type="button" role="radio" aria-checked={scope === 'own'}
+                  onClick={() => setScope('own')}
+                  className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${
+                    scope === 'own' ? 'bg-zt-teal/15 text-zt-teal' : 'border border-line text-slate-300 hover:text-slate-50'
+                  }`}>
+                  For my own subject — live at once
+                </button>
+                <button type="button" role="radio" aria-checked={scope === 'department'}
+                  onClick={() => setScope('department')}
+                  className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition ${
+                    scope === 'department' ? 'bg-zt-teal/15 text-zt-teal' : 'border border-line text-slate-300 hover:text-slate-50'
+                  }`}>
+                  For the whole department — the Dean decides
+                </button>
+              </div>
+              {scope === 'own' && (
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-sm text-slate-300">
+                    My subject
+                    <select value={scopeModule} onChange={(e) => setScopeModule(e.target.value)}
+                      className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-1.5 text-[13px] text-slate-100 outline-none focus:border-zt-cyan/60">
+                      <option value="">Choose…</option>
+                      {(Array.isArray(modulesQ.data) ? modulesQ.data : []).map((m) => (
+                        <option key={m.id} value={m.id}>{m.id} — {m.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-[13px] leading-relaxed text-slate-500">
+                    Only the limit on extra days can be your own working rule, and only inside
+                    your department&rsquo;s limit — anything wider goes to the Dean.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
           <div className="mt-3">
             <ActionButton tone="approve" busy={suggestBusy} onClick={suggest}>
               {isDean ? 'Add this rule' : 'Suggest this rule'}
@@ -288,8 +357,15 @@ export default function RuleBook() {
                   ? suggestResult.proposal.kind === 'limit'
                     ? 'Your rule is live now — the helpers already follow it.'
                     : 'Saved as guidance — it is listed with the running rules.'
-                  : 'Sent to the Dean. It goes live only if the Dean approves it.'}
+                  : suggestResult.proposal.status === 'active-by-teacher'
+                    ? 'Your own working rule is live now — the helpers follow it for your subject.'
+                    : 'Sent to the Dean. It goes live only if the Dean approves it.'}
               </p>
+              {suggestResult.proposal.scope_note && (
+                <p className="mt-1 text-sm leading-relaxed text-slate-400">
+                  {suggestResult.proposal.scope_note}
+                </p>
+              )}
             </div>
           )}
         </Panel>
@@ -361,6 +437,9 @@ export default function RuleBook() {
                   Suggested by {p.proposer} ({p.proposer_role}) · {fmtTs(p.created_at)}
                 </p>
                 <div className="mt-1.5"><Understood proposal={p} /></div>
+                {p.scope_note && (
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{p.scope_note}</p>
+                )}
                 {p.status === 'rejected' && p.decision_reason && (
                   <p className="mt-1.5 text-sm leading-relaxed text-red-300">
                     The Dean&rsquo;s reason: {p.decision_reason}

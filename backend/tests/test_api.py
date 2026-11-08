@@ -46,7 +46,11 @@ def test_contract_lifecycle_via_api(client):
     assert r.status_code == 200, r.text
     c = r.json()
     assert c["status"] == "COMMITTED" and c["round"] == 2 and c["params"]["tas"] == 1  # countered to cap
-    assert c["objections"] and c["votes"]["Assistant"] == "approve"
+    # Truth fix (beta.22, R3/R4): the Dean's Assistant never votes on
+    # academic decisions (office-only) and the Dean agent no longer
+    # rubber-stamps — the deciding votes are the Mentor's and Student's.
+    assert c["objections"] and c["votes"]["Mentor"] == "approve"
+    assert "Assistant" not in c["votes"]
     got = client.get(f"/contracts/{c['contract_id']}", headers=DEAN).json()
     assert got["contract_id"] == c["contract_id"]
     rec = client.get(f"/contracts/{c['contract_id']}/receipt", headers=DEAN).json()

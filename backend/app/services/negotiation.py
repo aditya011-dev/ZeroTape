@@ -16,6 +16,8 @@ from ..agents.agents import build_registry
 from ..ai.provider import get_provider, estimate_cost_usd
 from . import shadow, caps, policy_compiler
 from . import directives as directives_service
+from . import departments as departments_service
+from . import deadlines as deadlines_service
 
 # All agents share the selected provider (ZT_AI_PROVIDER). Live providers are
 # wrapped in the fallback chain, so this is local_deterministic by default and
@@ -94,11 +96,28 @@ def _attach_directive(out: dict) -> dict:
             out["precedent_followed"] = followed
     return out
 
+def _attach_ownership(out: dict) -> dict:
+    """Truth table on the record (v2.0.0-beta.22): a decision about a
+    subject carries the seat of that subject's teacher, and a case that
+    was sent to a person names who it is waiting on — the subject's
+    teacher first, then the Dean (register R7) — resolved from the
+    department setup, never guessed."""
+    params = out.get("params") or {}
+    module = params.get("module")
+    if module:
+        teacher = departments_service.teacher_of(module)
+        if teacher:
+            out["teacher_seat"] = {"module": module, "teacher": teacher["name"],
+                                   "note": "Decisions about this subject sit with its teacher."}
+    if out.get("status") == "ESCALATED":
+        out["waiting_on"] = departments_service.escalation_owner(params)
+    return out
+
 def _attach_precedents(out: dict) -> dict:
     prec, note = _precedents_for(out["contract_id"], out["action"])
     out["precedents"] = prec
     out["precedent_note"] = note
-    return _attach_directive(out)
+    return _attach_ownership(_attach_directive(out))
 
 def _trace(agent_name: str, payload_for_hash: dict, started: float, contract_id: str | None = None, step: str | None = None):
     agent = REGISTRY.get(agent_name)
@@ -215,6 +234,12 @@ def _settle(cid: str, c: Contract, proposer: str) -> dict:
     if out and out.get("status") == "COMMITTED":
         if directives_service.route_if_precedent(out):
             out = get(cid)
+    # Truth fix (R2): an extension decision that has come to REST as
+    # approved moves the student's real deadline row — once, guarded by
+    # the record itself. A case paused by a Dean's direction has not
+    # rested yet; its shift happens when the answer lets it rest.
+    if out and out.get("status") == "COMMITTED":
+        deadlines_service.apply_extension_shift(out)
     return out
 
 def update_status(contract_id: str, status: str, receipt: str | None = None) -> dict | None:
@@ -226,7 +251,11 @@ def update_status(contract_id: str, status: str, receipt: str | None = None) -> 
 
 def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
                     affected: list[str] | None = None, contract_id: str | None = None) -> dict:
-    affected = affected or ["Assistant", "Mentor", "Auditor"]
+    # Default deciding set (v2.0.0-beta.22, register R3): the Mentor, the
+    # Student voice and the Auditor. The Dean's Assistant is NOT a voter
+    # on academic decisions — it runs the Dean's office; it may still be
+    # named explicitly as a reviewer, where its note is a summary only.
+    affected = affected or ["Mentor", "Student", "Auditor"]
     cid = contract_id or f"k-{uuid.uuid4().hex[:6]}"
     c = Contract(cid, proposer, action, dict(params), rationale, affected)
     t0 = time.perf_counter()
@@ -248,8 +277,10 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
             _step(cid, proposer, "counter", f"{proposer} suggested changed terms (round {c.round})", timeline)
             if c.status == State.ESCALATED:
                 break
+        _owner = departments_service.escalation_owner(params)
         receipt = (f"Why: {proposer} proposed {action_words(action)}, but the other agents objected in every round. "
-                   f"After {POLICY['max_rounds']} rounds with no agreement, this was sent to a named human to decide — nothing was carried out.")
+                   f"After {POLICY['max_rounds']} rounds with no agreement, this was sent to {_owner['words']} "
+                   f"({_owner['name']}) to decide — nothing was carried out.")
         save(c, timeline, receipt)
         _step(cid, "System", "escalate", "Sent to a human to decide after 3 rounds with no agreement", timeline, audit=False)
         save(c, timeline, receipt)
@@ -352,7 +383,9 @@ def run_negotiation(proposer: str, action: str, params: dict, rationale: str,
                      "Every step is written in the record log, which cannot be quietly changed.")
     elif c.status == State.ESCALATED:
         _step(cid, "System", "escalate", "Not enough agreement — sent to a human to decide", timeline)
-        receipt = "Why: the agents could not agree — not enough of them said yes — so a named human must decide. Nothing was carried out on its own."
+        _owner = departments_service.escalation_owner(params)
+        receipt = (f"Why: the agents could not agree — not enough of them said yes — so this was sent to "
+                   f"{_owner['words']} ({_owner['name']}) to decide. Nothing was carried out on its own.")
     else:
         _step(cid, "System", "reject", f"The vote did not pass — {votes_words(votes)}", timeline)
         receipt = f"Why: the vote did not get enough yes votes ({votes_words(votes)}), so the proposal was turned down and nothing was carried out."

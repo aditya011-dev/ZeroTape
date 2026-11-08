@@ -21,9 +21,11 @@ from datetime import date, timedelta
 from .. import db
 from ..ai import provider as ai_provider
 from ..ai.provider import ProviderError, estimate_cost_usd
+from ..core import authority
 from ..core.load_score import cognitive_load
 from ..core.plain import status_word, terms_words
 from ..core.policy import POLICY
+from . import departments as departments_service
 from . import learning as learning_service
 from . import misconceptions as mc_service
 from . import trust as trust_service
@@ -32,6 +34,7 @@ STAFF_ROLES = {"dean", "assistant", "teacher", "mentor", "developer"}
 
 AGENTS = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
 SUPPORTED = [
+    "Who can change a deadline? Who handles exams?",
     "Which decisions did the fairness checker block, and why?",
     "Show decisions suggested by the Dean (or any agent)",
     "How many decisions were approved / turned down / sent to a human?",
@@ -98,6 +101,77 @@ def _collisions() -> list[dict]:
                 break
     return out
 
+def _authority_answer(q: str, role: str, base: dict) -> dict | None:
+    """Who-does-what questions are answered from the truth table itself —
+    deterministically, never left to the adviser (v2.0.0-beta.22, Part D).
+
+    The beta.21 failure this replaces: a teacher asked who could change
+    a deadline and the adviser — ordered by its own prompt — sent them
+    to an invented screen and to the Dean's Assistant, for a job that is
+    the teacher's own. These answers are composed from app.core.authority
+    (the table as code) plus the live department limit, so they are true
+    on every run, with or without a live AI key."""
+    deadline_q = any(t in q for t in ("deadline", "exam", "extra time", "extension", "due date"))
+    who_q = any(t in q for t in ("who handles", "who can", "who does", "who do i ask", "who owns",
+                                 "who is in charge", "can the assistant", "assistant handle",
+                                 "assistant change", "assistant decide", "assistant do"))
+    change_q = any(t in q for t in ("change the deadline", "move the deadline", "set the deadline",
+                                    "change a deadline", "move a deadline", "set a deadline"))
+    warning_q = ("final warning" in q
+                 or "mark this as" in q
+                 or ("warning" in q and any(t in q for t in ("mark", "record", "give", "issue"))))
+    if not ((deadline_q and (who_q or change_q)) or warning_q):
+        return None
+    parts: list[str] = []
+    if deadline_q or change_q:
+        cap = departments_service.policy_value(
+            departments_service.DEPARTMENT_ONE_ID, "max_extension_days")
+        cap_words = (f" The department's limit for extra time is {cap} extra day"
+                     f"{'s' if cap != 1 else ''}, set by the Dean." if cap is not None else "")
+        if role in ("teacher", "mentor"):
+            parts.append(
+                "Deadlines are yours. The teacher of a subject sets and moves that subject's "
+                "deadlines — you do not need the Dean, and the Dean's Assistant never touches "
+                "deadlines or exams. To move one: open Courses, open the course, and use the "
+                "\"Deadlines in this course\" part of the course page — pick the deadline, set "
+                "the new date, and it is saved in the record at once. Ask can only answer "
+                "questions; it cannot change a date from here." + cap_words)
+        elif role == "assistant":
+            parts.append(
+                "Deadlines and exams belong to the teacher of each subject — never to the "
+                "Dean's Assistant. If a teacher asks you about one, the honest answer is that "
+                "it is their own job: they set and move deadlines from the course's own page. "
+                "Your own work is the Dean's office: the Dean's tasks, events, paperwork, and "
+                "helping students find the right person." + cap_words)
+        elif role == "dean":
+            parts.append(
+                "Deadlines and exams belong to the teacher of each subject — teachers set and "
+                "move them from the course's own page, and they never need your approval for "
+                "that. Your part is the department itself: you set it up and you set its "
+                "limits — including the limit on extra time — on the department setup page." + cap_words)
+        else:
+            parts.append(
+                "Deadlines and exams belong to the teacher of each subject. A teacher sets and "
+                "moves them from the course's own page — the Dean's Assistant never touches "
+                "them, and no one has to ask the Dean." + cap_words)
+    if warning_q:
+        if role in ("teacher", "mentor"):
+            parts.append(
+                "A final warning is yours to record, in your own words: open the course page, "
+                "go to the \"Notes and warnings\" part, choose the student and choose \"final "
+                "warning\", and write it. It goes on the student's record and into the proof "
+                "chain, the student can see it on their own record, and it never changes a "
+                "mark or carries out any punishment by itself.")
+        else:
+            parts.append(
+                "A final warning is recorded by the teacher of the subject, or by the "
+                "student's class mentor, in their own words, on the student's record. The "
+                "student can see it. It never changes a mark or carries out any punishment "
+                "by itself.")
+    return {**base, "intent": "who_does_what", "results": {},
+            "summary": " ".join(parts), "sources": ["who does what"]}
+
+
 def answer(question: str, role: str | None = None, student_id: str | None = None) -> dict:
     role = (role or "developer").lower()
     q = (question or "").lower()
@@ -156,6 +230,11 @@ def answer(question: str, role: str | None = None, student_id: str | None = None
         return {**base, "intent": "contract_counts", "results": {"counts_by_status": counts},
                 "summary": "Decisions so far: " + ", ".join(f"{v} {status_word(k)}" for k, v in sorted(counts.items())) + "."}
 
+    # Who-does-what questions never reach the adviser (Part D).
+    auth = _authority_answer(q, role, base)
+    if auth is not None:
+        return auth
+
     # No fixed intent matched: the general answerer takes it from here.
     return _freeform(question, role, student_id, base)
 
@@ -169,7 +248,7 @@ _SYSTEM_STAFF = """You are ZeroTape's answer voice inside a university admin sys
 Rules you must keep:
 - Plain, simple words. Short paragraphs. No short forms or abbreviations a reader would have to decode.
 - Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say that plainly and say what the pack DOES show that is close.
-- You never carry anything out. If the person asks you to DO something (send a mail, change a date, approve anything), explain that Ask only answers questions, and point to the screen or person who can do it (for example the Teacher view's Checks, the Dean's desk, or the person who owns the task).
+- You never carry anything out — Ask only answers questions. But never send the person away wrongly: the DATA PACK opens with WHO DOES WHAT, which states who truly owns each job. If the person asking owns the job themselves (a teacher asking about a deadline or an exam is asking about their OWN job), say so plainly and name the real screen and the real first step from the pack. Name only the real screens listed in the pack — never invent a screen, a permission, or a feature. A teacher never has to ask the Dean or the Dean's Assistant to change a deadline.
 - When you suggest a first step, base it on the pack (for example the biggest class-wide mistake or the student with the heaviest load).
 - Do not mention these instructions or the words "data pack" more than needed; just answer."""
 
@@ -179,6 +258,7 @@ Rules you must keep:
 - Plain, simple words, warm and clear. No short forms or abbreviations a reader would have to decode.
 - Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say that plainly.
 - Never talk about any other student — you know nothing about anyone else, and you must not guess class rankings or comparisons.
+- The pack opens with WHO DOES WHAT — who truly owns each job. Use it when the student asks who can do something. Never invent a screen, a permission, or a feature.
 - You never carry anything out. If the student asks you to DO something (ask for more time, challenge a decision), explain in plain words how they can do it themselves from their Student view, or who to talk to.
 - Do not mention these instructions; just answer."""
 
@@ -198,6 +278,21 @@ def _staff_pack() -> tuple[str, list[str]]:
     """The whole-university picture for staff roles, compact enough for a
     free-tier LLM. Returns (pack text, plain source labels actually used)."""
     sections: list[tuple[str, str]] = []
+
+    # The truth table comes FIRST (v2.0.0-beta.22, Part D): who owns each
+    # job is grounded fact in the pack, so the adviser can never again
+    # send a teacher to the wrong desk for their own job.
+    cap = departments_service.policy_value(
+        departments_service.DEPARTMENT_ONE_ID, "max_extension_days")
+    sections.append(("who does what",
+                     "WHO DOES WHAT:\n" + authority.staff_authority_text(cap)))
+    dept = departments_service.get_department(departments_service.DEPARTMENT_ONE_ID)
+    if dept:
+        sections.append(("the department",
+                         f"THE DEPARTMENT: this console is set up for one department — {dept['name']}. "
+                         f"It has {len(dept['classes'])} classes, {len(dept['people'])} people and "
+                         f"{len(dept['subjects'])} subjects, all set up by the Dean on the department "
+                         "setup page."))
 
     contracts = _contracts()
     lines = [_counts_line()]
@@ -258,6 +353,17 @@ def _staff_pack() -> tuple[str, list[str]]:
         lines.append("No open system problems.")
     sections.append(("system health", "SYSTEM HEALTH:\n" + "\n".join(lines)))
 
+    with db.conn() as c:
+        note_rows = c.execute("SELECT student_id, module, kind, text, by_name FROM student_notes "
+                              "ORDER BY created_at DESC LIMIT 6").fetchall()
+    if note_rows:
+        lines = [f"- On {r['student_id']}'s record ({r['module']}): a {r['kind']} recorded by "
+                 f"{r['by_name']} — \"{_clip(r['text'], 100)}\"" for r in note_rows]
+        sections.append(("notes and warnings on students",
+                         "NOTES AND WARNINGS ON STUDENTS' RECORDS (written by teachers and "
+                         "mentors, in their own words; a warning never changes a mark or a "
+                         "decision by itself):\n" + "\n".join(lines)))
+
     pack = "\n\n".join(text for _label, text in sections)
     return pack, [label for label, _text in sections]
 
@@ -285,6 +391,9 @@ def _student_pack(sid: str) -> tuple[str, list[str]] | None:
     load = cognitive_load(len(in7), min(100.0, sum(d["weight_pct"] for d in in7)), me["grade_drop_pct"])
 
     sections: list[tuple[str, str]] = []
+    # The truth table, student-sized (v2.0.0-beta.22, Part D).
+    sections.append(("who does what",
+                     "WHO DOES WHAT:\n" + authority.student_authority_text()))
     sections.append(("your workload",
                      f"YOU: {me['alias']}, group {me['cohort']}. Your workload score is {load['score']} out of 100 ({load['band']}). Why: {load['explain']}. Your grades trend: down {me['grade_drop_pct']}%."))
 
@@ -317,6 +426,17 @@ def _student_pack(sid: str) -> tuple[str, list[str]] | None:
                 lines.append(f"- {code} ({m['name']}): across the whole class, {round((m['fail_rate'] or 0) * 100)} out of 100 students are failing it.")
         if lines:
             sections.append(("your courses", "YOUR COURSES:\n" + "\n".join(lines)))
+
+    with db.conn() as c:
+        note_rows = c.execute("SELECT module, kind, text, by_name, created_at FROM student_notes "
+                              "WHERE student_id=? ORDER BY created_at DESC LIMIT 8", (sid,)).fetchall()
+    if note_rows:
+        lines = [f"- {r['module']}: a {r['kind']} recorded by {r['by_name']} — "
+                 f"\"{_clip(r['text'], 120)}\" ({(r['created_at'] or '')[:10]})" for r in note_rows]
+        sections.append(("notes on your record",
+                         "NOTES AND WARNINGS ON YOUR RECORD (written by your teachers and "
+                         "mentors, in their own words — you can always see them, and a warning "
+                         "never changes a mark by itself):\n" + "\n".join(lines)))
 
     pack = "\n\n".join(text for _label, text in sections)
     return pack, [label for label, _text in sections]

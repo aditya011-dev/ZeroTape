@@ -88,6 +88,20 @@ CREATE TABLE IF NOT EXISTS directives(id TEXT PRIMARY KEY, contract_id TEXT, act
   direction TEXT, needs_approval_from TEXT, issued_by TEXT, kind TEXT,
   precedent_id TEXT, previous_status TEXT, status TEXT, answer TEXT, answered_by TEXT,
   retired INTEGER NOT NULL DEFAULT 0, created_at TEXT, answered_at TEXT);
+-- Truth-fix pack (v2.0.0-beta.22) — Department Setup (Part C, first
+-- version) + student notes (Part E). All additive. The existing `cohorts`
+-- table keeps its real job (misconception clusters) and is NOT reused:
+-- a class/cohort of students lives in `classes`.
+CREATE TABLE IF NOT EXISTS departments(id TEXT PRIMARY KEY, name TEXT, created_by TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS classes(id TEXT PRIMARY KEY, department_id TEXT, name TEXT, pathway TEXT, mentor_id TEXT);
+CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, name TEXT, role TEXT, department_id TEXT);
+CREATE TABLE IF NOT EXISTS subject_teachers(module_id TEXT, person_id TEXT, PRIMARY KEY(module_id, person_id));
+CREATE TABLE IF NOT EXISTS department_policy(department_id TEXT, key TEXT, value TEXT, PRIMARY KEY(department_id, key));
+-- A teacher-issued note / warning / final warning on a student's record
+-- (Part E): a person's recorded words, audit-chained, visible to the
+-- student. It never feeds a score, a decision, or any punishment.
+CREATE TABLE IF NOT EXISTS student_notes(id TEXT PRIMARY KEY, student_id TEXT, module TEXT,
+  kind TEXT, text TEXT, by_name TEXT, by_role TEXT, created_at TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -105,14 +119,26 @@ def init_db():
         # their existing rows keep NULLs. Column names/decls are literals.
         module_cols = {r["name"] for r in c.execute("PRAGMA table_info(modules)")}
         for col, decl in {"credits": "REAL", "semester": "TEXT", "teacher": "TEXT",
-                          "mentor": "TEXT", "description": "TEXT"}.items():
+                          "mentor": "TEXT", "description": "TEXT",
+                          "department_id": "TEXT"}.items():
             if col not in module_cols:
                 c.execute(f"ALTER TABLE modules ADD COLUMN {col} {decl}")
+        # Truth-fix pack (v2.0.0-beta.22) — additive columns the same way:
+        # students gain their class; rule proposals gain their scope (a
+        # teacher's own-subject rule vs a department rule, R5) and subject.
+        student_cols = {r["name"] for r in c.execute("PRAGMA table_info(students)")}
+        if "class_id" not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN class_id TEXT")
+        proposal_cols = {r["name"] for r in c.execute("PRAGMA table_info(rule_proposals)")}
+        for col in ("scope", "module"):
+            if col not in proposal_cols:
+                c.execute(f"ALTER TABLE rule_proposals ADD COLUMN {col} TEXT")
 
 def reset_db():
     with conn() as c:
         for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
-                  "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives"]:
+                  "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives",
+                  "departments","classes","people","subject_teachers","department_policy","student_notes"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a

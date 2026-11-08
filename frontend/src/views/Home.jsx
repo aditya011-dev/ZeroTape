@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getRole, getStudentId, setStudentId } from '../api'
 import { useApi } from '../hooks'
 import { ReceiptModal } from '../components/ContractCard'
 import { CanDoPanel } from '../components/Seamless'
-import Hero from '../convo/Hero'
 import Thread, { QuietLink, ZTTurn } from '../convo/Thread'
 import {
   DirectiveAsk,
@@ -13,7 +12,7 @@ import {
   LessonAsk,
   RuleAsk,
 } from '../convo/Asks'
-import { PageLinks, SectionHead, WatchingStrip } from '../convo/Watching'
+import { WatchingStrip } from '../convo/Watching'
 import { useNav } from '../convo/nav'
 import {
   capWord,
@@ -21,7 +20,6 @@ import {
   greeting,
   lessonDidItem,
   moduleAlertSentence,
-  numWord,
   taskDidItem,
 } from '../convo/sentences'
 import { kindWord, plainAction, plainOutcome } from '../plain'
@@ -30,17 +28,21 @@ import {
   EvidenceExplainerSection,
   HoldsSection,
   LoadSection,
+  NotesSection,
   ReceiptsSection,
   daysLeft,
 } from '../convo/StudentSections'
+import { AskTurn } from '../convo/ShellBits'
 
-// The role homes (beta.21): the conversation is the mainhouse for
-// every role. Each home is composed the same way — the hero with one
-// live status sentence, what ZeroTape did, what needs you (asked in
-// sentences, with the real actions wired), the thread with the
-// composer, what ZeroTape is watching, and the doors to the pages.
-// Every sentence traces to an API response; nothing is composed from
-// anything else. Teacher and Mentor share one home, exactly (parity).
+// The role homes (beta.21's conversation, in the approved app shell,
+// beta.24): the home is the thread itself. A slim status row of real
+// numbers sits fixed under the top bar (reported to the shell from
+// here); the one scroll region runs: what ZeroTape did (one line
+// each), the greeting, what needs you — headline + tap answers, the
+// story folded behind a tap — then the Centre thread, with the
+// composer pinned in the shell's dock. Every number and sentence
+// traces to an API response; nothing is composed from anything else.
+// Teacher and Mentor share one home, exactly (parity).
 
 const SETTLED = ['COMMITTED', 'REJECTED']
 const IN_FLIGHT = ['PROPOSED', 'OBJECTED', 'COUNTERED', 'VOTING', 'ESCALATED', 'ON_HOLD']
@@ -54,38 +56,103 @@ export default function Home() {
 
 // ---------- shared pieces ----------
 
+// "Earlier today" — a dayline over one-line finished work.
 function DidList({ items, onReceipt }) {
   return (
     <section aria-label="What ZeroTape did">
-      <SectionHead kicker="What ZeroTape did" title="Work already finished." />
+      <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-600 after:h-px after:flex-1 after:bg-line">
+        Earlier today
+      </div>
       {items.length === 0 ? (
-        <p className="text-[16px] leading-relaxed text-slate-400">
+        <p className="mt-3.5 text-[14.5px] leading-relaxed text-slate-400">
           Nothing finished yet — when I complete a piece of work, it will be listed here.
         </p>
       ) : (
-        <ul className="space-y-4">
-          {items.map((it, i) => (
-            <li
-              key={it.key}
-              className="cv-fade flex items-baseline gap-3.5"
-              style={{ animationDelay: `${i * 70}ms` }}
-            >
-              <span
-                className={`mt-[3px] h-2.5 w-2.5 shrink-0 translate-y-[-2px] rounded-full ${it.tone === 'rose' ? 'bg-zt-rose' : 'bg-zt-teal'}`}
-                aria-hidden="true"
-              />
-              <p className="min-w-0 flex-1 text-[16.5px] leading-[1.6] text-slate-100">
-                {it.text}{' '}
-                {it.contractId && (
-                  <QuietLink onClick={() => onReceipt(it.contractId)}>Receipt</QuietLink>
-                )}
-              </p>
-            </li>
-          ))}
+        <ul className="mt-3.5">
+          {items.map((it, i) => {
+            // The shell's voice drops the leading "I" ("Gave Asha five
+            // more days…"); the sentence underneath is unchanged.
+            const text = it.text.replace(/^I /, '')
+            return (
+              <li
+                key={it.key}
+                className="sh-rise mb-[11px] flex items-baseline gap-[11px]"
+                style={{ '--d': `${0.05 + i * 0.06}s` }}
+              >
+                <span
+                  className={`relative -top-px h-[7px] w-[7px] shrink-0 rounded-full ${it.tone === 'rose' ? 'bg-zt-rose' : 'bg-zt-teal'}`}
+                  aria-hidden="true"
+                />
+                <p className="min-w-0 max-w-[620px] flex-1 text-[14.5px] leading-[1.5] text-slate-300">
+                  {text.charAt(0).toUpperCase() + text.slice(1)}{' '}
+                  {it.contractId && (
+                    <QuietLink onClick={() => onReceipt(it.contractId)}>Receipt</QuietLink>
+                  )}
+                </p>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
   )
+}
+
+// The greeting: one line inside the thread, in ZeroTape's voice.
+function GreetingTurn({ children }) {
+  return (
+    <ZTTurn>
+      <p className="text-[17px] font-medium leading-[1.5] text-slate-50">{children}</p>
+    </ZTTurn>
+  )
+}
+
+// The closing line of the needs-you run.
+function ClosingTurn({ needs }) {
+  return (
+    <ZTTurn>
+      <p className="text-[15.5px] leading-[1.55] text-slate-300">
+        {needs > 0
+          ? 'Everything else is being looked after.'
+          : 'That is everything for now. I will write here when something new needs you.'}
+      </p>
+    </ZTTurn>
+  )
+}
+
+// The Centre's thread context (beta.23): the things visible in this
+// home, with their ids, so words like "the paused case", "it" and
+// "the student" resolve to the thing on the screen. The server adds
+// its own candidates from the record — this is a head start, never
+// the only source, and it carries no power by itself: every order is
+// re-authorised and re-checked server-side.
+function contractCtx(c) {
+  const p = c?.params || {}
+  return {
+    kind: 'contract', id: c.contract_id, label: plainAction(c),
+    student: p.student || null, module: p.module || null,
+    days: p.days ?? null, status: c.status, action: c.action,
+  }
+}
+function directiveCtx(d) {
+  const p = d.case?.params || {}
+  return {
+    kind: 'directive', id: d.id,
+    label: d.case ? plainAction(d.case) : 'A paused case',
+    student: p.student || null, module: p.module || null, days: p.days ?? null,
+    needs_approval_from: d.needs_approval_from, direction: d.direction,
+    status: 'open',
+  }
+}
+function deadlineCtx(d) {
+  return {
+    kind: 'deadline', id: d.id,
+    label: `${d.title} for ${d.student_id} in ${d.module}`,
+    title: d.title, student: d.student_id, module: d.module, due_date: d.due_date,
+  }
+}
+function taskCtx(t) {
+  return { kind: 'task', id: t.id, label: t.title, title: t.title, status: t.status, owner_role: t.owner_role }
 }
 
 // An answered ask stays in the thread of the page as ZeroTape's
@@ -151,41 +218,28 @@ function storyTurns({ modules, telemetry, contracts, go }) {
   return turns
 }
 
-function statusFor({ needs, incidents, loading }) {
+// The greeting line, composed from the real record: never a calm
+// "everything is on track" before the record has actually been read,
+// and a system problem is said out loud, in rose.
+function greetingLine({ needs, incidents, loading }) {
   const open = (incidents || []).filter((i) => i.status !== 'resolved')
   const greet = greeting()
-  if (loading) {
-    // Never flash a calm "everything is on track" before the record
-    // has actually been read.
-    return {
-      status: `${greet}. Let me look at everything.`,
-      sub: 'One moment — I am checking what needs you and what I have finished.',
-    }
-  }
+  if (loading) return `${greet}. Let me look at everything.`
   if (open.length > 0) {
     const message = String(open[0].message || 'something is wrong')
-    return {
-      status: (
-        <>
-          {greet}. <span className="text-zt-rose">There is a system problem: {message.charAt(0).toUpperCase() + message.slice(1)}</span>
-        </>
-      ),
-      sub:
-        needs > 0
-          ? `${capWord(needs)} thing${needs === 1 ? ' needs' : 's need'} you, below. Everything else is being looked after.`
-          : 'Everything else is being looked after.',
-    }
+    return (
+      <>
+        {greet}.{' '}
+        <span className="text-zt-rose">
+          There is a system problem: {message.charAt(0).toUpperCase() + message.slice(1)}
+        </span>
+      </>
+    )
   }
   if (needs > 0) {
-    return {
-      status: `${greet}. ${capWord(needs)} thing${needs === 1 ? ' needs' : 's need'} you.`,
-      sub: 'Everything else is being looked after. What I finished is just below, and what I still need is under it.',
-    }
+    return `${greet}. ${capWord(needs)} thing${needs === 1 ? ' needs' : 's need'} you.`
   }
-  return {
-    status: `${greet}. Everything is on track.`,
-    sub: 'Nothing needs you right now. I will write here when something does.',
-  }
+  return `${greet}. Everything is on track.`
 }
 
 function settledDid(contracts, tasks, lessons) {
@@ -203,24 +257,39 @@ function settledDid(contracts, tasks, lessons) {
     .slice(0, 6)
 }
 
-const STAFF_LINKS = [
-  { label: 'Decisions and receipts', line: 'every decision the helpers made, with its proof', route: { name: 'decisions' } },
-  { label: 'Courses', line: 'every course, its health, and the course pages', route: { name: 'courses' } },
-  { label: 'Rule book', line: 'the rules running now, and how a new one is suggested', route: { name: 'rules' } },
-  { label: 'Challenges and directions', line: 'decisions people questioned, and the Dean’s directions', route: { name: 'challenges' } },
-  { label: 'Check work', line: 'work that looked alike, checked by a person', route: { name: 'evidence' } },
-  { label: 'Check a receipt', line: 'type in a check code and see if the record still matches', route: { name: 'receipt-check' } },
-]
+function doneTodayCount(did) {
+  const today = new Date().toLocaleDateString('en-CA')
+  return did.filter((d) => d.at && String(d.at).slice(0, 10) === today).length
+}
+
+// The status row's first cell, from the real module record: the
+// course with the most students failing, its meter against its own
+// limit line. Rose past the limit, amber close to it, lime calm.
+function worstModuleCell(modules) {
+  const list = Array.isArray(modules) ? modules : []
+  if (list.length === 0) return null
+  const worst = list[0] // /modules arrives ordered by fail_rate, worst first
+  const out = Math.round((worst.fail_rate || 0) * 100)
+  const limit = Math.round((worst.threshold ?? 0.2) * 100)
+  const tone = worst.alert ? 'rose' : out >= limit * 0.85 ? 'amber' : 'lime'
+  const caption = worst.alert
+    ? `${worst.id} below the line`
+    : tone === 'amber'
+      ? `${worst.id} close to the line`
+      : `${worst.id} is the highest`
+  return { value: out, of: 100, caption, tone, meter: { pct: out, tickPct: limit } }
+}
 
 // ---------- Dean + Assistant ----------
 
 function StaffHome({ role }) {
-  const { go } = useNav()
+  const { go, reportNeeds, setStatusCells } = useNav()
   const isDean = role === 'dean'
   const contractsQ = useApi('/contracts')
   const directivesQ = useApi(`/directives?for_role=${role}`)
   const proposalsQ = useApi(isDean ? '/rules/proposals' : null)
   const tasksQ = useApi('/tasks')
+  const deadlinesQ = useApi('/deadlines')
   const modulesQ = useApi('/modules')
   const telemetryQ = useApi('/telemetry/recent?limit=40')
   const incidentsQ = useApi('/incidents')
@@ -241,11 +310,27 @@ function StaffHome({ role }) {
     (contractsQ.loading && !contractsQ.data) ||
     (directivesQ.loading && !directivesQ.data) ||
     (isDean && proposalsQ.loading && !proposalsQ.data)
-  const { status, sub } = statusFor({ needs, incidents: incidentsQ.data, loading: stillLoading })
+  const greet = greetingLine({ needs, incidents: incidentsQ.data, loading: stillLoading })
   const did = useMemo(
     () => settledDid(contracts, tasksQ.data, []),
     [contracts, tasksQ.data],
   )
+
+  useEffect(() => {
+    reportNeeds(needs)
+  }, [needs, reportNeeds])
+  useEffect(() => {
+    const cell = worstModuleCell(modulesQ.data)
+    if (cell) {
+      setStatusCells([
+        cell,
+        { value: needs, caption: 'Waiting on people', tone: needs > 0 ? 'amber' : 'lime' },
+        { value: doneTodayCount(did), caption: 'Done today', tone: 'lime' },
+      ])
+    }
+  }, [modulesQ.data, needs, did, setStatusCells])
+  useEffect(() => () => setStatusCells(null), [setStatusCells])
+
   const seeds = useMemo(
     () =>
       storyTurns({
@@ -256,67 +341,67 @@ function StaffHome({ role }) {
       }),
     [modulesQ.data, telemetryQ.data, contracts, go],
   )
+  const centreContext = useMemo(
+    () => [
+      ...directives.map(directiveCtx),
+      ...contracts.map(contractCtx),
+      ...waiting.map((p) => ({ kind: 'rule', id: p.id, label: p.text, text: p.text })),
+      ...(Array.isArray(tasksQ.data) ? tasksQ.data : [])
+        .filter((t) => !['Resolved', 'Cancelled'].includes(t.status))
+        .map(taskCtx),
+      ...(Array.isArray(deadlinesQ.data) ? deadlinesQ.data : []).map(deadlineCtx),
+    ],
+    [directives, contracts, waiting, tasksQ.data, deadlinesQ.data],
+  )
 
-  const links = [
-    ...STAFF_LINKS,
-    {
-      label: isDean ? 'The university, in full' : 'Office tools',
-      line: isDean
-        ? 'the counts, the what-if test, the brain and the helpers'
-        : 'your office tasks and the rest of your tools',
-      route: { name: 'more' },
-    },
-    { label: 'Controller', line: 'the developer surface — everything, in full detail', route: { name: 'controller' } },
-  ]
+  const anyNeeds = directives.length > 0 || waiting.length > 0 || escalated.length > 0
 
   return (
-    <div className="space-y-14">
-      <Hero status={status} sub={sub} />
-
+    <div>
       <DidList items={did} onReceipt={setReceiptFor} />
 
-      {(directives.length > 0 || waiting.length > 0 || escalated.length > 0) && (
-        <section aria-label="Needs you" className="space-y-9">
-          {directives.map((d) =>
-            answered[`dir-${d.id}`] ? (
-              <AnsweredTurn key={d.id} text={answered[`dir-${d.id}`]} />
-            ) : (
-              <DirectiveAsk
-                key={d.id}
-                directive={d}
-                onAnswered={(text) => {
-                  mark(`dir-${d.id}`)(text)
-                  directivesQ.refresh()
-                }}
-              />
-            ),
-          )}
-          {waiting.map((p) =>
-            answered[`rule-${p.id}`] ? (
-              <AnsweredTurn key={p.id} text={answered[`rule-${p.id}`]} />
-            ) : (
-              <RuleAsk
-                key={p.id}
-                proposal={p}
-                onAnswered={(text) => {
-                  mark(`rule-${p.id}`)(text)
-                  proposalsQ.refresh()
-                }}
-              />
-            ),
-          )}
-          {escalated.length > 0 && <EscalationAsk count={escalated.length} decider={!isDean} />}
-        </section>
-      )}
+      <div className="mt-9 space-y-9">
+        <GreetingTurn>{greet}</GreetingTurn>
 
-      <section aria-label="The conversation">
-        <SectionHead kicker="The conversation" title="Ask me anything." />
-        <Thread seedTurns={seeds} />
-      </section>
+        {directives.map((d) =>
+          answered[`dir-${d.id}`] ? (
+            <AnsweredTurn key={d.id} text={answered[`dir-${d.id}`]} />
+          ) : (
+            <DirectiveAsk
+              key={d.id}
+              directive={d}
+              onAnswered={(text) => {
+                mark(`dir-${d.id}`)(text)
+                directivesQ.refresh()
+              }}
+            />
+          ),
+        )}
+        {waiting.map((p) =>
+          answered[`rule-${p.id}`] ? (
+            <AnsweredTurn key={p.id} text={answered[`rule-${p.id}`]} />
+          ) : (
+            <RuleAsk
+              key={p.id}
+              proposal={p}
+              onAnswered={(text) => {
+                mark(`rule-${p.id}`)(text)
+                proposalsQ.refresh()
+              }}
+            />
+          ),
+        )}
+        {escalated.length > 0 && <EscalationAsk count={escalated.length} />}
 
-      <WatchingStrip />
-      <PageLinks items={links} />
-      <CanDoPanel />
+        {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
+
+        <Thread seedTurns={seeds} contextItems={centreContext} />
+      </div>
+
+      <div className="mt-14 space-y-12">
+        <WatchingStrip />
+        <CanDoPanel />
+      </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )
@@ -325,7 +410,7 @@ function StaffHome({ role }) {
 // ---------- Teacher + Mentor (one home — parity) ----------
 
 function TeacherHome({ role }) {
-  const { go } = useNav()
+  const { go, reportNeeds, setStatusCells } = useNav()
   const contractsQ = useApi('/contracts')
   const directivesQ = useApi(`/directives?for_role=${role}`)
   const lessonsQ = useApi('/misconceptions/lessons')
@@ -335,6 +420,8 @@ function TeacherHome({ role }) {
   const telemetryQ = useApi('/telemetry/recent?limit=40')
   const incidentsQ = useApi('/incidents')
   const miscQ = useApi('/misconceptions')
+  const deadlinesQ = useApi('/deadlines')
+  const tasksQ = useApi('/tasks')
   const [receiptFor, setReceiptFor] = useState(null)
   const [answered, mark] = useAnswered()
 
@@ -357,11 +444,26 @@ function TeacherHome({ role }) {
     (lessonsQ.loading && !lessonsQ.data) ||
     (feedbackQ.loading && !feedbackQ.data) ||
     (jobsQ.loading && !jobsQ.data)
-  const { status, sub } = statusFor({ needs, incidents: incidentsQ.data, loading: stillLoading })
+  const greet = greetingLine({ needs, incidents: incidentsQ.data, loading: stillLoading })
   const did = useMemo(
     () => settledDid(contracts, [], lessons),
     [contracts, lessons],
   )
+
+  useEffect(() => {
+    reportNeeds(needs)
+  }, [needs, reportNeeds])
+  useEffect(() => {
+    const cell = worstModuleCell(modulesQ.data)
+    if (cell) {
+      setStatusCells([
+        cell,
+        { value: needs, caption: 'Waiting on people', tone: needs > 0 ? 'amber' : 'lime' },
+        { value: doneTodayCount(did), caption: 'Done today', tone: 'lime' },
+      ])
+    }
+  }, [modulesQ.data, needs, did, setStatusCells])
+  useEffect(() => () => setStatusCells(null), [setStatusCells])
 
   const seeds = useMemo(() => {
     const base = storyTurns({ modules: modulesQ.data, telemetry: telemetryQ.data, contracts, go })
@@ -380,78 +482,84 @@ function TeacherHome({ role }) {
     return base
   }, [modulesQ.data, telemetryQ.data, contracts, miscQ.data, go])
 
-  const links = [
-    ...STAFF_LINKS,
-    { label: 'Your teaching desk', line: 'your week at a glance, lessons, students who need a look, tasks', route: { name: 'more' } },
-    { label: 'Controller', line: 'the developer surface — everything, in full detail', route: { name: 'controller' } },
-  ]
+  const centreContext = useMemo(
+    () => [
+      ...directives.map(directiveCtx),
+      ...contracts.map(contractCtx),
+      ...unread.map((f) => ({ kind: 'feedback', id: f.id, label: (f.text || '').slice(0, 80), text: f.text })),
+      ...jobs.map((j) => ({ kind: 'evidence_job', id: j.job_id, label: `Comparison ${j.job_id}`, status: j.status })),
+      ...(Array.isArray(deadlinesQ.data) ? deadlinesQ.data : []).map(deadlineCtx),
+      ...(Array.isArray(tasksQ.data) ? tasksQ.data : [])
+        .filter((t) => !['Resolved', 'Cancelled'].includes(t.status))
+        .map(taskCtx),
+    ],
+    [directives, contracts, unread, jobs, deadlinesQ.data, tasksQ.data],
+  )
 
   const anyNeeds = directives.length + draftLessons.length + unread.length + openJobs.length > 0
 
   return (
-    <div className="space-y-14">
-      <Hero status={status} sub={sub} />
-
+    <div>
       <DidList items={did} onReceipt={setReceiptFor} />
 
-      {anyNeeds && (
-        <section aria-label="Needs you" className="space-y-9">
-          {directives.map((d) =>
-            answered[`dir-${d.id}`] ? (
-              <AnsweredTurn key={d.id} text={answered[`dir-${d.id}`]} />
-            ) : (
-              <DirectiveAsk
-                key={d.id}
-                directive={d}
-                onAnswered={(text) => {
-                  mark(`dir-${d.id}`)(text)
-                  directivesQ.refresh()
-                }}
-              />
-            ),
-          )}
-          {draftLessons.map((l) =>
-            answered[`lesson-${l.id}`] ? (
-              <AnsweredTurn key={l.id} text={answered[`lesson-${l.id}`]} />
-            ) : (
-              <LessonAsk
-                key={l.id}
-                lesson={l}
-                onAnswered={(text) => {
-                  mark(`lesson-${l.id}`)(text)
-                  lessonsQ.refresh()
-                }}
-              />
-            ),
-          )}
-          {unread.map((f) =>
-            answered[`fb-${f.id}`] ? (
-              <AnsweredTurn key={f.id} text={answered[`fb-${f.id}`]} />
-            ) : (
-              <FeedbackAsk
-                key={f.id}
-                item={f}
-                onAnswered={(text) => {
-                  mark(`fb-${f.id}`)(text)
-                  feedbackQ.refresh()
-                }}
-              />
-            ),
-          )}
-          {openJobs.map((j) => (
-            <EvidenceAsk key={j.job_id} job={j} />
-          ))}
-        </section>
-      )}
+      <div className="mt-9 space-y-9">
+        <GreetingTurn>{greet}</GreetingTurn>
 
-      <section aria-label="The conversation">
-        <SectionHead kicker="The conversation" title="Ask me anything." />
-        <Thread seedTurns={seeds} />
-      </section>
+        {directives.map((d) =>
+          answered[`dir-${d.id}`] ? (
+            <AnsweredTurn key={d.id} text={answered[`dir-${d.id}`]} />
+          ) : (
+            <DirectiveAsk
+              key={d.id}
+              directive={d}
+              onAnswered={(text) => {
+                mark(`dir-${d.id}`)(text)
+                directivesQ.refresh()
+              }}
+            />
+          ),
+        )}
+        {draftLessons.map((l) =>
+          answered[`lesson-${l.id}`] ? (
+            <AnsweredTurn key={l.id} text={answered[`lesson-${l.id}`]} />
+          ) : (
+            <LessonAsk
+              key={l.id}
+              lesson={l}
+              onAnswered={(text) => {
+                mark(`lesson-${l.id}`)(text)
+                lessonsQ.refresh()
+              }}
+            />
+          ),
+        )}
+        {unread.map((f) =>
+          answered[`fb-${f.id}`] ? (
+            <AnsweredTurn key={f.id} text={answered[`fb-${f.id}`]} />
+          ) : (
+            <FeedbackAsk
+              key={f.id}
+              item={f}
+              onAnswered={(text) => {
+                mark(`fb-${f.id}`)(text)
+                feedbackQ.refresh()
+              }}
+            />
+          ),
+        )}
+        {openJobs.map((j) => (
+          <EvidenceAsk key={j.job_id} job={j} />
+        ))}
 
-      <WatchingStrip />
-      <PageLinks items={links} />
-      <CanDoPanel />
+        {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
+
+        <Thread seedTurns={seeds} contextItems={centreContext} />
+      </div>
+
+      <div className="mt-14 space-y-12">
+        <WatchingStrip />
+        <CanDoPanel />
+      </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )
@@ -489,6 +597,7 @@ function studentDidItem(a) {
 }
 
 function StudentHome() {
+  const { reportNeeds, setStatusCells } = useNav()
   const studentsQ = useApi('/students')
   const radarQ = useApi('/collision-radar')
   const students = Array.isArray(studentsQ.data) ? studentsQ.data : []
@@ -503,16 +612,35 @@ function StudentHome() {
   const soon = (t?.deadlines || []).filter((d) => daysLeft(d.due_date) <= 3 && daysLeft(d.due_date) >= 0)
   const overdue = (t?.deadlines || []).filter((d) => daysLeft(d.due_date) < 0)
   const needs = myCollisions.length + soon.length + overdue.length
+  const settledMine = (t?.actions_affecting_you || []).filter((a) => SETTLED.includes(a.status))
 
   const greet = greeting()
-  const status = !t
+  const greetText = !t
     ? `${greet}. Let me look at your record.`
     : needs > 0
       ? `${greet}. ${capWord(needs)} thing${needs === 1 ? ' needs' : 's need'} your eye, below.`
       : `${greet}. Everything is on track with your work.`
-  const sub = t?.load
-    ? `Your workload right now is ${t.load.band} — ${t.load.explain.charAt(0).toLowerCase() + t.load.explain.slice(1)}.`
-    : 'This page only ever shows your own record.'
+
+  useEffect(() => {
+    reportNeeds(needs)
+  }, [needs, reportNeeds])
+  useEffect(() => {
+    if (t?.load) {
+      const score = t.load.score
+      setStatusCells([
+        {
+          value: score,
+          of: 100,
+          caption: `Your workload — ${t.load.band}`,
+          tone: score >= 70 ? 'rose' : score >= 40 ? 'amber' : 'lime',
+          meter: { pct: score },
+        },
+        { value: needs, caption: 'Needs your eye', tone: needs > 0 ? 'rose' : 'lime' },
+        { value: settledMine.length, caption: 'Decisions about you', tone: 'lime' },
+      ])
+    }
+  }, [t, needs, settledMine.length, setStatusCells])
+  useEffect(() => () => setStatusCells(null), [setStatusCells])
 
   const did = useMemo(
     () =>
@@ -554,17 +682,12 @@ function StudentHome() {
     setStudentId(v)
   }
 
-  const links = [
-    { label: 'Rule book', line: 'the rules the helpers follow — the same ones that govern decisions about you', route: { name: 'rules' } },
-    { label: 'Check a receipt', line: 'type in a check code and see if the record still matches', route: { name: 'receipt-check' } },
-  ]
+  const anyNeeds = myCollisions.length > 0 || soon.length > 0 || overdue.length > 0
 
   return (
-    <div className="space-y-14">
-      <Hero status={status} sub={sub} />
-
+    <div>
       {students.length > 0 && (
-        <div className="flex flex-wrap items-center justify-center gap-3 text-[13.5px] text-slate-400">
+        <div className="mb-8 flex flex-wrap items-center gap-3 text-[13.5px] text-slate-400">
           <label htmlFor="student-i-am">I am</label>
           <select
             id="student-i-am"
@@ -586,74 +709,106 @@ function StudentHome() {
 
       <DidList items={did} onReceipt={setReceiptFor} />
 
-      {(myCollisions.length > 0 || soon.length > 0 || overdue.length > 0) && (
-        <section aria-label="Needs you" className="space-y-9">
-          {myCollisions.map((w, i) => (
-            <ZTTurn key={i} tag={{ text: 'Needs you', tone: 'rose' }}>
-              <p>{w.message}</p>
-              {(w.cluster || []).length > 0 && (
-                <p className="text-[15px] text-slate-300">
-                  The dates landing together:{' '}
-                  {w.cluster.map((d) => `${d.title} (${d.due_date})`).join(' · ')}.
-                </p>
-              )}
-              <p className="text-[15px] text-slate-400">
-                If the pile-up is too much, ask for more time — your teachers would rather know
-                early. Your workload score right now is {w.load_score}.
-              </p>
-            </ZTTurn>
-          ))}
-          {(soon.length > 0 || overdue.length > 0) && (
-            <ZTTurn tag={{ text: 'Needs you', tone: 'rose' }}>
-              <p>
-                {overdue.length > 0 &&
-                  `${capWord(overdue.length)} of your deadlines ${overdue.length === 1 ? 'has' : 'have'} already passed. `}
-                {soon.length > 0 &&
-                  `${capWord(soon.length)} ${soon.length === 1 ? 'lands' : 'land'} in the next three days: ${soon.map((d) => d.title).join(' · ')}.`}
-              </p>
-              <p>
-                <QuietLink
-                  onClick={() =>
-                    document.getElementById('student-deadlines')?.scrollIntoView({
-                      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-                        ? 'auto'
-                        : 'smooth',
-                    })
-                  }
-                >
-                  See all your deadlines
-                </QuietLink>
-              </p>
-            </ZTTurn>
-          )}
-        </section>
-      )}
+      <div className="mt-9 space-y-9">
+        <GreetingTurn>{greetText}</GreetingTurn>
 
-      <section aria-label="The conversation">
-        <SectionHead kicker="The conversation" title="Ask me anything." />
+        {myCollisions.map((w, i) => (
+          <AskTurn
+            key={i}
+            headline="Some of your deadlines are landing together."
+            storyLabel="The dates"
+            story={
+              <>
+                <p>{w.message}</p>
+                {(w.cluster || []).length > 0 && (
+                  <p className="text-[15px] text-slate-300">
+                    The dates landing together:{' '}
+                    {w.cluster.map((d) => `${d.title} (${d.due_date})`).join(' · ')}.
+                  </p>
+                )}
+                <p className="text-[15px] text-slate-400">
+                  If the pile-up is too much, ask for more time — your teachers would rather know
+                  early. Your workload score right now is {w.load_score}.
+                </p>
+              </>
+            }
+          />
+        ))}
+        {(soon.length > 0 || overdue.length > 0) && (
+          <AskTurn
+            headline={
+              overdue.length > 0
+                ? `${capWord(overdue.length)} of your deadlines ${overdue.length === 1 ? 'has' : 'have'} already passed.`
+                : `${capWord(soon.length)} of your deadlines ${soon.length === 1 ? 'lands' : 'land'} in the next three days.`
+            }
+            story={
+              <>
+                <p>
+                  {overdue.length > 0 &&
+                    `${capWord(overdue.length)} of your deadlines ${overdue.length === 1 ? 'has' : 'have'} already passed. `}
+                  {soon.length > 0 &&
+                    `${capWord(soon.length)} ${soon.length === 1 ? 'lands' : 'land'} in the next three days: ${soon.map((d) => d.title).join(' · ')}.`}
+                </p>
+                <p>
+                  <QuietLink
+                    onClick={() =>
+                      document.getElementById('student-deadlines')?.scrollIntoView({
+                        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                          ? 'auto'
+                          : 'smooth',
+                      })
+                    }
+                  >
+                    See all your deadlines
+                  </QuietLink>
+                </p>
+              </>
+            }
+          />
+        )}
+
+        {t && <ClosingTurn needs={anyNeeds ? needs : 0} />}
+
         <Thread
           seedTurns={seeds}
+          contextItems={[
+            ...(t?.deadlines || [])
+              .filter((d) => d.id)
+              .map((d) => ({
+                kind: 'deadline', id: d.id,
+                label: `${d.title} in ${d.module || ''}`,
+                title: d.title, student: sid, module: d.module || null,
+                due_date: d.due_date,
+              })),
+            ...(t?.actions_affecting_you || []).map((a) => ({
+              kind: 'contract', id: a.contract_id, label: plainAction(a),
+              student: a.params?.student || sid, module: a.params?.module || null,
+              days: a.params?.days ?? null, status: a.status, action: a.action,
+            })),
+          ]}
           starters={[
             'What has been decided about me?',
             'Are any deadlines piling up?',
             'What needs my attention this week?',
           ]}
         />
-      </section>
+      </div>
 
       {sid && (
-        <>
+        <div className="mt-14">
           <LoadSection sid={sid} tQ={tQ} />
+          <NotesSection tQ={tQ} />
           <ReceiptsSection tQ={tQ} />
           <AppealSection tQ={tQ} alias={me?.alias || sid} />
           <HoldsSection tQ={tQ} />
           <EvidenceExplainerSection />
-        </>
+        </div>
       )}
 
-      <WatchingStrip />
-      <PageLinks items={links} />
-      <CanDoPanel />
+      <div className="mt-14 space-y-12">
+        <WatchingStrip />
+        <CanDoPanel />
+      </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )

@@ -23,16 +23,19 @@ class AuditorAgent(BaseAgent):
     def vote(self, contract): return "abstain"
 
 class AssistantAgent(BaseAgent):
-    """Dean's Assistant: works the decision queue, checks policy, summarises."""
-    name = "Assistant"; prompt_version = "assistant-v2"; wakes_on = ["contract_proposed"]; tools = ["check_policy", "summarise_contract"]
+    """Dean's Assistant: the Dean's OFFICE (v2.0.0-beta.22, truth table).
+    It summarises what is waiting and keeps the office work moving — it
+    is not part of academic decisions: it never votes on them. Its
+    review survives only as a summary note, never an approval."""
+    name = "Assistant"; prompt_version = "assistant-v3"; wakes_on = ["contract_proposed"]; tools = ["check_policy", "summarise_contract"]
     def review(self, contract):
         violations = policy_violations(contract["action"], contract.get("params") or {})
         if violations:
             return {"by": "Assistant", "severity": "low", "hard_veto": False,
-                    "reason": f"Queue note: {violations[0]['reason']}", "violations": violations}
+                    "reason": f"Summary note: {violations[0]['reason']}", "violations": violations}
         return None
     def vote(self, contract):
-        return "approve" if not policy_violations(contract["action"], contract.get("params") or {}) else "abstain"
+        return "abstain"
 
 class MentorAgent(BaseAgent):
     name = "Mentor"; prompt_version = "mentor-v2"; wakes_on = ["midterm_results_in", "grade_drop"]; tools = ["cluster_by_question", "create_channel", "generate_micro_syllabus"]
@@ -40,8 +43,16 @@ class MentorAgent(BaseAgent):
         return "approve" if contract["action"] in {"request_tas", "create_cohort_channel", "book_mentor", "request_extension"} else "abstain"
 
 class DeanAgent(BaseAgent):
-    name = "Dean"; prompt_version = "dean-v3"; wakes_on = ["module_failure_rate_high", "budget_threshold"]; tools = ["draft_ta_request", "draft_budget"]
-    def vote(self, contract): return "approve"
+    name = "Dean"; prompt_version = "dean-v4"; wakes_on = ["module_failure_rate_high", "budget_threshold"]; tools = ["draft_ta_request", "draft_budget"]
+    def vote(self, contract):
+        # No rubber stamp (v2.0.0-beta.22, register R4): the Dean agent
+        # votes only on its own department-level signal — a failing
+        # course asking for teaching assistants — and only when the ask is
+        # inside the policy limits. Everything else it sits out; a
+        # teacher's everyday academic matters are not the Dean's vote.
+        if contract["action"] == "request_tas" and not policy_violations(contract["action"], contract.get("params") or {}):
+            return "approve"
+        return "abstain"
 
 class StudentAgent(BaseAgent):
     name = "Student"; prompt_version = "student-v2"; wakes_on = ["grade_drop", "deadline_cluster"]; tools = ["book_mentor", "request_extension", "score_cognitive_load"]

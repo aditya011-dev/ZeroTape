@@ -61,6 +61,47 @@ export function daysLeft(due) {
   return Math.round((Date.parse(due) - today.getTime()) / 86400000)
 }
 
+// Notes and warnings on your record (beta.22, Part E): written by your
+// teachers and mentors in their own words, always visible to you here.
+// A warning never changes a mark by itself — this section only shows
+// the words, exactly as they were recorded.
+export function NotesSection({ tQ }) {
+  const { data } = tQ
+  const notes = data?.notes_on_record || []
+  if (!data) return null
+  return (
+    <section aria-label="Notes on your record">
+      <SectionHead
+        kicker="On your record"
+        title="Notes and warnings, in their own words."
+        tone="text-zt-yellow"
+      />
+      {notes.length === 0 ? (
+        <p className="max-w-[640px] text-[15.5px] leading-relaxed text-slate-300">
+          Nothing is recorded on your record — no notes, no warnings. If a teacher or your mentor
+          ever writes one, it will appear here, word for word.
+        </p>
+      ) : (
+        <ul className="max-w-[760px] space-y-3">
+          {notes.map((n) => (
+            <li key={n.id} className="rounded-lg border border-line bg-panel2 px-4 py-3">
+              <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-zt-yellow">
+                {n.kind}
+                {n.module ? ` · ${n.module}` : ''} · recorded by {n.by_name}
+              </p>
+              <p className="mt-1 text-[15.5px] leading-relaxed text-slate-100">“{n.text}”</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-4 max-w-[640px] text-[14px] leading-relaxed text-slate-500">
+        {data.notes_words ||
+          'A warning never changes a mark by itself. If one of these looks wrong, you can appeal from this page.'}
+      </p>
+    </section>
+  )
+}
+
 export function LoadSection({ sid, tQ }) {
   const { data, error, loading, refresh } = tQ
   const [busy, setBusy] = useState(false)

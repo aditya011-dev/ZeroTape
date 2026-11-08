@@ -47,7 +47,7 @@ def seed_if_empty():
             return False
         c.executemany("INSERT INTO modules(id,name,fail_rate,threshold,students,cohort) VALUES(?,?,?,?,?,?)", MODULES)
         for sid, alias, cohort, drop, mods in STUDENTS:
-            c.execute("INSERT INTO students VALUES(?,?,?,?,?)", (sid, alias, cohort, drop, db.jdump(mods)))
+            c.execute("INSERT INTO students(id,alias,cohort,grade_drop_pct,modules) VALUES(?,?,?,?,?)", (sid, alias, cohort, drop, db.jdump(mods)))
         today = date.today()
         n = 0
         for sid, items in DEADLINES.items():
@@ -88,10 +88,17 @@ def seed_if_empty():
         for i, (sid, mod, q, topic, correct) in enumerate(qresults, 1):
             c.execute("INSERT INTO question_results VALUES(?,?,?,?,?,?,?)",
                       (f"qr-{i:03d}", sid, mod, q, topic, correct, db.now()))
+        # Truth table (v2.0.0-beta.22): academic work belongs to teachers
+        # and mentors. The Dean's Assistant's tasks are office work only —
+        # the Dean's own tasks, events, paperwork, helping students find
+        # the right person.
         for tid, title, typ, owner, status in [
-            ("t-001", "Review the CS201 spike in students failing", "admin", "assistant", "InProgress"),
+            ("t-001", "Review the CS201 spike in students failing", "admin", "teacher", "InProgress"),
             ("t-002", "Book a mentor meeting for the students who are slipping", "support", "mentor", "Triaged"),
             ("t-003", "Prepare Dean briefing on CS205", "admin", "assistant", "New"),
+            ("t-004", "Parents' evening — room bookings and letters home", "event", "assistant", "New"),
+            ("t-005", "File the term's paperwork with the university office", "paperwork", "assistant", "New"),
+            ("t-006", "Welcome desk — send students who come for help to the right person", "support", "assistant", "New"),
         ]:
             c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                       (tid, title, typ, owner, status, "high", None, None, db.jdump({}), db.now(), db.now()))
@@ -108,4 +115,7 @@ def seed_if_empty():
         c.execute("INSERT INTO evidence_jobs VALUES(?,?,?,?,?,?,?)",
                   ("ev-seed-1", "teacher-1", db.jdump(subs), db.jdump(result), "open", None, db.now()))
     db.audit_append({"kind": "seed", "text": "Synthetic seed data loaded (8 students, 4 modules, deadlines, cohorts, evidence job)"})
+    # Department Setup (Part C): the seeded world becomes Department 1.
+    from .services import departments as _dept
+    _dept.ensure_seed_department()
     return True

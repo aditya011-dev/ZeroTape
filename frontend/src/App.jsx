@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BookOpen, LayoutGrid, ListChecks } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
 import RingMark from './landing/RingMark'
 import Landing from './landing/Landing'
 import Experience from './experience/Experience'
 import { NavContext } from './convo/nav'
 import { todayLine } from './convo/sentences'
+import { StatusRow } from './convo/ShellBits'
 import Home from './views/Home'
 import DecisionsPage from './views/DecisionsPage'
 import CoursesPage from './views/CoursesPage'
 import CoursePage from './views/CoursePage'
 import MorePage from './views/MorePage'
+import MoreMenu from './views/MoreMenu'
 import EvidencePage from './views/EvidencePage'
 import Controller from './views/Controller'
 import Telemetry from './views/Telemetry'
 import Challenges from './views/Challenges'
 import RuleBook from './views/RuleBook'
 import ReceiptChecker from './views/ReceiptChecker'
+import DepartmentSetup from './views/DepartmentSetup'
 
 // The front door is the default face of the app. From it you can step
 // into the Experience (a separate scroll-world) or straight into the
@@ -48,23 +52,29 @@ const ROLE_LABELS = {
   developer: 'Developer',
 }
 
-const MORE_LABELS = {
-  dean: 'The university',
-  assistant: 'Office tools',
-  teacher: 'Teaching desk',
-  mentor: 'Teaching desk',
-}
-
-// The console shell (beta.21): no sidebar. A slim top bar — the mark,
-// the live dot, whose eyes you are looking through, and the way back
-// to the website. Everything else lives in the conversation (each
-// role's home) or in the pages it opens; on a page, one quiet row of
-// doors leads between pages and back to the conversation.
+// The app shell (beta.24, the owner's approved V4 design): a fixed
+// frame that never scrolls as a page. A slim top bar — the rotating
+// ring, the wordmark, the live dot, whose eyes you are looking
+// through, the role switcher. Under it, on the home only, the live
+// status row (real numbers, reported by the home itself). ONE scroll
+// region. Pinned at the bottom: the composer (on the home — the
+// thread portals it into the dock) and the tab bar — ZeroTape ·
+// Decisions (badged with the role's real needs-you count) · Courses ·
+// More. Every page opens as a sheet inside the frame, with its own
+// "← ZeroTape" head, and the tab bar never leaves.
 function ConsoleApp({ onHome }) {
   const [role, setRole] = useState(getRole)
   const [route, setRoute] = useState({ name: 'home' })
   const [health, setHealth] = useState(null)
   const [healthError, setHealthError] = useState(null)
+  // Shell state the homes report into: the Decisions badge count and
+  // the status row's cells. The shell renders; the homes know.
+  const [needs, setNeeds] = useState(0)
+  const [statusCells, setStatusCellsState] = useState(null)
+  const [dockEl, setDockEl] = useState(null)
+
+  const reportNeeds = useCallback((n) => setNeeds(n), [])
+  const setStatusCells = useCallback((cells) => setStatusCellsState(cells), [])
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -82,24 +92,32 @@ function ConsoleApp({ onHome }) {
     return () => clearInterval(t)
   }, [refreshHealth, role])
 
-  // View changes crossfade (motion language, 2026-11-07: fades only):
-  // the stage fades the old view out, the swap happens, and the new
-  // view fades in on its cv-page class. Under reduced motion the swap
-  // is immediate.
+  // One scroll region, and each view keeps its own scroll place:
+  // leaving a page saves where you were, coming back restores it
+  // (the conversation most of all).
+  const scrollRef = useRef(null)
+  const savedScroll = useRef({})
+  const routeKey = `${role}:${route.name}:${route.id || ''}`
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = savedScroll.current[routeKey] ?? 0
+  }, [routeKey])
+
+  // View changes crossfade (motion language: fades): the stage fades
+  // the old view out, the swap happens, and the new view fades in on
+  // its cv-page class. Under reduced motion the swap is immediate.
   const [leaving, setLeaving] = useState(false)
   const leaveTimer = useRef(null)
   useEffect(() => () => clearTimeout(leaveTimer.current), [])
   const fadeSwap = useCallback((apply) => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       apply()
-      window.scrollTo(0, 0)
       return
     }
     setLeaving(true)
     clearTimeout(leaveTimer.current)
     leaveTimer.current = setTimeout(() => {
       apply()
-      window.scrollTo(0, 0)
       setLeaving(false)
     }, 140)
   }, [])
@@ -107,17 +125,23 @@ function ConsoleApp({ onHome }) {
   const go = useCallback(
     (r) => {
       if (r.name === route.name && r.id === route.id) {
-        window.scrollTo(0, 0)
+        scrollRef.current?.scrollTo({ top: 0 })
         return
       }
+      if (scrollRef.current) savedScroll.current[routeKey] = scrollRef.current.scrollTop
       fadeSwap(() => setRoute(r))
     },
-    [fadeSwap, route],
+    [fadeSwap, route, routeKey],
   )
-  const nav = useMemo(() => ({ route, go }), [route, go])
+  const nav = useMemo(
+    () => ({ route, go, needs, reportNeeds, setStatusCells, dockEl }),
+    [route, go, needs, reportNeeds, setStatusCells, dockEl],
+  )
 
   function changeRole(r) {
     if (r === role) return
+    setNeeds(0)
+    setStatusCellsState(null)
     fadeSwap(() => {
       setStoredRole(r)
       setRole(r)
@@ -146,41 +170,48 @@ function ConsoleApp({ onHome }) {
   // Controller, the one surface where the full detail lives.
   const effective = role === 'developer' && route.name === 'home' ? { name: 'controller' } : route
   const wide = effective.name === 'controller' || effective.name === 'stream'
-  const pageWidth = effective.name === 'home' ? 'max-w-[780px]' : wide ? 'max-w-[1440px]' : 'max-w-[1080px]'
+  const pageWidth = effective.name === 'home' ? 'max-w-[788px]' : wide ? 'max-w-[1440px]' : 'max-w-[1080px]'
+  const activeTab =
+    effective.name === 'home'
+      ? 'home'
+      : effective.name === 'decisions'
+        ? 'decisions'
+        : effective.name === 'courses' || effective.name === 'course'
+          ? 'courses'
+          : 'more'
 
-  const pageLinks = [
-    { name: 'decisions', label: 'Decisions' },
-    { name: 'courses', label: 'Courses' },
-    { name: 'rules', label: 'Rule book' },
-    { name: 'challenges', label: 'Challenges' },
-    { name: 'evidence', label: 'Check work' },
-    { name: 'receipt-check', label: 'Check a receipt' },
-    ...(MORE_LABELS[role] ? [{ name: 'more', label: MORE_LABELS[role] }] : []),
-    { name: 'controller', label: 'Controller' },
-    { name: 'stream', label: 'Live stream' },
+  const tabs = [
+    { key: 'home', label: 'ZeroTape', target: { name: 'home' } },
+    { key: 'decisions', label: 'Decisions', target: { name: 'decisions' }, Icon: ListChecks, badge: needs },
+    { key: 'courses', label: 'Courses', target: { name: 'courses' }, Icon: BookOpen },
+    { key: 'more', label: 'More', target: { name: 'more' }, Icon: LayoutGrid },
   ]
 
   return (
     <NavContext.Provider value={nav}>
-      <div className="min-h-screen bg-ink font-grotesk text-slate-200">
-        <header className="sticky top-0 z-40 border-b border-line bg-ink/92 backdrop-blur">
-          <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3 px-4 py-3 sm:px-6">
+      <div className="flex h-[100dvh] flex-col overflow-hidden bg-ink font-grotesk text-slate-200">
+        <header className="z-40 shrink-0 border-b border-line bg-[#0E0E11]">
+          <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
             <button
               type="button"
               onClick={() => go({ name: 'home' })}
               className="flex items-center gap-2.5"
               aria-label="Back to your conversation"
             >
-              <RingMark size={28} orbit={false} />
-              <span className="text-[17px] font-bold tracking-tight text-slate-50">
-                ZeroTape<span className="text-zt-teal">.</span>
+              <span className="relative flex items-center justify-center" aria-hidden="true">
+                <span className="cv-glow pointer-events-none absolute -inset-2.5 rounded-full bg-zt-teal/25 blur-[5px]" />
+                <RingMark size={23} spin className="relative" />
+              </span>
+              <span className="text-[20px] font-medium tracking-[-0.01em] text-slate-50">
+                ZeroTape<span className="text-[#FF4030]">.</span>
               </span>
             </button>
             <span className="flex items-center gap-1.5 text-[11.5px] text-slate-500">
-              <span className={`h-2 w-2 rounded-full ${dot}`} /> {dotText}
+              <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
+              <span className="hidden sm:inline">{dotText}</span>
             </span>
-            <span className="ml-auto hidden text-[13px] text-slate-500 md:block">
-              <span className="font-medium text-slate-300">{ROLE_LABELS[role]}</span>
+            <span className="ml-auto hidden text-[13.5px] text-slate-500 md:block">
+              <span className="font-medium text-slate-100">{ROLE_LABELS[role]}</span>
               {'  ·  '}
               {todayLine()}
             </span>
@@ -199,43 +230,15 @@ function ConsoleApp({ onHome }) {
                 ))}
               </select>
             </label>
-            <button
-              onClick={onHome}
-              className="shrink-0 text-[12.5px] font-medium text-slate-500 transition hover:text-zt-teal"
-            >
-              ← Website
-            </button>
           </div>
-          {effective.name !== 'home' && (
-            <nav className="border-t border-line/70" aria-label="Pages">
-              <div className="mx-auto flex w-full max-w-[1440px] gap-1 overflow-x-auto px-4 py-2 sm:px-6">
-                <button
-                  type="button"
-                  onClick={() => go({ name: 'home' })}
-                  className="shrink-0 rounded-full px-3 py-1.5 text-[12.5px] font-medium text-zt-teal transition hover:bg-zt-teal/10"
-                >
-                  ← Conversation
-                </button>
-                {pageLinks.map((l) => (
-                  <button
-                    key={l.name}
-                    type="button"
-                    onClick={() => go({ name: l.name })}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-[12.5px] font-medium transition ${
-                      effective.name === l.name || (l.name === 'courses' && effective.name === 'course')
-                        ? 'bg-panel2 text-slate-50'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    {l.label}
-                  </button>
-                ))}
-              </div>
-            </nav>
-          )}
         </header>
 
-        <main className="w-full px-4 pb-24 pt-2 sm:px-6">
+        {effective.name === 'home' && statusCells && <StatusRow cells={statusCells} />}
+
+        <main
+          ref={scrollRef}
+          className={`w-full flex-1 overflow-y-auto px-4 sm:px-6 ${effective.name === 'home' ? 'pb-10 pt-5' : 'pb-24 pt-4'}`}
+        >
           {/* key={role} forces every view to refetch under the new role;
               the stage fades the old view out before a swap, and the
               keyed page fades the new view in. */}
@@ -251,10 +254,12 @@ function ConsoleApp({ onHome }) {
             {effective.name === 'rules' && <RuleBook />}
             {effective.name === 'challenges' && <Challenges />}
             {effective.name === 'evidence' && <EvidencePage />}
-            {effective.name === 'more' && (
+            {effective.name === 'more' && <MoreMenu onHome={onHome} onSwitchRole={changeRole} />}
+            {effective.name === 'desk' && (
               <MorePage health={health} healthError={healthError} refreshHealth={refreshHealth} />
             )}
             {effective.name === 'receipt-check' && <ReceiptChecker />}
+            {effective.name === 'setup' && <DepartmentSetup />}
             {effective.name === 'controller' && (
               <Controller health={health} healthError={healthError} refreshHealth={refreshHealth} />
             )}
@@ -266,6 +271,42 @@ function ConsoleApp({ onHome }) {
             </div>
           </div>
         </main>
+
+        {/* The dock: the composer (home only — the thread portals into
+            it) pinned over the tab bar. */}
+        <div className="z-40 shrink-0 border-t border-line bg-[#101014]">
+          {effective.name === 'home' && (
+            <div ref={setDockEl} className="mx-auto w-full max-w-[788px] px-4 sm:px-6" />
+          )}
+          <nav aria-label="App" className="flex px-2.5 py-1.5">
+            {tabs.map((t) => {
+              const active = activeTab === t.key
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => go(t.target)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`sh-press relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-0 py-1.5 ${
+                    active ? 'text-zt-teal' : 'text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  {t.key === 'home' ? (
+                    <RingMark size={22} spin />
+                  ) : (
+                    <t.Icon size={23} strokeWidth={1.7} />
+                  )}
+                  <span className="text-[11px] font-medium tracking-[0.02em]">{t.label}</span>
+                  {t.badge > 0 && (
+                    <span className="absolute left-[calc(50%+3px)] top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-zt-rose px-[5px] text-[10.5px] font-bold text-ink">
+                      {t.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+        </div>
       </div>
     </NavContext.Provider>
   )

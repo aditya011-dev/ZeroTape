@@ -4,15 +4,15 @@ Every string the UI, a receipt, an Ask answer or a telemetry line shows a
 Dean / Teacher / Mentor / Student goes through here (or is written plain
 at its source). Rules (owner, 2026-11-05): simplest everyday English, NO
 short forms or abbreviations ("TA" means nothing to a normal person —
-it is "helper teacher"), percentages as "34 out of 100", machine ids
+it is "teaching assistant"), percentages as "34 out of 100", machine ids
 (action names, rule ids, raw dicts) never shown. Developer-only surfaces
 (raw Details data) are exempt by design.
 """
 from __future__ import annotations
 
 RULE_NAMES = {
-    "ta_budget_cap": "Helper teacher limit",
-    "ta_max_weeks": "Helper teacher weeks limit",
+    "ta_budget_cap": "Teaching assistant limit",
+    "ta_max_weeks": "Teaching assistant weeks limit",
     "max_extension_days": "Extra days limit",
     "budget_threshold_escalate": "Big spending limit",
     "fail_threshold": "Students failing limit",
@@ -20,7 +20,7 @@ RULE_NAMES = {
 }
 
 ACTION_NAMES = {
-    "request_tas": "ask for helper teachers",
+    "request_tas": "ask for teaching assistants",
     "request_extension": "ask for more time",
     "book_mentor": "book a mentor meeting",
     "create_cohort_channel": "open a class help channel",
@@ -137,7 +137,7 @@ def terms_words(action: str, params: dict | None) -> str:
     """Render a params dict as plain phrases — the raw-dict leak killer.
 
     {'module': 'CS201', 'tas': 2, 'weeks': 8} ->
-    '2 helper teachers for CS201, for 8 weeks'. Unknown keys fall back to
+    '2 teaching assistants for CS201, for 8 weeks'. Unknown keys fall back to
     spaced words so nothing machine-shaped can leak through.
     """
     p = params or {}
@@ -151,7 +151,7 @@ def terms_words(action: str, params: dict | None) -> str:
     tas = p.get("tas")
     if tas is not None:
         used.add("tas")
-        bits.append(f"{tas} helper teacher{'s' if tas != 1 else ''}")
+        bits.append(f"{tas} teaching assistant{'s' if tas != 1 else ''}")
     if p.get("module") is not None:
         bits.append(f"for {take('module')}")
     if p.get("student") is not None:

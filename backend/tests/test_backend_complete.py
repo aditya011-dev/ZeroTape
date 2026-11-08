@@ -41,7 +41,10 @@ def _vetoed(client):
 def test_receipt_fields_and_qr_svg(client):
     c = _committed(client)
     r = client.get(f"/contracts/{c['contract_id']}/receipt", headers=DEAN).json()
-    assert r["status"] == "COMMITTED" and r["what"] and r["why"] and "Assistant" in r["votes"]
+    # Truth fix (beta.22, R3): the Assistant is not a voter on academic
+    # decisions; the receipt shows the real deciding set.
+    assert r["status"] == "COMMITTED" and r["what"] and r["why"] and "Mentor" in r["votes"]
+    assert "Assistant" not in r["votes"]
     assert r["audit_hash"] and r["verify_url"].endswith(r["audit_hash"])
     assert "ZeroTape Decision Receipt" in r["receipt_text"]
     qr = client.get(f"/contracts/{c['contract_id']}/receipt/qr", headers=DEAN)
@@ -253,7 +256,11 @@ def test_transparency_rbac_and_opt_out(client):
     client.post("/demo/trigger/grade-drop", headers=DEV)  # creates contracts affecting s-003
     t = client.get("/students/s-003/transparency", headers=TEACHER).json()
     assert t["actions_affecting_you"] and t["receipts"] and t["opt_out"]["analytics_opt_out"] is False
-    assert "mental_health" in t["never_used"] and "email only" in t["contact_rule"]
+    # Truth fix (beta.22, B5): the owner's standing rule (2026-11-05) is
+    # email AND text, never calls — the old "email only" wording was
+    # stale and is gone.
+    assert "mental_health" in t["never_used"] and "email and text message" in t["contact_rule"]
+    assert "never calls" in t["contact_rule"]
     # a student may not read another student's record (explicit identity header)
     assert client.get("/students/s-003/transparency",
                       headers={**STUDENT, "X-ZT-Student-Id": "s-001"}).status_code == 403

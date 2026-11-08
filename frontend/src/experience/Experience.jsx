@@ -530,7 +530,7 @@ export default function Experience({ onEnter, onHome }) {
             className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
             aria-label="Back to website"
           >
-            <RingMark size={30} orbit={false} />
+            <RingMark size={30} spin />
             <span className="text-[17px] font-semibold tracking-tight text-paper">
               ZeroTape<span className="text-signal">.</span>
             </span>

@@ -150,7 +150,7 @@ function subjectOf(c) {
   const bits = []
   if (p.module) bits.push(p.module)
   if (p.student) bits.push(`student ${p.student}`)
-  if (p.tas !== undefined) bits.push(`${p.tas} helper teacher${p.tas === 1 ? '' : 's'}`)
+  if (p.tas !== undefined) bits.push(`${p.tas} teaching assistant${p.tas === 1 ? '' : 's'}`)
   if (p.weeks !== undefined) bits.push(`${p.weeks} weeks`)
   if (p.days !== undefined) bits.push(`${p.days} days`)
   if (p.topic) bits.push(p.topic)

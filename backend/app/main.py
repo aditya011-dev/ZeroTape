@@ -1,7 +1,9 @@
 """ZeroTape.ai V1 — AI core / backend, standalone (no frontend dependency).
 Run: uvicorn app.main:app --port 8000  ->  interactive docs at /docs
 Persistence: SQLite (ZT_DB_PATH). AI: LocalDeterministicProvider (Bedrock stub disabled).
-Students are email-only: there is deliberately no call/SMS/WhatsApp code in V1.
+Students are contacted by email and text message, never by phone call
+(owner decision 2026-11-05); sending itself is a production (v3) layer —
+there is deliberately no call code in V1.
 """
 from __future__ import annotations
 import base64, os, tempfile, uuid, asyncio
@@ -20,7 +22,9 @@ from .services import receipts as receipt_service, trust as trust_service, caps,
 from .services import policy_compiler, chaos as chaos_service, ask as ask_service, misconceptions as mc_service
 from .services import rules as rules_service
 from .services import directives as directives_service
+from .services import departments as departments_service, deadlines as deadlines_service
 from .services import reportcard as reportcard_service, shield as shield_service, learning as learning_service
+from .services import centre as centre_service
 from .services.twin import simulate as twin_simulate
 
 APP_VERSION = "1.6.0-brain-level-up"
@@ -36,6 +40,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http
 
 try:
     db.init_db(); seed.seed_if_empty()
+    departments_service.ensure_seed_department()
     policy_compiler.sync_live_policy()
 except Exception:
     pass
@@ -43,6 +48,10 @@ except Exception:
 @app.on_event("startup")
 def _startup():
     db.init_db(); seed.seed_if_empty()
+    try:
+        departments_service.ensure_seed_department()
+    except Exception:
+        pass
     try:
         policy_compiler.sync_live_policy()
     except Exception:
@@ -67,7 +76,9 @@ STAFF = {"teacher", "mentor", "assistant", "dean", "developer"}
 class Toggle(BaseModel): on: bool = True
 class ContractIn(BaseModel):
     proposer: str = "Dean"; action: str; params: dict = {}
-    rationale: str = ""; affected_agents: list[str] = ["Assistant", "Mentor", "Auditor"]
+    # Default deciding set (v2.0.0-beta.22): the Dean's Assistant is not
+    # a voter on academic decisions — it runs the Dean's office.
+    rationale: str = ""; affected_agents: list[str] = ["Mentor", "Student", "Auditor"]
     contract_id: str | None = None; features_used: list[str] = []
 class Decision(BaseModel): decision: str; by: str = "human"
 class Appeal(BaseModel):
@@ -89,7 +100,11 @@ class FeedbackIn(BaseModel): text: str; submitter: str = "user"; role: str = "te
 class ReviewIn(BaseModel): reviewer: str; disposition: str
 class TwinIn(BaseModel): deadline_shift_days: int = 3; module: str = "CS201"; disparity_threshold: float | None = None
 class PolicyCompileIn(BaseModel): text: str; compiled_by: str = "dean"
-class RuleProposeIn(BaseModel): text: str; by: str = ""
+class RuleProposeIn(BaseModel):
+    text: str; by: str = ""
+    # Scope (v2.0.0-beta.22, R5): "department" (the Dean decides) or
+    # "own" (a teacher's own subject — live at once inside the ceiling).
+    scope: str = "department"; module: str | None = None
 class RuleDecideIn(BaseModel): approve: bool; reason: str = ""
 class AskIn(BaseModel): question: str
 class ZipIn(BaseModel): zip_base64: str; created_by: str = "teacher-1"
@@ -101,6 +116,7 @@ class ModuleIn(BaseModel):
     code: str; name: str; cohort: str | None = None; threshold: float = 0.20
     credits: float | None = None; semester: str | None = None
     teacher: str | None = None; mentor: str | None = None; description: str | None = None
+    department_id: str | None = None
 class ModulePatch(BaseModel):
     # code is immutable (students + deadlines reference it): it is accepted in
     # the body only when identical to the path id, anything else is a 422.
@@ -212,7 +228,9 @@ def policy_versions(x_zt_role: str | None = Header(default=None)):
 def rule_propose(body: RuleProposeIn, x_zt_role: str | None = Header(default=None)):
     role = require(x_zt_role, {"teacher", "mentor", "dean"}, "suggest a rule")
     if not body.text.strip(): raise HTTPException(400, "no rule text supplied")
-    out = rules_service.propose(body.text.strip(), body.by.strip() or role, role)
+    out = rules_service.propose(body.text.strip(), body.by.strip() or role, role,
+                                scope=(body.scope or "department").lower(),
+                                module=(body.module or "").strip().upper() or None)
     p = out["proposal"]
     telemetry.emit("Dean" if role == "dean" else "Mentor", "thought",
                    f"Rule suggested by {p['proposer']} ({role}): {p['status']}", contract_id=None)
@@ -263,7 +281,10 @@ def create_contract(body: ContractIn, x_zt_role: str | None = Header(default=Non
 
 @app.post("/contracts/{cid}/decision")
 def decide(cid: str, body: Decision, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, {"assistant", "dean", "teacher", "mentor"}, "decide a contract")
+    # The final human call on an academic decision belongs to the Dean or
+    # to a teacher/mentor — never to the Dean's Assistant (office-only,
+    # v2.0.0-beta.22, register R3).
+    require(x_zt_role, {"dean", "teacher", "mentor"}, "decide a contract")
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
     mapping = {"approve": "COMMITTED", "reject": "REJECTED", "escalate": "ESCALATED"}
@@ -297,7 +318,7 @@ def appeal(cid: str, body: Appeal, x_zt_role: str | None = Header(default=None))
             raise HTTPException(403, "Only the Dean can stop a decision and give a direction — every other challenge goes to the checker")
         approver = (body.needs_approval_from or "").strip().lower()
         if approver not in directives_service.APPROVER_ROLES:
-            raise HTTPException(400, "a direction must name whose approval this case needs: mentor, teacher or assistant")
+            raise HTTPException(400, "a direction must name whose approval this case needs: the subject's mentor or teacher")
         d = directives_service.issue(c, body.direction.strip(), approver, body.by)
         return {"contract_id": cid, "outcome": "directed", "status": "ON_HOLD", "directive": d}
     banned = find_banned({"params": c["params"], "rationale": c["rationale"]})
@@ -466,6 +487,9 @@ def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
     affecting = [c for c in negotiation.list_contracts() if _mentions(c.get("params") or {})]
     with db.conn() as conn:
         appeal_rows = [dict(r) for r in conn.execute("SELECT * FROM appeals ORDER BY created_at").fetchall()]
+        note_rows = [dict(r) for r in conn.execute(
+            "SELECT id, module, kind, text, by_name, by_role, created_at FROM student_notes "
+            "WHERE student_id=? ORDER BY created_at DESC", (sid,)).fetchall()]
     my_appeals = [a for a in appeal_rows if a["contract_id"] in {c["contract_id"] for c in affecting}]
     return {"student_id": sid, "alias": me["alias"], "cohort": me["cohort"],
             "data_held": ["student alias", "cohort", "enrolled modules", "grade trend",
@@ -482,10 +506,12 @@ def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
                           "get_full_receipt": f"GET /contracts/{c['contract_id']}/receipt"} for c in affecting],
             "appeals": [{"appeal_id": a["id"], "contract_id": a["contract_id"], "outcome": a["outcome"],
                          "reasoning": a["reasoning"]} for a in my_appeals],
+            "notes_on_record": note_rows,
+            "notes_words": "Notes and warnings on your record are written by your teacher or your mentor, in their own words. You can always see them. A warning never changes a mark by itself.",
             "opt_out": {"analytics_opt_out": opted,
                         "change_with": "Use the button on your student page to change this.",
                         "effect": "Asking not to be counted takes you off the non-essential lists (the at-risk list and workload-based follow-ups). Your own deadlines, receipts and appeals stay available to you."},
-            "contact_rule": "Students are contacted by email only. ZeroTape never calls or messages students by phone/SMS/WhatsApp."}
+            "contact_rule": "ZeroTape writes to you by email and text message. It never calls you."}
 
 @app.post("/students/{sid}/opt-out")
 def student_opt_out(sid: str, body: Toggle, x_zt_role: str | None = Header(default=None),
@@ -501,10 +527,12 @@ def student_opt_out(sid: str, body: Toggle, x_zt_role: str | None = Header(defau
     return {"student_id": sid, "analytics_opt_out": body.on}
 
 def _module_dict(r) -> dict:
+    keys = r.keys()
     return {"id": r["id"], "name": r["name"], "fail_rate": r["fail_rate"], "threshold": r["threshold"],
             "students": r["students"], "cohort": r["cohort"], "alert": r["fail_rate"] > r["threshold"],
             "credits": r["credits"], "semester": r["semester"], "teacher": r["teacher"],
-            "mentor": r["mentor"], "description": r["description"]}
+            "mentor": r["mentor"], "description": r["description"],
+            "department_id": r["department_id"] if "department_id" in keys else None}
 
 @app.get("/modules")
 def modules(x_zt_role: str | None = Header(default=None)):
@@ -513,9 +541,12 @@ def modules(x_zt_role: str | None = Header(default=None)):
     return [_module_dict(r) for r in rows]
 
 # ---------------- courses & subjects management (2026-11-04) ----------------
-# Staff (STAFF = dean, assistant, teacher, mentor, developer) maintain the
-# course catalogue; students can read it via GET /modules but never write.
+# The course catalogue belongs to the Dean and the teaching staff
+# (teacher/mentor, + developer). The Dean's Assistant is office-only and
+# does NOT maintain it (truth table, v2.0.0-beta.22 register R8);
+# students can read it via GET /modules but never write.
 # Codes are stored upper-case, matching the seeded catalogue (CS201, MA101…).
+CATALOGUE_WRITERS = {"dean", "teacher", "mentor", "developer"}
 def _check_module_numbers(threshold: float | None, credits: float | None):
     if threshold is not None and not (0.0 <= threshold <= 1.0):
         raise HTTPException(422, "the help line must be a number between 0 and 1 (it is compared with the share of students failing — 0.2 means 20 out of 100)")
@@ -524,25 +555,32 @@ def _check_module_numbers(threshold: float | None, credits: float | None):
 
 @app.post("/modules")
 def create_module(body: ModuleIn, x_zt_role: str | None = Header(default=None)):
-    role = require(x_zt_role, STAFF, "add a course/subject")
+    role = require(x_zt_role, CATALOGUE_WRITERS, "add a course/subject")
     code = body.code.strip().upper()
     if not code: raise HTTPException(422, "course code is required")
     if not body.name.strip(): raise HTTPException(422, "course name/title is required")
     _check_module_numbers(body.threshold, body.credits)
+    dept_id = body.department_id or departments_service.DEPARTMENT_ONE_ID
     with db.conn() as c:
         if c.execute("SELECT id FROM modules WHERE id=?", (code,)).fetchone():
             raise HTTPException(409, f"course code '{code}' already exists")
-        c.execute("INSERT INTO modules(id,name,fail_rate,threshold,students,cohort,credits,semester,teacher,mentor,description)"
-                  " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        c.execute("INSERT INTO modules(id,name,fail_rate,threshold,students,cohort,credits,semester,teacher,mentor,description,department_id)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                   (code, body.name.strip(), 0.0, body.threshold, 0, body.cohort,
-                   body.credits, body.semester, body.teacher, body.mentor, body.description))
+                   body.credits, body.semester, body.teacher, body.mentor, body.description, dept_id))
+        # A named teacher becomes the subject's teacher in the setup too.
+        if body.teacher:
+            tid = f"teacher-{code.lower()}"
+            c.execute("INSERT OR IGNORE INTO people VALUES(?,?,?,?)",
+                      (tid, body.teacher, "teacher", dept_id))
+            c.execute("INSERT OR IGNORE INTO subject_teachers VALUES(?,?)", (code, tid))
         r = c.execute("SELECT * FROM modules WHERE id=?", (code,)).fetchone()
     db.audit_append({"kind": "module_created", "module_id": code, "name": body.name.strip(), "by_role": role})
     return _module_dict(r)
 
 @app.patch("/modules/{mid}")
 def update_module(mid: str, body: ModulePatch, x_zt_role: str | None = Header(default=None)):
-    role = require(x_zt_role, STAFF, "edit a course/subject")
+    role = require(x_zt_role, CATALOGUE_WRITERS, "edit a course/subject")
     mid = mid.strip().upper()
     with db.conn() as c:
         r = c.execute("SELECT * FROM modules WHERE id=?", (mid,)).fetchone()
@@ -561,6 +599,228 @@ def update_module(mid: str, body: ModulePatch, x_zt_role: str | None = Header(de
             r = c.execute("SELECT * FROM modules WHERE id=?", (mid,)).fetchone()
         db.audit_append({"kind": "module_updated", "module_id": mid, "fields": sorted(updates), "by_role": role})
     return _module_dict(r)
+
+# ---------------- deadlines: the teacher's own job (v2.0.0-beta.22, R2) ----------------
+# A teacher (or mentor, by parity) sets and moves deadlines for their
+# subjects directly — no Dean, no Assistant in the path — and every
+# change is written into the hash-chained record. Approved extension
+# decisions move the student's real deadline row (services/deadlines).
+class DeadlineIn(BaseModel):
+    student_id: str; module: str; title: str; due_date: str; weight_pct: float = 10.0
+class DeadlineMoveIn(BaseModel): due_date: str
+
+@app.get("/deadlines")
+def deadlines_list(module: str | None = None, student_id: str | None = None,
+                   x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, ALL, "deadlines")
+    return deadlines_service.list_deadlines(module, student_id)
+
+@app.post("/deadlines")
+def deadline_create(body: DeadlineIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"teacher", "mentor"}, "set a deadline")
+    if not body.title.strip(): raise HTTPException(422, "the deadline needs a name")
+    return deadlines_service.create_deadline(body.student_id, body.module.strip().upper(),
+                                             body.title, body.due_date, body.weight_pct, role)
+
+@app.patch("/deadlines/{did}")
+def deadline_move(did: str, body: DeadlineMoveIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"teacher", "mentor"}, "move a deadline")
+    return deadlines_service.move_deadline(did, body.due_date, role)
+
+# ---------------- student notes & warnings (v2.0.0-beta.22, Part E) ----------------
+# A note / warning / final warning is a teacher's or mentor's own words on
+# a student's record: audit-chained, visible to the student, and NEVER an
+# auto-punishment — it feeds no score, verdict, or decision anywhere.
+NOTE_KINDS = {"note": "note", "warning": "warning", "final warning": "final warning",
+              "final_warning": "final warning"}
+class NoteIn(BaseModel):
+    kind: str = "note"; text: str; module: str | None = None; by: str = ""
+
+def _note_dict(r) -> dict:
+    return {"id": r["id"], "student_id": r["student_id"], "module": r["module"], "kind": r["kind"],
+            "text": r["text"], "by_name": r["by_name"], "by_role": r["by_role"], "created_at": r["created_at"]}
+
+@app.post("/students/{sid}/notes")
+def student_note_create(sid: str, body: NoteIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"teacher", "mentor"}, "write a note on a student's record")
+    kind = NOTE_KINDS.get((body.kind or "note").strip().lower())
+    if kind is None: raise HTTPException(422, "a note must be a note, a warning, or a final warning")
+    if not body.text.strip(): raise HTTPException(422, "write the note in your own words first")
+    with db.conn() as c:
+        s = c.execute("SELECT * FROM students WHERE id=?", (sid,)).fetchone()
+        if not s: raise HTTPException(404, "student not found")
+        # Name the writer from the setup where it can: the subject's
+        # teacher for a course note, else the class mentor.
+        person = None
+        if body.module:
+            person = departments_service.teacher_of(body.module.strip().upper())
+        if person is None:
+            person = departments_service.mentor_for_student(sid)
+        by_name = body.by.strip() or (person or {}).get("name") or f"The {role}"
+        nid = f"note-{uuid.uuid4().hex[:6]}"
+        c.execute("INSERT INTO student_notes VALUES(?,?,?,?,?,?,?,?)",
+                  (nid, sid, (body.module or "").strip().upper() or None, kind,
+                   body.text.strip(), by_name, role, db.now()))
+        r = c.execute("SELECT * FROM student_notes WHERE id=?", (nid,)).fetchone()
+    out = _note_dict(r)
+    db.audit_append({"kind": "student_note", "note_id": nid, "student_id": sid,
+                     "note_kind": kind, "module": out["module"], "by_role": role, "by_name": by_name})
+    telemetry.emit("Mentor", "thought",
+                   f"A {kind} was recorded on {sid}'s record by {by_name}")
+    return out
+
+@app.get("/students/{sid}/notes")
+def student_notes_list(sid: str, x_zt_role: str | None = Header(default=None),
+                       x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "notes on a student's record")
+    _check_own_record(role, sid, x_zt_student_id)
+    with db.conn() as c:
+        rows = c.execute("SELECT * FROM student_notes WHERE student_id=? ORDER BY created_at DESC",
+                         (sid,)).fetchall()
+    return [_note_dict(r) for r in rows]
+
+# ---------------- department setup (v2.0.0-beta.22, Part C v1) ----------------
+# Each department has its own Dean, and the Dean sets THEIR department
+# up: name, classes, people, subjects, ceilings. One department per
+# setup in this version; the model is additive so more can follow.
+class DepartmentIn(BaseModel): name: str
+class DepartmentPatch(BaseModel): name: str | None = None
+class ClassIn(BaseModel): name: str; pathway: str | None = None; mentor_id: str | None = None
+class ClassPatch(BaseModel): name: str | None = None; pathway: str | None = None; mentor_id: str | None = None
+class PersonIn(BaseModel): name: str; role: str = "teacher"
+class SubjectTeacherIn(BaseModel): teacher_id: str | None = None; mentor_id: str | None = None
+class CeilingsIn(BaseModel): ceilings: dict = {}
+
+@app.get("/departments")
+def departments_list(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean", "developer"}, "the department list")
+    return departments_service.list_departments()
+
+@app.get("/departments/{did}")
+def department_get(did: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, STAFF, "a department's setup")
+    out = departments_service.get_department(did)
+    if not out: raise HTTPException(404, "department not found")
+    return out
+
+@app.post("/departments")
+def department_create(body: DepartmentIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean"}, "set up a department")
+    if not body.name.strip(): raise HTTPException(422, "the department needs a name")
+    did = f"dept-{uuid.uuid4().hex[:6]}"
+    with db.conn() as c:
+        c.execute("INSERT INTO departments VALUES(?,?,?,?)", (did, body.name.strip(), role, db.now()))
+        c.execute("INSERT INTO people VALUES(?,?,?,?)",
+                  (f"dean-{did}", "The Dean", "dean", did))
+        for key, value in (("max_extension_days", 7), ("ta_budget_cap", 1), ("ta_max_weeks", 6)):
+            c.execute("INSERT INTO department_policy VALUES(?,?,?)", (did, key, db.jdump(value)))
+    db.audit_append({"kind": "department_created", "department_id": did, "name": body.name.strip(), "by_role": role})
+    return departments_service.get_department(did)
+
+@app.patch("/departments/{did}")
+def department_patch(did: str, body: DepartmentPatch, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean"}, "edit a department")
+    with db.conn() as c:
+        if not c.execute("SELECT id FROM departments WHERE id=?", (did,)).fetchone():
+            raise HTTPException(404, "department not found")
+        if body.name and body.name.strip():
+            c.execute("UPDATE departments SET name=? WHERE id=?", (body.name.strip(), did))
+    db.audit_append({"kind": "department_updated", "department_id": did, "by_role": role})
+    return departments_service.get_department(did)
+
+@app.post("/departments/{did}/classes")
+def department_class_add(did: str, body: ClassIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean"}, "add a class to a department")
+    if not body.name.strip(): raise HTTPException(422, "the class needs a name")
+    cid = f"class-{uuid.uuid4().hex[:6]}"
+    with db.conn() as c:
+        if not c.execute("SELECT id FROM departments WHERE id=?", (did,)).fetchone():
+            raise HTTPException(404, "department not found")
+        if body.mentor_id and not c.execute("SELECT id FROM people WHERE id=? AND department_id=?",
+                                            (body.mentor_id, did)).fetchone():
+            raise HTTPException(422, "that mentor is not a person in this department")
+        c.execute("INSERT INTO classes VALUES(?,?,?,?,?)",
+                  (cid, did, body.name.strip(), body.pathway, body.mentor_id))
+    db.audit_append({"kind": "department_class_added", "department_id": did, "class_id": cid,
+                     "name": body.name.strip(), "by_role": role})
+    return departments_service.get_department(did)
+
+@app.patch("/departments/{did}/classes/{cid}")
+def department_class_patch(did: str, cid: str, body: ClassPatch, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean"}, "edit a class")
+    with db.conn() as c:
+        r = c.execute("SELECT * FROM classes WHERE id=? AND department_id=?", (cid, did)).fetchone()
+        if not r: raise HTTPException(404, "class not found in this department")
+        if body.mentor_id is not None and body.mentor_id != "" and \
+                not c.execute("SELECT id FROM people WHERE id=? AND department_id=?",
+                              (body.mentor_id, did)).fetchone():
+            raise HTTPException(422, "that mentor is not a person in this department")
+        name = body.name.strip() if body.name and body.name.strip() else r["name"]
+        pathway = body.pathway if body.pathway is not None else r["pathway"]
+        mentor_id = body.mentor_id if body.mentor_id is not None else r["mentor_id"]
+        c.execute("UPDATE classes SET name=?, pathway=?, mentor_id=? WHERE id=?",
+                  (name, pathway, mentor_id or None, cid))
+    db.audit_append({"kind": "department_class_updated", "department_id": did, "class_id": cid, "by_role": role})
+    return departments_service.get_department(did)
+
+@app.post("/departments/{did}/people")
+def department_person_add(did: str, body: PersonIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean"}, "add a person to a department")
+    if not body.name.strip(): raise HTTPException(422, "the person needs a name")
+    person_role = (body.role or "teacher").strip().lower()
+    if person_role not in {"teacher", "mentor", "dean", "assistant"}:
+        raise HTTPException(422, "a person's part must be teacher, mentor, dean, or the Dean's Assistant")
+    pid = f"person-{uuid.uuid4().hex[:6]}"
+    with db.conn() as c:
+        if not c.execute("SELECT id FROM departments WHERE id=?", (did,)).fetchone():
+            raise HTTPException(404, "department not found")
+        c.execute("INSERT INTO people VALUES(?,?,?,?)", (pid, body.name.strip(), person_role, did))
+    db.audit_append({"kind": "department_person_added", "department_id": did, "person_id": pid,
+                     "name": body.name.strip(), "person_role": person_role, "by_role": role})
+    return departments_service.get_department(did)
+
+@app.patch("/departments/{did}/subjects/{mid}")
+def department_subject_people(did: str, mid: str, body: SubjectTeacherIn,
+                              x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean", "teacher", "mentor"}, "set who teaches a subject")
+    mid = mid.strip().upper()
+    with db.conn() as c:
+        m = c.execute("SELECT * FROM modules WHERE id=?", (mid,)).fetchone()
+        if not m: raise HTTPException(404, "course not found")
+        if body.teacher_id is not None:
+            p = c.execute("SELECT * FROM people WHERE id=?", (body.teacher_id,)).fetchone()
+            if not p: raise HTTPException(422, "that teacher is not set up in the department")
+            c.execute("DELETE FROM subject_teachers WHERE module_id=?", (mid,))
+            c.execute("INSERT INTO subject_teachers VALUES(?,?)", (mid, body.teacher_id))
+            c.execute("UPDATE modules SET teacher=? WHERE id=?", (p["name"], mid))
+        if body.mentor_id is not None:
+            p = c.execute("SELECT * FROM people WHERE id=?", (body.mentor_id,)).fetchone()
+            if not p: raise HTTPException(422, "that mentor is not set up in the department")
+            c.execute("UPDATE modules SET mentor=? WHERE id=?", (p["name"], mid))
+    db.audit_append({"kind": "department_subject_updated", "department_id": did, "module_id": mid, "by_role": role})
+    return departments_service.get_department(did)
+
+@app.put("/departments/{did}/policy")
+def department_policy_set(did: str, body: CeilingsIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean"}, "set a department's limits")
+    with db.conn() as c:
+        if not c.execute("SELECT id FROM departments WHERE id=?", (did,)).fetchone():
+            raise HTTPException(404, "department not found")
+        for key, value in (body.ceilings or {}).items():
+            if key not in departments_service.CEILING_KEYS:
+                raise HTTPException(422, f"'{key}' is not a limit the Dean sets — the limits are: "
+                                         + ", ".join(departments_service.CEILING_KEYS))
+            try:
+                ivalue = int(value)
+            except Exception:
+                raise HTTPException(422, f"the limit '{key}' must be a whole number")
+            if ivalue < 0:
+                raise HTTPException(422, f"the limit '{key}' cannot be below zero")
+            c.execute("INSERT OR REPLACE INTO department_policy VALUES(?,?,?)",
+                      (did, key, db.jdump(ivalue)))
+    db.audit_append({"kind": "department_policy_set", "department_id": did,
+                     "ceilings": body.ceilings, "by_role": role})
+    return departments_service.get_department(did)
 
 @app.get("/collision-radar")
 def collision_radar(x_zt_role: str | None = Header(default=None)):
@@ -818,6 +1078,37 @@ def ask(body: AskIn, x_zt_role: str | None = Header(default=None),
     # a student-role caller only ever gets their own records in the pack.
     return ask_service.answer(body.question, role=role, student_id=x_zt_student_id)
 
+# ---------------- the Centre (beta.23) ----------------
+class CentreIn(BaseModel):
+    text: str = ""
+    context: list[dict] = []
+    resume: dict | None = None
+
+class CentrePendingIn(BaseModel):
+    pending: dict
+
+@app.post("/centre")
+def centre(body: CentreIn, x_zt_role: str | None = Header(default=None),
+           x_zt_student_id: str | None = Header(default=None)):
+    """Ask becomes the Centre: questions AND orders in plain words.
+    Understand -> resolve -> authorise -> (confirm) -> execute -> narrate,
+    through the same services the buttons use; the spoken instruction
+    itself is written into the proof chain as a centre_command."""
+    role = require(x_zt_role, ALL, "talk to the Centre")
+    return centre_service.handle(body.text, role=role, student_id=x_zt_student_id,
+                                 context=body.context or [], resume=body.resume)
+
+@app.post("/centre/confirm")
+def centre_confirm(body: CentrePendingIn, x_zt_role: str | None = Header(default=None),
+                   x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "confirm a Centre action")
+    return centre_service.confirm(body.pending, role=role, student_id=x_zt_student_id)
+
+@app.post("/centre/cancel")
+def centre_cancel(body: CentrePendingIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "cancel a Centre action")
+    return centre_service.cancel(body.pending, role=role)
+
 # ---------------- feedback ----------------
 @app.post("/feedback")
 def create_feedback(body: FeedbackIn, x_zt_role: str | None = Header(default=None)):
@@ -1002,9 +1293,22 @@ def dashboard(role: str, x_zt_role: str | None = Header(default=None)):
                 "escalations": [c for c in contracts if c["status"] == "ESCALATED"], "contracts": contracts,
                 "policy": POLICY, "collision_warnings": collision_radar(x_zt_role)["warnings"]}}
     if role == "assistant":
-        queue = [c for c in contracts if c["status"] in {"ESCALATED", "PROPOSED", "VOTING"}]
-        return {**base, "panels": {"decision_queue": queue, "contracts": contracts, "tasks": list_tasks(None, x_zt_role),
-                "feedback_unreviewed": [f for f in list_feedback(x_zt_role) if f["status"] == "unreviewed"]}}
+        # The Dean's Assistant runs the Dean's OFFICE (truth table,
+        # v2.0.0-beta.22 register R3): the Dean's work items, events,
+        # paperwork, and routing students to help. Academic decisions are
+        # visible to read — never owned, never decided here.
+        all_tasks = list_tasks(None, "developer")
+        office_tasks = [t for t in all_tasks if t.get("owner_role") == "assistant"]
+        dean_tasks = [t for t in all_tasks if t.get("owner_role") == "dean"]
+        help_rows = []
+        for s in _student_loads():
+            if s["load"]["score"] >= 30 or s["grade_drop_pct"] >= 10:
+                mentor = departments_service.mentor_for_student(s["id"])
+                help_rows.append({"student_id": s["id"], "alias": s["alias"], "cohort": s["cohort"],
+                                  "load_score": s["load"]["score"], "grade_drop_pct": s["grade_drop_pct"],
+                                  "send_to": (mentor or {}).get("name", "their class mentor")})
+        return {**base, "panels": {"office_tasks": office_tasks, "dean_tasks": dean_tasks,
+                "tasks": office_tasks, "student_help": help_rows, "contracts": contracts}}
     if role in {"teacher", "mentor"}:
         return {**base, "panels": {"at_risk": at_risk(x_zt_role), "cohorts": cohorts(x_zt_role),
                 "evidence_jobs": list_evidence(x_zt_role), "contracts": contracts}}
@@ -1016,7 +1320,7 @@ def dashboard(role: str, x_zt_role: str | None = Header(default=None)):
                 "actions_taken_for_me": mine, "receipts": [{"contract_id": c["contract_id"], "receipt": c["receipt"]} for c in mine],
                 "transparency": {"data_used_about_you": ["your deadlines in the next 21 days", "assessment weights", "grade trend"],
                                  "never_used": BANNED_FEATURES, "your_student_alias": (me or {}).get("alias"),
-                                 "contact_rule": "Students are contacted by email only. ZeroTape never calls or messages students by phone/SMS/WhatsApp."},
+                                 "contact_rule": "ZeroTape writes to you by email and text message. It never calls you."},
                 "collision_warnings": [w for w in collision_radar(x_zt_role)["warnings"] if w["student_id"] == (me or {}).get("id")]}}
     # developer / controller
     ok, broken = db.audit_verify()

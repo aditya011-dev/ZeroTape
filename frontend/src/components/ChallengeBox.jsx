@@ -14,10 +14,11 @@ const ROLE_LABELS = {
 
 const SETTLED = ['COMMITTED', 'REJECTED', 'ESCALATED']
 
+// The named approver of an academic case is the subject's mentor or
+// teacher — never the Dean's Assistant (truth table, beta.22).
 const APPROVER_OPTIONS = [
   { id: 'mentor', label: 'Mentor' },
   { id: 'teacher', label: 'Teacher' },
-  { id: 'assistant', label: "Dean's Assistant" },
 ]
 
 // The human loop on a settled decision: was it right? "Yes" is written

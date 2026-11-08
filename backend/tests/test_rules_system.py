@@ -98,7 +98,7 @@ def test_dean_rule_is_live_at_once(client):
 
 
 def test_approved_teacher_rule_is_tagged_in_active_rules(client):
-    p = _propose(client, "at most 2 helper teachers", TEACHER).json()["proposal"]
+    p = _propose(client, "at most 2 teaching assistants", TEACHER).json()["proposal"]
     client.post(f"/rules/proposals/{p['id']}/decide",
                 json={"approve": True, "reason": ""}, headers=DEAN)
     active = client.get("/rules/active", headers=TEACHER).json()
@@ -122,7 +122,7 @@ def test_student_can_never_suggest_a_rule(client):
 
 
 def test_mentor_parity_on_propose_and_visibility(client):
-    mine = _propose(client, "at most 2 helper teachers", MENTOR, by="mentor")
+    mine = _propose(client, "at most 2 teaching assistants", MENTOR, by="mentor")
     assert mine.status_code == 200, mine.text
     mp = mine.json()["proposal"]
     assert mp["status"] == "waiting" and mp["mapped_rule"] == {"ta_budget_cap": 2}
@@ -136,7 +136,7 @@ def test_mentor_parity_on_propose_and_visibility(client):
 
 
 def test_only_the_dean_can_decide(client):
-    p = _propose(client, "at most 2 helper teachers", TEACHER).json()["proposal"]
+    p = _propose(client, "at most 2 teaching assistants", TEACHER).json()["proposal"]
     r = client.post(f"/rules/proposals/{p['id']}/decide",
                     json={"approve": True, "reason": ""}, headers=TEACHER)
     assert r.status_code == 403
@@ -196,9 +196,9 @@ def test_dean_unmappable_words_become_guidance_at_once(client):
 @pytest.mark.parametrize("text,mapped", [
     ("don't give more than 3 extra days", {"max_extension_days": 3}),
     ("no more than 3 days extra", {"max_extension_days": 3}),
-    ("at most 2 helper teachers", {"ta_budget_cap": 2}),
+    ("at most 2 teaching assistants", {"ta_budget_cap": 2}),
     ("only 2 teaching assistants per term", {"ta_budget_cap": 2}),
-    ("helper teachers can stay for at most 4 weeks", {"ta_max_weeks": 4}),
+    ("teaching assistants can stay for at most 4 weeks", {"ta_max_weeks": 4}),
     ("more than 20 out of 100 failing means we act", {"fail_threshold": 0.2}),
     ("if more than 25 students are failing, step in", {"fail_threshold": 0.25}),
 ])
@@ -209,7 +209,7 @@ def test_teacher_phrasings_are_understood(client, text, mapped):
 
 
 def test_every_transition_is_in_the_audit_chain(client):
-    p = _propose(client, "at most 2 helper teachers", TEACHER).json()["proposal"]
+    p = _propose(client, "at most 2 teaching assistants", TEACHER).json()["proposal"]
     client.post(f"/rules/proposals/{p['id']}/decide",
                 json={"approve": True, "reason": ""}, headers=DEAN)
     with db.conn() as c:

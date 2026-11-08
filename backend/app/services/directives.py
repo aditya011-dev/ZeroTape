@@ -28,7 +28,10 @@ from fastapi import HTTPException
 from .. import db, telemetry
 from . import rules as rules_service
 
-APPROVER_ROLES = {"mentor", "teacher", "assistant"}
+# The named approver of an academic case is the subject's mentor or
+# teacher — never the Dean's Assistant (v2.0.0-beta.22, register R6:
+# the Assistant runs the Dean's office and answers no academic case).
+APPROVER_ROLES = {"mentor", "teacher"}
 ROLE_LABELS = {"mentor": "mentor", "teacher": "teacher", "assistant": "Dean's Assistant"}
 
 
@@ -160,6 +163,13 @@ def answer(did: str, approve: bool, by: str) -> dict:
                 f"the {role_label} said no for this case, so it was turned down.")
         answer_text = "said no for this case"
     _set_contract_status(cid, new_status, receipt + note)
+    if new_status == "COMMITTED":
+        # The case now rests as approved — an extension it carries moves
+        # the student's real deadline row here (truth fix R2; the shift
+        # is guarded by the record, so it can never happen twice).
+        from . import deadlines as deadlines_service
+        from . import negotiation as negotiation_service
+        deadlines_service.apply_extension_shift(negotiation_service.get(cid))
     with db.conn() as c:
         c.execute("UPDATE directives SET status=?, answer=?, answered_by=?, answered_at=? WHERE id=?",
                   ("satisfied" if approve else "declined", answer_text, by, db.now(), did))

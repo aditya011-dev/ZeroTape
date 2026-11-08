@@ -184,6 +184,117 @@ body {
   animation: cv-glow 13s ease-in-out infinite reverse;
 }
 
+/* ===== The mark in motion (owner's order, 2026-11-08) =====
+   No triangle orbits the ring any more, anywhere. Where the mark is
+   alive, the RING ITSELF turns — slowly, linearly, one lap ≈ 32 s.
+   The rotation is a transform on the segment group inside the SVG
+   (transform-box: view-box keeps the origin at the mark's centre). */
+@keyframes zt-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.zt-ring-spin {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: zt-ring-spin 32s linear infinite;
+}
+
+/* ===== App shell (beta.24) — sh- prefixed, the approved V4 shell's
+   motion system on top of the fade family above: arrivals rise a
+   breath while they fade, sheets settle, meters fill, numbers count
+   (JS), presses answer with a small scale. One ease curve throughout:
+   cubic-bezier(0.22, 0.61, 0.21, 1). ===== */
+
+/* Arrival: fade + a 5px rise, staggered by the --d custom property. */
+@keyframes sh-rise {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.sh-rise {
+  animation: sh-rise 0.45s cubic-bezier(0.22, 0.61, 0.21, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+/* A sheet's content settling in under its head. */
+@keyframes sh-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.sh-sheet {
+  animation: sh-sheet 0.38s cubic-bezier(0.22, 0.61, 0.21, 1) both;
+}
+
+/* Press micro-feedback for tabs, tiles, rows and chips. */
+.sh-press {
+  transition:
+    transform 0.15s cubic-bezier(0.22, 0.61, 0.21, 1),
+    opacity 0.15s cubic-bezier(0.22, 0.61, 0.21, 1),
+    color 0.2s cubic-bezier(0.22, 0.61, 0.21, 1),
+    border-color 0.2s cubic-bezier(0.22, 0.61, 0.21, 1),
+    background-color 0.2s cubic-bezier(0.22, 0.61, 0.21, 1);
+}
+.sh-press:active {
+  transform: scale(0.96);
+  opacity: 0.88;
+}
+
+/* The story fold: a region that grows open in place (grid-rows). */
+.sh-story {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.32s cubic-bezier(0.22, 0.61, 0.21, 1);
+}
+.sh-story.open {
+  grid-template-rows: 1fr;
+}
+.sh-story > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* State changes fade-swap, never jump. */
+.sh-swap {
+  transition: opacity 0.17s cubic-bezier(0.22, 0.61, 0.21, 1);
+}
+.sh-swap.fading {
+  opacity: 0;
+}
+
+/* Meter fills: the width is set inline; this gives it the shell's
+   one-second, slightly-delayed glide. */
+.sh-meterfill {
+  transition: width 1s cubic-bezier(0.22, 0.61, 0.21, 1) 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zt-ring-spin {
+    animation: none;
+  }
+  .sh-rise,
+  .sh-sheet {
+    animation-duration: 0.01s;
+  }
+  .sh-story,
+  .sh-swap,
+  .sh-meterfill,
+  .sh-press {
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cv-fade,
   .cv-fade-quick,

@@ -1,26 +1,48 @@
+import { getRole } from '../api'
 import { useApi } from '../hooks'
-import { ChunkBar, PanelState } from '../components/ui'
+import { PanelState } from '../components/ui'
 import CoursesPanel from '../components/CoursesPanel'
 import PageHead from '../components/PageHead'
 import { useNav } from '../convo/nav'
-import { moduleAlertSentence } from '../convo/sentences'
+import { Meter } from '../convo/ShellBits'
 
-// Courses (beta.21): every course as a designed card — its health in
-// words and colour, its size, and the door into its own page — over
-// the course management the Dean's office already had (add a course,
-// change its details), kept whole in the panel below.
+// Courses (beta.24, the approved shell): every course is its own
+// TILE — who teaches it, who mentors it, its state as a number with
+// its meter against the limit line, one summary line, and the facts
+// as chips. All of it from the real record: /modules carries the
+// teacher and mentor from the department setup; the waiting counts
+// and the Dean-paused lines come from the real contracts and
+// directives. A tap opens the course's own page. Course management
+// (add a course, change its details) stays whole, below the tiles.
+const OPEN = ['PROPOSED', 'OBJECTED', 'COUNTERED', 'VOTING', 'ESCALATED', 'ON_HOLD']
+
 export default function CoursesPage() {
   const { go } = useNav()
+  const role = getRole()
   const modulesQ = useApi('/modules')
+  const contractsQ = useApi('/contracts')
+  const directivesQ = useApi('/directives')
+  const departmentsQ = useApi('/departments')
   const modules = Array.isArray(modulesQ.data) ? modulesQ.data : []
+  const contracts = Array.isArray(contractsQ.data) ? contractsQ.data : []
+  const directives = Array.isArray(directivesQ.data) ? directivesQ.data : []
+  const deptName = (Array.isArray(departmentsQ.data) ? departmentsQ.data : [])[0]?.name
+
+  const contractById = new Map(contracts.map((c) => [c.contract_id, c]))
+  function tileFacts(m) {
+    const open = contracts.filter(
+      (c) => (c.params || {}).module === m.id && OPEN.includes(c.status),
+    )
+    const paused = directives.filter((d) => {
+      const c = contractById.get(d.contract_id)
+      return c && (c.params || {}).module === m.id && d.status === 'open' && !d.retired
+    })
+    return { openCount: open.length, paused }
+  }
 
   return (
     <div>
-      <PageHead
-        kicker="Courses and subjects"
-        title="Every course, at a glance."
-        intro="Each course has its own page: its health, who is waiting on whom, its open cases and what ZeroTape is watching there. Open one to see it in full."
-      />
+      <PageHead title="Courses" note={deptName} />
       <PanelState
         loading={modulesQ.loading}
         error={modulesQ.error}
@@ -29,53 +51,93 @@ export default function CoursesPage() {
         onRetry={modulesQ.refresh}
       />
       {modules.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {modules.map((m) => {
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {modules.map((m, i) => {
             const out = Math.round((m.fail_rate || 0) * 100)
             const limit = Math.round((m.threshold ?? 0.2) * 100)
+            const tone = m.alert ? 'rose' : out >= limit * 0.85 ? 'amber' : 'lime'
+            const state =
+              tone === 'rose' ? 'needs attention' : tone === 'amber' ? 'being watched' : 'keeping up'
+            const summary =
+              tone === 'rose'
+                ? 'ZeroTape has stepped in, and help is being arranged.'
+                : tone === 'amber'
+                  ? 'Marks are close to the line — ZeroTape is watching.'
+                  : 'Everyone is keeping up.'
+            const { openCount, paused } = tileFacts(m)
+            const pausedForYou = paused.some((d) => d.needs_approval_from === role)
             return (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => go({ name: 'course', id: m.id })}
-                className={`group rounded-2xl border p-6 text-left shadow-[0_20px_50px_-34px_rgba(0,0,0,0.95)] transition ${
-                  m.alert
-                    ? 'border-zt-rose/30 bg-[linear-gradient(180deg,rgba(255,92,122,0.07),#141418)] hover:border-zt-rose/50'
-                    : 'border-line bg-[linear-gradient(180deg,#1A1A20,#141418)] hover:border-zt-teal/40'
-                }`}
+                className="sh-rise sh-press block w-full rounded-[18px] border border-line bg-raise px-5 pb-[17px] pt-[19px] text-left"
+                style={{ '--d': `${0.05 + i * 0.08}s` }}
               >
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-display text-[30px] font-medium leading-none tracking-tight text-slate-50">
-                    {m.id}
+                <span className="block font-display text-2xl font-semibold leading-[1.1] text-slate-50">
+                  {m.id}
+                </span>
+                <span className="mt-[3px] block text-[13.5px] text-slate-500">{m.name}</span>
+                {m.teacher && (
+                  <span className="mt-[13px] block text-[13.5px] leading-[1.5] text-slate-400">
+                    Taught by <span className="font-medium text-slate-100">{m.teacher}</span>
                   </span>
-                  <span className="text-[15px] text-slate-300">{m.name}</span>
+                )}
+                {m.mentor && (
+                  <span className="mt-0.5 block text-[12.5px] text-slate-500">
+                    Mentor: {m.mentor}
+                  </span>
+                )}
+                <span className="mt-[15px] block">
                   <span
-                    className={`ml-auto inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.12em] ${m.alert ? 'text-zt-rose' : 'text-zt-teal'}`}
+                    className={`flex items-baseline gap-[5px] font-display text-[34px] font-medium leading-none ${
+                      tone === 'rose' ? 'text-zt-rose' : tone === 'amber' ? 'text-zt-yellow' : 'text-zt-teal'
+                    }`}
                   >
-                    <span className={`h-2 w-2 rounded-full ${m.alert ? 'bg-zt-rose' : 'bg-zt-teal'}`} aria-hidden="true" />
-                    {m.alert ? 'Needs attention' : 'Calm'}
+                    {out}
+                    <span className="text-[15px] text-slate-500">/ 100</span>
                   </span>
-                </div>
-                <p className="mt-3.5 text-[15px] leading-relaxed text-slate-300">
-                  {m.alert
-                    ? moduleAlertSentence(m)
-                    : `${out} out of 100 students are failing — under the limit of ${limit} out of 100.`}
-                </p>
-                <div className="mt-4">
-                  <ChunkBar pct={out} tone={m.alert ? 'rose' : 'lime'} tickPct={limit} mini />
-                </div>
-                <p className="mt-3.5 text-[13px] text-slate-500">
-                  {m.students} students{m.cohort ? ` · cohort ${m.cohort}` : ''}
-                  {m.teacher ? ` · taught by ${m.teacher}` : ''} ·{' '}
-                  <span className="font-medium text-slate-300 underline decoration-zt-teal decoration-[1.5px] underline-offset-4 group-hover:text-zt-teal">
-                    See the course in full
+                  <span
+                    className={`mt-1.5 block text-[10.5px] font-medium uppercase tracking-[0.15em] ${
+                      tone === 'rose' ? 'text-zt-rose' : tone === 'amber' ? 'text-zt-yellow' : 'text-zt-teal'
+                    }`}
+                  >
+                    Below the line · {state}
                   </span>
-                </p>
+                  <Meter pct={out} tone={tone} tickPct={limit} className="mt-2.5" />
+                </span>
+                <span className="mt-[13px] block text-sm leading-[1.55] text-slate-300">
+                  {summary}
+                </span>
+                {paused.length > 0 && (
+                  <span className="mt-[11px] flex items-baseline gap-2 text-[13px] font-medium leading-[1.5] text-zt-yellow">
+                    <span className="relative -top-px h-[7px] w-[7px] shrink-0 rounded-full bg-zt-yellow" aria-hidden="true" />
+                    {paused.length} case{paused.length === 1 ? '' : 's'} paused by the Dean
+                    {pausedForYou ? ' — waiting on you.' : '.'}
+                  </span>
+                )}
+                <span className="mt-3.5 flex flex-wrap gap-2">
+                  <span className="rounded-full border border-line px-[11px] py-[5px] text-xs font-medium text-slate-400">
+                    {m.students} students
+                  </span>
+                  {openCount > 0 ? (
+                    <span className="rounded-full border border-zt-yellow/45 px-[11px] py-[5px] text-xs font-medium text-zt-yellow">
+                      {openCount} waiting
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-line px-[11px] py-[5px] text-xs font-medium text-slate-400">
+                      Nothing waiting
+                    </span>
+                  )}
+                </span>
               </button>
             )
           })}
         </div>
       )}
+      <p className="mt-[18px] max-w-[560px] text-[13.5px] leading-[1.6] text-slate-600">
+        Tap a course to open it — its deadlines, its cases, and what ZeroTape is watching there.
+      </p>
       <div className="mt-10">
         <CoursesPanel title="Manage courses and subjects" kicker="Courses" />
       </div>

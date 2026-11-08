@@ -50,7 +50,7 @@ export function didItem(c) {
     text = done ? `I gave ${what}.` : `I turned down the ask for ${what}.`
   } else if (c.action === 'request_tas') {
     const n = p.tas ?? p.count
-    const what = `${n !== undefined ? `${n} ` : ''}helper teacher${n === 1 ? '' : 's'}${p.module ? ` for ${p.module}` : ''}${p.weeks ? `, for ${p.weeks} week${p.weeks === 1 ? '' : 's'}` : ''}`
+    const what = `${n !== undefined ? `${n} ` : ''}teaching assistant${n === 1 ? '' : 's'}${p.module ? ` for ${p.module}` : ''}${p.weeks ? `, for ${p.weeks} week${p.weeks === 1 ? '' : 's'}` : ''}`
     text = done ? `I arranged ${what}.` : `I turned down the ask for ${what}.`
   } else if (c.action === 'book_mentor') {
     const what = `a mentor meeting${p.student ? ` for ${p.student}` : ''}${p.module ? ` in ${p.module}` : ''}`
@@ -96,9 +96,9 @@ export function plainRule(key, value) {
     case 'max_extension_days':
       return `More time for work: up to ${value} extra days`
     case 'ta_budget_cap':
-      return `Helper teachers: up to ${value} for one subject in a term`
+      return `Teaching assistants: up to ${value} for one subject in a term`
     case 'ta_max_weeks':
-      return `A helper teacher can stay for up to ${value} weeks`
+      return `A teaching assistant can stay for up to ${value} weeks`
     case 'fail_threshold':
       return `ZeroTape steps in when more than ${Math.round(Number(value) * 100)} out of 100 students are failing a subject`
     case 'max_rounds':
