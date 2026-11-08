@@ -143,6 +143,12 @@ const INTENT_LABELS = {
   contract_counts: 'decision counts',
   free_form: 'free question — worked out from the records',
   unknown: 'not sure',
+  casual: 'just a chat',
+  general_knowledge: 'general knowledge — not the record',
+  conversation: 'open conversation',
+  status: 'the short picture',
+  draft: 'made in this conversation',
+  not_yet: 'an honest limit',
 }
 
 // An Ask answer, rendered in the thread: the summary in ZeroTape's

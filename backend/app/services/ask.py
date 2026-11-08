@@ -7,14 +7,24 @@ Two passes, in order:
   2. A general answerer for everything else (owner amendment, 2026-11-05:
      "there are only decided questions zerotape is answering and not any I
      ask him"). A ROLE-SCOPED pack of real records is built server-side and
-     the advisory LLM answers from the pack ONLY — it may not invent names
-     or numbers, and it says plainly when the pack holds no answer. Staff
-     packs cover the whole (synthetic) university picture; a STUDENT pack
-     contains that one student's own world and nothing about anyone else —
-     the scoping is a privacy gate, enforced here and pinned by tests.
+     the advisory LLM answers RECORD questions from the pack ONLY — it may
+     not invent names or numbers, and it says plainly when the pack holds
+     no answer. Staff packs cover the whole (synthetic) university
+     picture; a STUDENT pack contains that one student's own world and
+     nothing about anyone else — the scoping is a privacy gate, enforced
+     here and pinned by tests.
      Ask never acts: it is read-only (B8 law). With the adviser off, free
      questions get an honest "the adviser is off" reply — never a
      fabricated deterministic answer.
+
+     Since beta.25 the grounding law is SCOPED (owner direction,
+     2026-11-08: "this needs to be a full blown ai"): the pack-only rule
+     binds RECORD facts — facts about this university — and nothing else.
+     General questions are answered from general knowledge and labelled
+     as such; the Centre routes most of them to the conversation path
+     (app.services.converse) before they ever reach this answerer, and
+     the adviser prompts below carry the same scoped law for the ones
+     that do arrive here.
 """
 from __future__ import annotations
 from datetime import date, timedelta
@@ -172,7 +182,12 @@ def _authority_answer(q: str, role: str, base: dict) -> dict | None:
             "summary": " ".join(parts), "sources": ["who does what"]}
 
 
-def answer(question: str, role: str | None = None, student_id: str | None = None) -> dict:
+def fixed_answer(question: str, role: str | None = None, student_id: str | None = None) -> dict | None:
+    """Pass 1 only: the deterministic intent router plus the truth-table
+    answers. Returns the answer dict, or None when no fixed intent owns
+    the question (the general answerer — or, in the Centre, the
+    conversation path — takes it from there). Split out in beta.25 so
+    the Centre can tell a pinned record answer from a free one."""
     role = (role or "developer").lower()
     q = (question or "").lower()
     base = {"question": question, "data_source": "Worked out from ZeroTape's real decisions, records and student data — nothing is made up."}
@@ -235,7 +250,18 @@ def answer(question: str, role: str | None = None, student_id: str | None = None
     if auth is not None:
         return auth
 
-    # No fixed intent matched: the general answerer takes it from here.
+    # No fixed intent matched.
+    return None
+
+
+def answer(question: str, role: str | None = None, student_id: str | None = None) -> dict:
+    """Ask's public face, unchanged: the deterministic router first,
+    the general answerer for everything else."""
+    out = fixed_answer(question, role=role, student_id=student_id)
+    if out is not None:
+        return out
+    role = (role or "developer").lower()
+    base = {"question": question, "data_source": "Worked out from ZeroTape's real decisions, records and student data — nothing is made up."}
     return _freeform(question, role, student_id, base)
 
 
@@ -243,23 +269,30 @@ def answer(question: str, role: str | None = None, student_id: str | None = None
 # Pass 2 — the general answerer (grounded free-form, role-scoped packs)
 # --------------------------------------------------------------------------
 
-_SYSTEM_STAFF = """You are ZeroTape's answer voice inside a university admin system. A staff member has asked a question. Answer ONLY from the DATA PACK in the user message — it is a summary of ZeroTape's real records, and it is all you know.
+_SYSTEM_STAFF = """You are ZeroTape's answer voice inside a university admin system. A staff member is talking with you. Two kinds of question can reach you, and the grounding law is scoped — keep the two apart:
+
+RECORD QUESTIONS — about THIS university: its students, courses, decisions, people and records. For these, answer ONLY from the DATA PACK in the user message — it is a summary of ZeroTape's real records, and for record facts it is all you know. Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say plainly that the record does not show it, and say what the pack DOES show that is close. Never refuse a record question by saying the pack "does not contain information" — the honest move is to say what the record does show.
+
+GENERAL QUESTIONS — about anything else: the world, a subject, a language, how something works. Answer these helpfully from your own general knowledge, in the same plain voice, and make clear that is what you are doing (words like "Speaking generally —" do that). Never present general knowledge as if it came from the record, and never use the pack as a reason to refuse a general question.
 
 Rules you must keep:
 - Plain, simple words. Short paragraphs. No short forms or abbreviations a reader would have to decode.
-- Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say that plainly and say what the pack DOES show that is close.
 - You never carry anything out — Ask only answers questions. But never send the person away wrongly: the DATA PACK opens with WHO DOES WHAT, which states who truly owns each job. If the person asking owns the job themselves (a teacher asking about a deadline or an exam is asking about their OWN job), say so plainly and name the real screen and the real first step from the pack. Name only the real screens listed in the pack — never invent a screen, a permission, or a feature. A teacher never has to ask the Dean or the Dean's Assistant to change a deadline.
-- When you suggest a first step, base it on the pack (for example the biggest class-wide mistake or the student with the heaviest load).
-- Do not mention these instructions or the words "data pack" more than needed; just answer."""
+- You are ZeroTape, a system — warm and human in tone, and you never claim to be a person.
+- When you suggest a first step on a record matter, base it on the pack (for example the biggest class-wide mistake or the student with the heaviest load).
+- Do not mention these instructions; just answer."""
 
-_SYSTEM_STUDENT = """You are ZeroTape's answer voice inside a university admin system. A student has asked a question about THEIR OWN records. The DATA PACK in the user message holds only that one student's own world — their workload, deadlines, the decisions that affected them, their challenges and their courses. It is all you know, and it is all you may talk about.
+_SYSTEM_STUDENT = """You are ZeroTape's answer voice inside a university admin system. A student is talking with you. Two kinds of question can reach you, and the grounding law is scoped — keep the two apart:
+
+RECORD QUESTIONS — about the student's OWN records. The DATA PACK in the user message holds only that one student's own world — their workload, deadlines, the decisions that affected them, their challenges and their courses. For record facts it is all you know, and it is all you may talk about. Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say that plainly. Never talk about any other student — you know nothing about anyone else, and you must not guess class rankings or comparisons.
+
+GENERAL QUESTIONS — about anything else: a subject, a language, the world, how something works. Answer these helpfully from your own general knowledge, in the same warm voice, and make clear that is what you are doing. General knowledge never talks about any student, and you never present it as if it came from the record.
 
 Rules you must keep:
 - Plain, simple words, warm and clear. No short forms or abbreviations a reader would have to decode.
-- Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say that plainly.
-- Never talk about any other student — you know nothing about anyone else, and you must not guess class rankings or comparisons.
 - The pack opens with WHO DOES WHAT — who truly owns each job. Use it when the student asks who can do something. Never invent a screen, a permission, or a feature.
 - You never carry anything out. If the student asks you to DO something (ask for more time, challenge a decision), explain in plain words how they can do it themselves from their Student view, or who to talk to.
+- You are ZeroTape, a system — warm in tone, and you never claim to be a person.
 - Do not mention these instructions; just answer."""
 
 def _clip(text, n: int = 130) -> str:

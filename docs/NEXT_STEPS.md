@@ -130,15 +130,29 @@
   3C ring itself rotates slowly wherever the mark is alive** (identity
   asset rebuilt, website hero, console marks, the mock); the red "."
   on the website stays. Backend untouched. **203 tests passing.**
-  This is the bundle release: beta.22 + beta.23 + beta.24 are built
-  and framed — **one push to GitHub on the owner's word.**
+  The bundle shipped to GitHub 2026-11-08 (commit `9610192`).
+- **ZeroTape can talk + general agency — v2.0.0-beta.25** (8 Nov):
+  conversation is a first-class Centre path (casual talk answered
+  warmly with no key needed for the common greetings; general
+  knowledge answered by the adviser and labelled "general knowledge —
+  not the record"; status answered as a short human summary, never a
+  pack dump); the grounding law is scoped to record facts in the
+  adviser and conversation prompts, and the pack-refusal wording is
+  banned, pinned absent by tests; the fall-through ladder (answer →
+  do through a governed action → make it in the thread → ask a
+  person inside the system → honest not-yet) replaces every flat
+  refusal, and "ask a person" ships as a governed, confirmed,
+  audit-chained action (real email still arrives in v3). Governed
+  paths untouched. **223 tests passing.** Built and framed; pushes
+  on the owner's word.
 
 ## Next
 
 1. **Production — v3.0.0 (current focus).** The complete local system
    (backend + frontend + website + console) is built through
-   v2.0.0-beta.24 — the beta.22 + beta.23 + beta.24 bundle goes to
-   GitHub in one push on the owner's word. Next: make it real — **real email sending via Gmail**
+   v2.0.0-beta.25 — the beta.22 + beta.23 + beta.24 bundle shipped
+   2026-11-08 (commit `9610192`); beta.25 is built and framed,
+   awaiting the owner's verdict. Next: make it real — **real email sending via Gmail**
    (today notifications are recorded, not sent), **hosting** so the system
    runs 24/7 on the internet instead of one laptop, and **real logins**
    (replacing the `X-ZT-Role` demo header). Any API change = update

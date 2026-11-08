@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **203 pytest tests, all passing · 80 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.24** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.25** — the official frontend lives in `frontend/`:
   an NYC-grade public front door (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -165,8 +165,48 @@ decision takes minutes, and can be proved later.
   design mock) **and the 3C ring itself rotates slowly wherever the
   mark is alive**; the red "." after ZeroTape on the website stays —
   red now lives only there. Backend untouched; 203 pytest tests, all
-  passing; frontend build green. NOT pushed yet: beta.22 + beta.23 +
-  beta.24 go to GitHub as one bundle on the owner's word.
+  passing; frontend build green. Shipped to GitHub 2026-11-08 as the
+  beta.22 + beta.23 + beta.24 bundle (commit `9610192`).
+- **ZeroTape can talk — and can be asked for anything (beta.25,
+  2026-11-08).** Live-testing beta.24, the owner set the law: "the
+  system must be casual, able to talk normally and all as well, while
+  keeping its core as prime goal — this needs to be a full blown ai,"
+  and widened it minutes later: the Centre must be able to do
+  everything, "literally everything, not only constrained to what I
+  say." The bug behind both: the grounding guard built to stop
+  invented RECORD facts had been scoped to everything, so the adviser
+  pack-refused greetings ("wassup" answered with a formal dump of the
+  whole record) and general questions ("The data pack does not
+  contain any information about programming languages…"). beta.25
+  scopes the law. The Centre now classifies every message — record
+  question / governed command / casual-social / general knowledge /
+  mixed — and routes each kind to its own path. Casual talk gets a
+  warm, brief reply in ZeroTape's voice with at most one light
+  pointer line (a deterministic set covers common greetings with no
+  AI key at all). General questions are answered by the AI adviser
+  from its own knowledge and labelled "general knowledge — not the
+  record"; with no key, an honest short line says the AI connection
+  is off and what still works — the pack-refusal wording is banned,
+  and tests pin its absence. Record questions and commands keep the
+  exact governed paths — authority, confirms, grounding, audit —
+  untouched, and the adviser's prompts now state the scoped law:
+  record facts only from the pack, never invented; general knowledge
+  answered freely; never dress one as the other. Status questions
+  answer from the record as a short human summary, never a pack
+  dump. And a request matching nothing governed is never refused
+  flat — the fall-through ladder answers it, does it through a
+  governed action if one truly fits, makes it in the thread (drafts,
+  plans, summaries — words are always allowed), asks a person inside
+  the system (a new governed action: "ask the dean about the coming
+  planner" drafts the question, confirms, and lands it as a real
+  task on that role's list, audit-chained, with the honest line that
+  real email arrives in version 3; asked by the Dean about the Dean,
+  the Centre notices, answers from what the record holds about what
+  is coming, and offers the ask to the Dean's Assistant), or says
+  plainly which piece is not built yet — email, texts and calls,
+  PDF reading — and does the closest real thing instead. 223 pytest
+  tests, all passing in both trees; frontend build green. NOT
+  pushed: frames first, on the owner's word as usual.
 - **Console (beta.17): seamless by design.** Every real-user view opened with
   one plain status line, then only what needs that person, a plain
   what's-happening feed, and a "what ZeroTape watches for you" strip — all

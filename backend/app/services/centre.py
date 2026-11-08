@@ -25,6 +25,20 @@ to the hash-chained audit log as kind "centre_command", with the
 speaker's role, the words they used, the resolved action and the
 outcome. Questions routed to Ask are recorded too — the centre is the
 centre.
+
+beta.25 (owner direction, 2026-11-08): "the system must be casual,
+able to talk normally and all as well, while keeping its core as prime
+goal… this needs to be a full blown ai" — and, an hour later, "they
+must be able to do every thing like literally every not only
+contrained to what i say." So conversation is a FIRST-CLASS path here
+(app.services.converse): casual talk and general knowledge are
+answered naturally; the record-grounding guard now binds RECORD facts
+only. And the fall-through is a LADDER, never a refusal: answer it ->
+do it through a governed action -> make it in the thread (drafts are
+always allowed) -> ask a person inside the system (an in-system ask;
+real email is v3 and is never fake-claimed) -> honest not-yet, with
+the closest real thing done instead. The governed machinery above the
+ladder — authority, confirms, audit — is untouched.
 """
 from __future__ import annotations
 import json
@@ -38,6 +52,7 @@ from ..ai import provider as ai_provider
 from ..ai.provider import ProviderError
 from ..core.plain import status_word, terms_words
 from . import ask as ask_service
+from . import converse
 from . import deadlines as deadlines_service
 from . import departments as departments_service
 from . import directives as directives_service
@@ -54,7 +69,7 @@ AGENT_FOR_ROLE = {"dean": "Dean", "student": "Student", "mentor": "Mentor",
 # Actions that change the world enough to need a spoken "yes" first.
 CONFIRM_ACTIONS = {"move_deadline", "create_deadline", "record_warning",
                    "issue_directive", "set_limit", "answer_directive",
-                   "decide_contract", "decide_rule"}
+                   "decide_contract", "decide_rule", "ask_person"}
 
 CATALOGUE_WRITERS = {"dean", "teacher", "mentor", "developer"}
 
@@ -420,6 +435,11 @@ def _authorise(intent: dict, role: str):
         if role == "assistant":
             raise _Refuse(_office_line())
         return
+    if a == "ask_person":
+        # An in-system ask is a message, not a decision — open to every
+        # role. It creates a task on the named person's list, nothing
+        # more; the person asked still decides for themselves.
+        return
     # start_extension, create_task, complete_task: open to every role at
     # the endpoint; their scoping lives in resolution (a student extends
     # only themselves, tasks resolve inside the speaker's own world).
@@ -511,6 +531,43 @@ def _m_feedback_read(seg, low, role):
     if re.search(r"\bmark it (as )?read\b", low):
         return {"action": "mark_feedback_read", "slots": _seg_slots(seg, low)}
     return None
+
+
+_ASK_TARGET = re.compile(
+    r"\bask\s+(?:the\s+|my\s+)?(dean's assistant|assistant|dean|teacher|"
+    r"mentor|student|developer)\b", re.I)
+
+
+def _topic_from(seg: str, rest: str = "") -> str:
+    """What an ask (or a not-yet request) is ABOUT, in the speaker's own
+    words: the words after the person's name, or after "about"."""
+    rest = (rest or "").strip()
+    if rest.lower().startswith("about "):
+        rest = rest[6:]
+    elif rest.lower().startswith("to "):
+        rest = rest[3:]
+    rest = rest.strip(" .?")
+    if rest:
+        return rest
+    m = re.search(r"\babout\s+(.+)$", seg or "", re.I)
+    return m.group(1).strip(" .?") if m else ""
+
+
+def _m_ask_person(seg, low, role):
+    """"ask the dean about the coming planner" — an in-system ask: a
+    real task addressed to that person, drafted here, confirmed first
+    (beta.25, the agency ladder's fourth rung). Runs before the
+    deadline/task matchers on purpose: asking a person to do a thing
+    is not doing the thing yourself."""
+    m = _ASK_TARGET.search(seg)
+    if not m:
+        return None
+    target = m.group(1).lower()
+    if target == "dean's assistant":
+        target = "assistant"
+    return {"action": "ask_person",
+            "slots": {"target_role": target,
+                      "topic": _topic_from(seg, seg[m.end():])}}
 
 
 def _m_deadline(seg, low, role):
@@ -653,9 +710,9 @@ def _m_case_answer(seg, low, role):
 
 
 _MATCHERS = [_m_rule_decide, _m_directive_retire, _m_directive_issue,
-             _m_challenge, _m_note, _m_feedback_read, _m_deadline,
-             _m_extension, _m_rule_suggest, _m_course, _m_limit,
-             _m_task, _m_evidence, _m_case_answer]
+             _m_challenge, _m_note, _m_feedback_read, _m_ask_person,
+             _m_deadline, _m_extension, _m_rule_suggest, _m_course,
+             _m_limit, _m_task, _m_evidence, _m_case_answer]
 
 _QUESTION_START = re.compile(
     r"^\s*(who|what|when|where|why|how|which|can|could|do|does|did|is|are|was|were|"
@@ -693,7 +750,7 @@ def _match_segment(seg: str, role: str) -> dict | None:
 _LLM_ACTIONS = {"move_deadline", "record_note", "start_extension",
                 "answer_directive", "suggest_rule", "issue_directive",
                 "challenge_decision", "set_limit", "create_task",
-                "decide_rule"}
+                "decide_rule", "ask_person"}
 
 _LLM_SYSTEM = """You are the understanding step of ZeroTape, a university admin assistant. A person is speaking to ZeroTape in a conversation. If their message is an ORDER to do one of the listed actions, answer with ONLY a JSON object: {"action": <name>, "slots": {...}}. If it is a question, small talk, or you are not sure it is an order, answer with {"action": null}.
 
@@ -708,6 +765,7 @@ Actions and the slots each may carry (use only these slot names):
 - set_limit: {key: "max_extension_days" | "ta_budget_cap" | "ta_max_weeks", value}
 - create_task: {title}
 - decide_rule: {approve: true or false}
+- ask_person: {target_role: "dean" | "assistant" | "teacher" | "mentor" | "student" | "developer", topic — what to ask them about, in the speaker's words}
 
 Never invent student ids or course codes: use only ones that appear in the message or in the CONTEXT list. Student ids look like s-003; course codes look like CS201."""
 
@@ -742,7 +800,7 @@ def _interpret_llm(text: str, role: str, context: list[dict] | None) -> dict | N
         return None
     allowed = {"student", "module", "days", "shift_days", "new_date", "kind", "text",
                "approve", "direction", "needs_approval_from", "reason", "key", "value",
-               "title", "scope"}
+               "title", "scope", "target_role", "topic"}
     clean = {k: v for k, v in slots.items() if k in allowed}
     if isinstance(clean.get("module"), str):
         clean["module"] = clean["module"].replace(" ", "").upper()
@@ -1039,6 +1097,17 @@ def _prepare(intent, role, student_id, context):
                            "Dean's briefing pack\u201d.")
         return a, s
 
+    if a == "ask_person":
+        topic = (s.get("topic") or "").strip()
+        if not topic:
+            raise _Clarify("Ask them what? Say it like: \u201cask the dean "
+                           "about the coming planner\u201d.")
+        s["topic"] = topic
+        s["draft"] = _ask_draft(topic)
+        s["target_label"] = ROLE_LABELS.get(s.get("target_role") or "",
+                                            s.get("target_role") or "")
+        return a, s
+
     if a == "complete_task":
         cands = _candidates("task", role, student_id, context)
         if not s.get("task_id"):
@@ -1062,6 +1131,22 @@ def _understood_words(mapped: dict | None) -> str:
     bits = [f"{RULE_KEY_WORDS.get(k, k.replace('_', ' '))} — {v}"
             for k, v in mapped.items()]
     return " Understood as: " + "; ".join(bits) + "."
+
+
+def _ask_draft(topic: str) -> str:
+    """The drafted question an in-system ask carries — the speaker's own
+    words, tidied into a question a person can answer."""
+    t = (topic or "").strip().rstrip("?").strip()
+    if not t:
+        return ""
+    first = t.split(" ", 1)[0].lower()
+    fixes = {"whats": "what's", "whens": "when's", "hows": "how's"}
+    if first in fixes:
+        t = fixes[first] + t[len(first):]
+    if re.match(r"(?i)^(what|when|where|who|why|how|which|is|are|can|"
+                r"could|do|does|did)\b", t):
+        return t[0].upper() + t[1:] + "?"
+    return f"About {t} — could you look into it and reply here?"
 
 
 def _confirm_say(action: str, s: dict) -> str:
@@ -1101,6 +1186,12 @@ def _confirm_say(action: str, s: dict) -> str:
         return (f"Set the department's limit — {LIMIT_WORDS[s['key']]} — to "
                 f"{s['value']}?{now} Every helper in the department keeps to the new "
                 "line from now on.")
+    if action == "ask_person":
+        return (f"Put this ask to the {s['target_label']}? It goes on their task "
+                f"list here in ZeroTape: \u201c{s['draft']}\u201d One honest note: "
+                "real email is not part of ZeroTape yet — it joins with the live "
+                "version (version 3). Inside the system, they will see it with "
+                "their work.")
     return "Shall I do that?"
 
 
@@ -1311,6 +1402,16 @@ def _exec(action: str, s: dict, role: str, student_id: str | None):
                               x_zt_role=role)
         return (f"Done. \u201c{s['title']}\u201d is finished and marked resolved.", "tasks")
 
+    if action == "ask_person":
+        m = _main()
+        out = m.create_task(m.TaskIn(title=s["draft"], type="ask",
+                                     owner_role=s["target_role"]),
+                            x_zt_role=role)
+        return (f"Done — your ask is on the {s['target_label']}'s task list "
+                f"here in ZeroTape: \u201c{s['draft']}\u201d They will see it "
+                "with their other work. Nothing was emailed — email joins "
+                "ZeroTape with the live version (version 3).", "tasks")
+
     if action == "evidence_state":
         jobs = _server_candidates("evidence_job", role, student_id)
         if s.get("compare"):
@@ -1420,6 +1521,204 @@ def _question_turns(text: str, role: str, student_id: str | None,
     return [_turn("answer", ans.get("summary") or ans.get("say") or "", answer=ans)]
 
 
+def _routed_question_turns(text: str, role: str, student_id: str | None,
+                           utterance: str) -> list[dict]:
+    """A question reaches one of three voices (beta.25, the scoped
+    law): a fixed record intent answers deterministically; a
+    record-bound question goes to the grounded adviser; anything else
+    is general conversation — answered from general knowledge and
+    labelled as such, never refused for not being in the record."""
+    fixed = ask_service.fixed_answer(text, role=role, student_id=student_id)
+    if fixed is not None:
+        _record(role, utterance, "question", "answered",
+                intent=fixed.get("intent"))
+        return [_turn("answer", fixed.get("summary") or "", answer=fixed)]
+    if converse.looks_record_bound(text):
+        return _question_turns(text, role, student_id, utterance)
+    payload = converse.general_payload(text, role, flavour="question")
+    _record(role, utterance, "conversation", "conversation")
+    return [_turn("answer", payload["summary"], answer=payload)]
+
+
+def _confirm_turn(pending: dict) -> dict:
+    return {"type": "confirm", "say": pending["say"], "actions": [pending]}
+
+
+def _ask_pending(slots: dict, utterance: str, role: str) -> dict:
+    """Build (and chain) a confirm descriptor for an ask_person act —
+    used by the flows that arrive at an in-system ask sideways (the
+    Dean asking herself; an email request whose closest real thing is
+    the in-system ask). The descriptor is composed by the same prepare
+    path, so /centre/confirm re-validates it exactly like a spoken
+    order."""
+    intent = {"action": "ask_person", "slots": dict(slots),
+              "segment": "", "utterance": utterance}
+    _authorise(intent, role)
+    action, prepared = _prepare(intent, role, None, None)
+    pending = {"action": action, "slots": prepared,
+               "say": _confirm_say(action, prepared),
+               "utterance": utterance, "interpreted": False}
+    _record(role, utterance, action, "awaiting_confirmation")
+    return pending
+
+
+def _self_ask_turns(intent: dict, role: str, student_id: str | None,
+                    utterance: str, confirm_sink: list[dict]) -> list[dict]:
+    """A person asked ZeroTape to "ask" themselves (the owner's pinned
+    case: the Dean typing "can you ask dean about whats the coming
+    planner?"). Never a refusal: answer conversationally from what the
+    record does hold, and for the Dean offer the real delegate — the
+    Dean's Assistant — as a ready in-system ask."""
+    topic = intent["slots"].get("topic") or ""
+    payload = converse.self_ask_payload(topic, role, student_id, utterance)
+    _record(role, utterance, "conversation", "conversation")
+    turns = [_turn("answer", payload["summary"], answer=payload)]
+    if role == "dean":
+        try:
+            pending = _ask_pending({"target_role": "assistant",
+                                    "topic": topic}, utterance, role)
+            confirm_sink.append(_confirm_turn(pending))
+        except (_Refuse, _Clarify, _Fail, HTTPException):
+            pass
+    return turns
+
+
+# ------------------------------------------------- the honest not-yet rung
+# Pieces that genuinely are not built yet. The ladder's last rung: name
+# the piece, name when it lands, and still do the closest real thing —
+# an in-system ask to the person, or the words drafted in the thread.
+# A flat pack-refusal is banned here as everywhere.
+
+def _not_yet(seg: str) -> dict | None:
+    low = " " + (seg or "").lower() + " "
+    piece = None
+    if re.search(r"\b(e-?mail|mail)\b", low):
+        piece = "email"
+    elif re.search(r"\b(sms|whatsapp|text message)\b", low):
+        piece = "text"
+    elif re.search(r"\b(call|phone)\b", low):
+        piece = "call"
+    elif re.search(r"\bpdf\b", low):
+        piece = "pdf"
+    if not piece:
+        return None
+    if piece != "pdf" and (seg or "").rstrip().endswith("?") \
+            and not re.match(r"\s*(can|could|will|would|please)\b",
+                             seg or "", re.I):
+        return None  # a question ABOUT the piece, not a request to use it
+    target, topic = None, ""
+    m = _ASK_TARGET.search(seg) or re.search(
+        r"\b(dean's assistant|assistant|dean|teacher|mentor|student|"
+        r"developer)\b", seg or "", re.I)
+    if m:
+        target = m.group(1).lower()
+        if target == "dean's assistant":
+            target = "assistant"
+        topic = _topic_from(seg, seg[m.end():])
+    if not topic:
+        topic = _topic_from(seg)
+    return {"piece": piece, "target_role": target, "topic": topic,
+            "text": seg}
+
+
+_NOT_YET_LANDS = {"email": "the live version (version 3)",
+                  "text": "the texts-and-calls version (version 4)",
+                  "call": "the calling version (version 4)"}
+_NOT_YET_WORDS = {"email": "Sending real email",
+                  "text": "Sending text messages",
+                  "call": "Making phone calls"}
+
+
+def _not_yet_turns(spec: dict, role: str, student_id: str | None,
+                   utterance: str, confirm_sink: list[dict]) -> list[dict]:
+    piece = spec["piece"]
+    _record(role, utterance, "conversation", "conversation")
+    if piece == "pdf":
+        say = ("Reading PDF files is not something ZeroTape can do yet. "
+               "The Check work page reads .py, .ipynb, .txt and .md files "
+               "today — if the work is in one of those shapes, I can "
+               "compare it now.")
+        payload = {"question": spec["text"], "intent": "not_yet",
+                   "results": {}, "sources": [],
+                   "data_source": "An honest limit, said plainly.",
+                   "summary": say}
+        return [_turn("answer", say, answer=payload)]
+    lands = _NOT_YET_LANDS[piece]
+    target = spec.get("target_role")
+    if target == role:
+        # "email the dean" FROM the Dean — the self-ask flow, with the
+        # honest line said first.
+        say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
+               f"arrives with {lands}.")
+        payload = {"question": spec["text"], "intent": "not_yet",
+                   "results": {}, "sources": [],
+                   "data_source": "An honest limit, said plainly.",
+                   "summary": say}
+        intent = {"action": "ask_person",
+                  "slots": {"target_role": target, "topic": spec["topic"]},
+                  "utterance": utterance}
+        return [_turn("answer", say, answer=payload)] + _self_ask_turns(
+            intent, role, student_id, utterance, confirm_sink)
+    if target:
+        label = ROLE_LABELS.get(target, target)
+        say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
+               f"arrives with {lands}. What I can do right now is put the "
+               f"ask to the {label} inside the system, on their task list, "
+               "where they will see it today.")
+        payload = {"question": spec["text"], "intent": "not_yet",
+                   "results": {}, "sources": [],
+                   "data_source": "An honest limit, said plainly.",
+                   "summary": say}
+        turns = [_turn("answer", say, answer=payload)]
+        try:
+            pending = _ask_pending({"target_role": target,
+                                    "topic": spec["topic"]}, utterance, role)
+            confirm_sink.append(_confirm_turn(pending))
+        except (_Refuse, _Clarify, _Fail, HTTPException):
+            pass
+        return turns
+    if piece == "email":
+        say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
+               f"arrives with {lands}. I have made the message here "
+               "instead, ready to use:")
+        payload = {"question": spec["text"], "intent": "not_yet",
+                   "results": {}, "sources": [],
+                   "data_source": "An honest limit, said plainly.",
+                   "summary": say}
+        draft = converse.draft_payload(spec["text"], role)
+        _record(role, utterance, "conversation", "conversation")
+        return [_turn("answer", say, answer=payload),
+                _turn("answer", draft["summary"], answer=draft)]
+    say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
+           f"arrives with {lands}. Tell me who it is for, and I can put "
+           "an ask to them inside the system right now.")
+    payload = {"question": spec["text"], "intent": "not_yet",
+               "results": {}, "sources": [],
+               "data_source": "An honest limit, said plainly.",
+               "summary": say}
+    return [_turn("answer", say, answer=payload)]
+
+
+_LEADING_GREETING = re.compile(
+    r"^\s*(wassup|hello|hey|hi|hiya|howdy|namaste|"
+    r"good morning|good afternoon|good evening)\b", re.I)
+_LEADING_THANKS = re.compile(r"^\s*(thanks|thank you)\b", re.I)
+_SOCIAL_SPLIT = re.compile(
+    r"^(wassup|hello|hey|hi|hiya|howdy|good morning|good afternoon|"
+    r"good evening|thanks|thank you)\s*,\s*(.+)$", re.I)
+
+
+def _leading_social(text: str) -> str | None:
+    """A message that OPENS socially ("hey, also move that deadline…"):
+    the greeting is a clause of its own, wherever the segmenter left
+    it — it gets its warm acknowledgement AND the order still runs."""
+    if _LEADING_THANKS.match(text or ""):
+        return "thanks"
+    if _LEADING_GREETING.match(text or ""):
+        return "greeting"
+    return None
+
+
 def handle(text: str, role: str, student_id: str | None = None,
            context: list[dict] | None = None, resume: dict | None = None) -> dict:
     """One message in, a list of conversation turns out."""
@@ -1436,38 +1735,131 @@ def handle(text: str, role: str, student_id: str | None = None,
             turns.extend(_process(intent, role, student_id, context))
             return {"turns": turns, "command_id": command_id}
 
-    segments = _split(text)
-    intents, questions = [], []
+    # Segment, with one beta.25 addition: a leading social clause
+    # ("hey, also move the deadline…") is split off first, so the
+    # greeting is a segment of its own and the order stays whole.
+    segments: list[str] = []
+    for seg in _split(text):
+        m = _SOCIAL_SPLIT.match(seg)
+        if m and m.group(2).strip():
+            segments.append(m.group(1))
+            segments.append(m.group(2).strip())
+        else:
+            segments.append(seg)
+
+    # Classify every segment. Governed command matchers run FIRST, in
+    # their pinned order — conversation can never steal an order, a
+    # question about the record, or a governed answer.
+    intents: list[dict] = []
+    questions: list[str] = []
+    casuals: list[str] = []
+    statuses: list[str] = []
+    drafts: list[str] = []
+    notyets: list[dict] = []
+    leftovers: list[str] = []
     for seg in segments:
         intent = _match_segment(seg, role)
         if intent:
             intent["utterance"] = text
             intents.append(intent)
-        elif _QUESTION_START.match(seg) or seg.rstrip().endswith("?"):
+            continue
+        kind = converse.casual_kind(seg)
+        if kind:
+            casuals.append(kind)
+            continue
+        if converse.is_status(seg):
+            statuses.append(seg)
+            continue
+        if converse.draft_request(seg):
+            drafts.append(seg)
+            continue
+        spec = _not_yet(seg)
+        if spec:
+            notyets.append(spec)
+            continue
+        if _QUESTION_START.match(seg) or seg.rstrip().endswith("?"):
             questions.append(seg)
+        else:
+            leftovers.append(seg)
 
-    if not intents:
-        looks_like_question = ("?" in text) or bool(segments and _QUESTION_START.match(segments[0]))
-        if not looks_like_question:
-            guess = _interpret_llm(text, role, context)
-            if guess:
-                guess["utterance"] = text
-                intents.append(guess)
-    if not intents:
-        return {"turns": _question_turns(" ".join(questions) if questions else text,
-                                         role, student_id, text),
-                "command_id": command_id}
+    # The open-intent step (the ladder's second rung): a leftover that
+    # reads as an order may still be interpreted — advisory only, the
+    # proposal walks the same governed path as a grammar match.
+    if leftovers and not intents and not questions:
+        guess = _interpret_llm(text, role, context)
+        if guess:
+            guess["utterance"] = text
+            intents.append(guess)
+            leftovers = []
 
+    confirm_turns: list[dict] = []
+
+    if casuals:
+        payload = converse.casual_payload(casuals[0], role, student_id, text)
+        _record(role, text, "conversation", "conversation")
+        turns.append(_turn("answer", payload["summary"], answer=payload))
+    if statuses:
+        payload = converse.status_payload(role, student_id, text)
+        _record(role, text, "conversation", "conversation")
+        turns.append(_turn("answer", payload["summary"], answer=payload))
     if questions:
-        turns.extend(_question_turns(" ".join(questions), role, student_id, text))
-    confirm_turns = []
+        turns.extend(_routed_question_turns(" ".join(questions), role,
+                                            student_id, text))
+    for spec in notyets:
+        turns.extend(_not_yet_turns(spec, role, student_id, text,
+                                    confirm_turns))
+    for seg in drafts:
+        payload = converse.draft_payload(seg, role)
+        _record(role, text, "conversation", "conversation")
+        turns.append(_turn("answer", payload["summary"], answer=payload))
+
     shared: dict = {}
     for intent in intents:
+        if intent["action"] == "ask_person" \
+                and intent["slots"].get("target_role") == role:
+            turns.extend(_self_ask_turns(intent, role, student_id, text,
+                                         confirm_turns))
+            continue
         for t in _process(intent, role, student_id, context, shared):
             if t["type"] == "confirm":
                 confirm_turns.append(t)
             else:
                 turns.append(t)
+
+    if leftovers:
+        # The ladder's floor: an open request that matched nothing is
+        # still answered conversationally — never pack-refused. (A
+        # fragment the fixed record router owns — "decisions by the
+        # dean" — is still answered by the router first.)
+        joined = " ".join(leftovers)
+        fixed = ask_service.fixed_answer(joined, role=role,
+                                         student_id=student_id)
+        if fixed is not None:
+            _record(role, text, "question", "answered",
+                    intent=fixed.get("intent"))
+            turns.append(_turn("answer", fixed.get("summary") or "",
+                               answer=fixed))
+        else:
+            payload = converse.general_payload(joined, role,
+                                               flavour="statement")
+            _record(role, text, "conversation", "conversation")
+            turns.append(_turn("answer", payload["summary"], answer=payload))
+
+    if not casuals and turns:
+        # A message that OPENED socially but was not itself small talk
+        # ("hey, also move that deadline to friday"): the greeting is
+        # acknowledged warmly AND everything else still ran.
+        lead = _leading_social(text)
+        if lead:
+            payload = converse.casual_payload(lead, role, student_id, text)
+            _record(role, text, "conversation", "conversation")
+            turns.insert(0, _turn("answer", payload["summary"],
+                                  answer=payload))
+
+    if not turns and not confirm_turns:
+        turns.append(_turn("note", "Say the word — a question, an order, "
+                           "a draft, or just talk. I am listening."))
+
     if len(confirm_turns) == 1:
         turns.append(confirm_turns[0])
     elif confirm_turns:
