@@ -10,6 +10,33 @@ This is not a notification system. Notifications are one-way, templated and iden
 layer is a member of staff who happens to be software: it knows everyone, remembers what was
 said, starts conversations when it sees something, and answers when people write back.
 
+> **STATUS — mail runs on real Gmail (v2.0.0-beta.27, 2026-11-08).**
+> beta.26 built the engine below on an in-app mailbox; the owner rejected that
+> surface the same night ("nah bro not this mail, we need it to integrate with
+> gmail and send mails there we dont want this, its useless in here"), so
+> beta.27 keeps the engine and replaces the transport. **Gmail is THE
+> transport:** SMTP over TLS out, an IMAP poller in (plus a manual "check the
+> inbox now"), replies matched to their threads by Message-ID/References and
+> by the `[ZT:<thread id>]` subject reference, recorded exactly once, and
+> answered through the same governed reply machinery. The account and its App
+> Password are configured ONLY through the backend's environment —
+> `ZT_MAIL_ADDRESS`, `ZT_MAIL_APP_PASSWORD`, optional `ZT_MAIL_SENDER_NAME`
+> (default "ZeroTape"), `ZT_MAIL_POLL_SECONDS` (default 180) — never in code,
+> never in the repo, never in app settings. People and students carry an
+> email address on their record (Department Setup writes them; the seed
+> writes none): no address → held with "No email address for this person
+> yet."; Gmail unconfigured → everything holds with "Gmail is not connected
+> yet". A "send all test mail to" setting redirects all outgoing mail to one
+> inbox (intended recipient named at the top) for testing. The in-app mailbox
+> is removed; the console keeps oversight only — "Mail — what ZeroTape has
+> sent" (the tray, the switches, a read-only thread mirror for the Dean, the
+> Dean's Assistant and the Controller). Code: `backend/app/services/mail.py`.
+> **What remains for real sending: the owner puts a Gmail account + App
+> Password in the backend's `.env`** — everything up to that switch is built
+> and tested (against a fake-SMTP capture and canned email fixtures; no real
+> mail is sent from the build machine). Hosting and real logins remain the
+> rest of v3 (see Phasing).
+
 ## Principles (locked)
 
 1. **Personal, never templated.** The facts are fixed (real records); the words are written
@@ -58,7 +85,10 @@ said, starts conversations when it sees something, and answers when people write
 
 - **v3 (production):** the mail layer end-to-end — outbox, Gmail sending, two-way threads,
   per-person context packs and memory, caps/quiet hours/opt-out, audit receipts for mail.
-  Plus hosting + real logins (the rest of v3).
+  Plus hosting + real logins (the rest of v3). **The engine (beta.26) and the Gmail
+  transport (beta.27) are built; real sending switches on when the owner puts the
+  account + App Password in the backend's `.env`, and hosting + logins are the
+  remaining v3 steps.**
 - **v4 (calling):** texts and voice join the same layer (docs/CALLING_PLAN.md): the ladder
   (mail → text → call → call again), verified staff numbers, voice approve/reject/escalate —
   same memory, same rules, just more channels for staff.

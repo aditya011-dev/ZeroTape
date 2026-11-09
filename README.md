@@ -38,9 +38,9 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **203 pytest tests, all passing · 80 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.25** — the official frontend lives in `frontend/`:
-  an NYC-grade public front door (Ink & Signal identity, the exact final
+- **247 pytest tests, all passing · 93 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.27** — the official frontend lives in `frontend/`:
+  a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
   CC0) rendered as glowing scanlines that unravels into six ropes of long,
@@ -207,6 +207,96 @@ decision takes minutes, and can be proved later.
   PDF reading — and does the closest real thing instead. 223 pytest
   tests, all passing in both trees; frontend build green. NOT
   pushed: frames first, on the owner's word as usual.
+- **ZeroTape writes to people — the mail layer (beta.26, 2026-11-08).**
+  The owner's order the same evening ("do the stuff of email now")
+  builds the Communication Layer's mail engine, local first
+  (`backend/app/services/mail.py`, design in
+  `docs/COMMUNICATION_LAYER.md`). Mailboxes belong to person keys —
+  `student:<id>` and `person:<people id>` — the system's own person
+  ids, so a future login binds to the same key and the mailbox does
+  not move. Before anything is written, a context pack is assembled
+  per person (who they are, their point of view, what is pending
+  with them, past decisions about them, this thread's history), and
+  the writer composes from it under the scoped-grounding law: facts
+  fixed from the record, words new for every person, never one
+  template blasted to all; with no AI key, an honest set of
+  hand-written variants does the writing and the message record
+  says which one wrote it. ZeroTape always says it is ZeroTape.
+  **Initiators** start conversations when the system sees something:
+  a course crossing its failing line writes personally to its
+  teacher and supportively to the students slipping; a settled
+  decision writes to the people it touches; a deadline inside three
+  days reminds the student; an evidence pair crossing its line
+  writes to the teachers — evidence language only, never a verdict.
+  Every message waits in an **outbox tray** first: kill switch →
+  the person's own opt-out → quiet hours (21:00–08:00 UTC by
+  default) → a per-person daily cap (3 initiated messages; replies
+  are never capped) — a held message keeps its reason in plain
+  words and is retried when the settings change. **Replies are
+  two-way:** the person writes back in their mailbox; a yes/no
+  settles a waiting Centre confirmation; an action request walks
+  the governed Centre path with the replier's real authority (an
+  out-of-authority ask is refused in the thread, with the real
+  path, and nothing changes); a question is answered from the
+  record; a conversational reply is answered in the thread's own
+  context. Every send, hold and reply enters the hash chain
+  (`mail_sent` / `mail_held` / `mail_received`). Transports: the
+  local in-app mailbox, fully working; a Gmail seam — sender
+  address + credential reference configurable, sending stays OFF
+  and reports honestly — no real mail is sent in this build.
+  Console: a Mail page per role (More → Your mail, plus a
+  needs-you line on every home when mail waits), student privacy
+  pinned at the API (a student cannot open another's thread —
+  403), and the tray + switches as real oversight for the Dean,
+  the Dean's Assistant and the Controller. 242 pytest tests (19
+  new mail pins: initiation on real triggers with per-person
+  different texts, each tray check holding with its reason,
+  reply round-trips, the governed path and the refusal, privacy,
+  the honest Gmail seam, thread memory), all passing in both
+  trees; frontend build green. NOT pushed: frames first, on the
+  owner's word as usual.
+- **Mail runs on real Gmail — the in-app mailbox is gone (beta.27,
+  2026-11-08).** The owner rejected beta.26's mailbox the same
+  night: "nah bro not this mail, we need it to integrate with
+  gmail and send mails there we dont want this, its useless in
+  here." The engine stays exactly as built — context packs, the
+  fresh writer, the initiators, the tray discipline, the proof
+  chain, governed replies — what changes is where mail lives.
+  **Gmail is the transport:** sending is real SMTP over TLS to
+  Gmail from the ZeroTape account, and replies are read back from
+  the same inbox by an IMAP poller (a few minutes by default, plus
+  a "check the inbox now" trigger). The account and its App
+  Password are configured ONLY through the backend's environment
+  (`ZT_MAIL_ADDRESS`, `ZT_MAIL_APP_PASSWORD`, optional
+  `ZT_MAIL_SENDER_NAME`) — never in code, never in the repo, never
+  in app settings; settings report only whether the password is
+  set. Every subject carries its thread reference
+  (`[ZT:<thread id>]`) and every message its own Message-ID, so a
+  plain Gmail reply lands back on the right thread; inbound mail
+  is recorded exactly once (idempotent by Gmail id and
+  Message-ID), an unknown sender is chained as ignored and never
+  answered, a "stop" reply opts the person out, and the kill
+  switch pauses inbound answers too (replies still recorded).
+  People and students gain an **email address** on their record
+  (Department Setup writes them; the seed writes none) — mail to a
+  person with no address waits with the plain reason "No email
+  address for this person yet.", and with Gmail unconfigured
+  everything waits with "Gmail is not connected yet": nothing
+  pretends to be delivered. A **"send all test mail to"** setting
+  redirects every outgoing letter to one inbox with the intended
+  recipient named at the top, for testing. The in-app mailbox is
+  removed (the per-role Mail page, the reply box, the unread
+  knock, and beta.26's local transport with them); what remains
+  is oversight, labelled as what it is — **"Mail — what ZeroTape
+  has sent"**: the tray, the switches, and a read-only thread
+  mirror for the Dean, the Dean's Assistant and the Controller.
+  247 pytest tests (the mail suite rewritten around a fake-SMTP
+  capture and canned raw-email fixtures: the send itself,
+  header- and subject-matched replies processed exactly once,
+  the governed path by email, the refusal by email, both honest
+  holds, the redirect, the kill switch pausing answers), all
+  passing in both trees; frontend build green. NOT pushed:
+  frames first, on the owner's word as usual.
 - **Console (beta.17): seamless by design.** Every real-user view opened with
   one plain status line, then only what needs that person, a plain
   what's-happening feed, and a "what ZeroTape watches for you" strip — all
@@ -325,7 +415,7 @@ Auth locally: header `X-ZT-Role: student|teacher|mentor|assistant|dean|developer
 | `v1.0.0-ai-core` (tag) | ZeroTape.ai V1 — AI core/backend, Groq live |
 | `v1.5.0-backend-complete` | Backend feature-complete (Tier A + B) |
 | `v1.6.x-brain-level-up` | Brain measurement + strengthening (latest: v1.6.5) |
-| `v2.0.0-frontend` | **v2.0.0-beta.15** — front door (Developers section, B&W cut-out particle portraits, red accents) + Experience (NYC-replica strands, rope-built Z, exact logo) + the CONSOLE rebuilt in Ink & Signal with a semantic colour system (lime = good, amber = attention, rose = needs-you, blue = info), plain-words digest reports, Courses management, and Mentor = Teacher parity enforced in the backend (95 tests) — all in `frontend/`, wired to this API |
+| `v2.0.0-frontend` | **v2.0.0-beta.15** — front door (Developers section, B&W cut-out particle portraits, red accents) + Experience (fibre-strand world, rope-built Z, exact logo) + the CONSOLE rebuilt in Ink & Signal with a semantic colour system (lime = good, amber = attention, rose = needs-you, blue = info), plain-words digest reports, Courses management, and Mentor = Teacher parity enforced in the backend (95 tests) — all in `frontend/`, wired to this API |
 | `v3.0.0-deploy-ready` | *Future* — production: Postgres, real auth, CI/CD |
 | `v4.0.0-calling` | *Future* — staff-only calling, all safeguards passed |
 

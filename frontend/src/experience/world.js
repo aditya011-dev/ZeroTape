@@ -235,7 +235,7 @@ function buildStrandData(brain, W, H) {
       // calls landed segments as cross-stroke ticks whose dense core
       // stacked to white; a shared lane + an along-path span makes
       // every segment a short run tracing the letter, like the rope
-      // strands and the NYC letter's fibres). Spans that straddle a
+      // strands and the reference letter's fibres). Spans that straddle a
       // joint simply bend around it, following the path.
       const zs = rand()
       const zLane = (rand() + rand() - 1) * 0.088 * zl.s * zTaper(zs, 0.088 * zl.s)
@@ -277,7 +277,7 @@ function buildStrandData(brain, W, H) {
 
   // -- rope fibres: long loose strands around each rope's
   // centreline. Three layers (counts from beta.9; beta.10 loosened
-  // them toward the NYC close-up): main strands on a long pitch, a
+  // them toward the reference close-up): main strands on a long pitch, a
   // finer counter-drift layer, and wide slow FLOW strands. Every
   // strand additionally sways across its neighbours and breathes
   // radially (see addWrapLayer), so the rope reads as separate
@@ -300,7 +300,7 @@ function buildStrandData(brain, W, H) {
       const anchor = anchorFor(i, 0.09)
       const rc = ROPE_COLORS[i]
       // per-strand brightness variance — no two strands alike; the
-      // range now reaches well DOWN (beta.10): in the NYC reference
+      // range now reaches well DOWN (beta.10): in the reference study
       // most strands are dim and only a few burn bright
       const vm = colMul * (0.5 + rand() * 0.8)
       const col = [rc[0] * vm, rc[1] * vm, rc[2] * vm]
@@ -320,7 +320,7 @@ function buildStrandData(brain, W, H) {
       // of the Z path that its stations will TRACE in order, in a
       // fixed lane across the bundle at a fixed depth — the letter
       // is built from rope strands flowing along the strokes (the
-      // NYC U construction), with frayed tips (station loop below)
+      // the reference letter construction), with frayed tips (station loop below)
       const zSpan = 0.13 + rand() * 0.11
       const zStart = rand() * (1 - zSpan)
       // beta.10 fix: flatten the lane distribution a touch (same max
@@ -745,7 +745,7 @@ void main() {
     // broad travelling shimmer shared by the whole rope — kept
     // faint in beta.10 so individual strands stay separate
     bright += pow(0.5 + 0.5 * sin(aData.w * 30.0 - uTime * 2.3 + rope * 2.1), 8.0) * 0.05 * u;
-    // per-strand light pulses — the NYC signature: a bright dash
+    // per-strand light pulses — the signature move: a bright dash
     // racing along ONE strand, every strand on its own phase and
     // speed (aMisc is the strand's seed; 0 = no pulse). Rope fibres
     // only (along >= 0); they wake as the brain unravels (× u).
@@ -793,7 +793,7 @@ void main() {
       // strand, and run the dense brain-material filler (aData.z
       // < 0) much dimmer than the rope strands that trace the
       // strokes — green strands stay countable across the full
-      // stroke width, like the NYC letter. The draw-head flash is
+      // stroke width, like the reference letter. The draw-head flash is
       // tamed to a shimmer so the pen front never blows out either.
       float zVar = 0.8 + 0.4 * fract(aData.x * 7.31 + aZS * 3.7);
       float zPop = mix(0.34, 1.0, step(-0.5, aData.z));
@@ -844,7 +844,7 @@ void main() {
       // as individual fibres, not a soft halo (glow stays in the lines)
       ps *= 1.0 - 0.44 * step(aData.z, -0.5) * (1.0 - u);
       // beta.10: rope fibres shed their soft glow dots as they form —
-      // thin lines carry the rope now, not haloes (the NYC darkness
+      // thin lines carry the rope now, not haloes (the darkness
       // between strands lives here as much as in the geometry)
       if (aData.z > -0.5) ps *= mix(1.0, 0.5, u);
       // beta.10 fix: in the letter the points pass piles soft glow

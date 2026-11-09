@@ -110,6 +110,7 @@ export default function DepartmentSetup() {
           <CeilingsSection dept={dept} act={act} />
           <ClassesSection dept={dept} mentors={mentors} act={act} />
           <PeopleSection dept={dept} act={act} />
+          <StudentsSection dept={dept} act={act} />
           <SubjectsSection dept={dept} teachers={teachers} mentors={mentors} act={act} />
           <NewDepartment act={act} load={load} />
         </div>
@@ -216,33 +217,112 @@ function ClassesSection({ dept, mentors, act }) {
   )
 }
 
+// One row's email address, written down inline (beta.27): the
+// address ZeroTape's letters go to, and the address its replies are
+// matched by. Empty means no address yet — mail for that person
+// waits in the tray and says why.
+function EmailField({ value, onSave, label }) {
+  const [text, setText] = useState(value || '')
+  useEffect(() => { setText(value || '') }, [value])
+  const dirty = text.trim() !== (value || '')
+  return (
+    <span className="flex items-center gap-2">
+      <input value={text} onChange={(e) => setText(e.target.value)}
+        placeholder="No email address yet" aria-label={label}
+        className="w-56 rounded-md border border-line bg-ink px-2.5 py-1.5 text-[13px] text-slate-100 outline-none focus:border-zt-cyan/60" />
+      <button type="button" disabled={!dirty}
+        onClick={() => onSave(text.trim())}
+        className="rounded-full border border-line px-3 py-1.5 text-[12.5px] font-medium text-slate-200 transition hover:text-slate-50 disabled:opacity-40">
+        Save
+      </button>
+    </span>
+  )
+}
+
 function PeopleSection({ dept, act }) {
   const [name, setName] = useState('')
   const [role, setRole] = useState('teacher')
+  const [email, setEmail] = useState('')
   return (
     <section aria-label="People">
       <SectionHead kicker="People" title="Who works in this department." />
-      <ul className="max-w-[760px] divide-y divide-line/70">
+      <p className="mb-2 max-w-[640px] text-[14px] leading-relaxed text-slate-500">
+        The email address is where ZeroTape writes to each person — and the address their
+        replies are recognised by. A person with no address written down is not written to;
+        their letters wait in the tray and say why.
+      </p>
+      <ul className="max-w-[860px] divide-y divide-line/70">
         {(dept.people || []).map((p) => (
-          <li key={p.id} className="flex items-baseline gap-3 py-3">
-            <span className="min-w-0 flex-1 text-[15.5px] text-slate-100">{p.name}</span>
-            <span className="text-[13px] text-slate-500">{roleWord(p.role)}</span>
+          <li key={p.id} className="flex flex-wrap items-center gap-3 py-3">
+            <span className="min-w-[180px] flex-1">
+              <span className="block text-[15.5px] text-slate-100">{p.name}</span>
+              <span className="block text-[13px] text-slate-500">{roleWord(p.role)}</span>
+            </span>
+            <EmailField value={p.email} label={`Email address for ${p.name}`}
+              onSave={(addr) => act(api.patch(`/departments/${dept.id}/people/${p.id}`, { email: addr || null }),
+                addr ? `${p.name}'s email address is saved.` : `${p.name}'s email address is cleared.`)} />
           </li>
         ))}
       </ul>
-      <div className="mt-5 flex max-w-[760px] flex-wrap items-center gap-3">
+      <div className="mt-5 flex max-w-[860px] flex-wrap items-center gap-3">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A person's name"
-          className="min-w-[200px] flex-1 rounded-md border border-line bg-ink px-3 py-2.5 text-[14.5px] text-slate-100 outline-none focus:border-zt-cyan/60" />
+          className="min-w-[180px] flex-1 rounded-md border border-line bg-ink px-3 py-2.5 text-[14.5px] text-slate-100 outline-none focus:border-zt-cyan/60" />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Their email address (can wait)"
+          className="min-w-[180px] flex-1 rounded-md border border-line bg-ink px-3 py-2.5 text-[14.5px] text-slate-100 outline-none focus:border-zt-cyan/60" />
         <select value={role} onChange={(e) => setRole(e.target.value)}
           className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-2 text-[13.5px] text-slate-100 outline-none focus:border-zt-cyan/60">
           {PEOPLE_ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <button type="button" disabled={!name.trim()}
-          onClick={() => { act(api.post(`/departments/${dept.id}/people`, { name, role }), 'The person is added.'); setName('') }}
+          onClick={() => { act(api.post(`/departments/${dept.id}/people`, { name, role, email: email.trim() || null }), 'The person is added.'); setName(''); setEmail('') }}
           className="rounded-full border border-zt-teal/50 px-4 py-2 text-[13.5px] font-semibold text-zt-teal transition hover:bg-zt-teal/10 disabled:opacity-40">
           Add the person
         </button>
       </div>
+    </section>
+  )
+}
+
+function StudentsSection({ dept, act }) {
+  const [students, setStudents] = useState(null)
+  useEffect(() => {
+    let live = true
+    api.get('/students')
+      .then((rows) => { if (live) setStudents(Array.isArray(rows) ? rows : []) })
+      .catch(() => { if (live) setStudents([]) })
+    return () => { live = false }
+  }, [])
+  const classIds = new Set((dept.classes || []).map((c) => c.id))
+  const mine = (students || []).filter((s) => classIds.has(s.class_id))
+  return (
+    <section aria-label="Students and their email addresses">
+      <SectionHead kicker="Students" title="The students in this department's classes." tone="text-zt-cyan" />
+      <p className="mb-2 max-w-[640px] text-[14px] leading-relaxed text-slate-500">
+        Students are written to by email and text message — never by phone call. The address
+        here is the one ZeroTape uses, and the one their replies are recognised by.
+      </p>
+      {students === null ? (
+        <p className="text-[14.5px] text-slate-400">Reading the students…</p>
+      ) : mine.length === 0 ? (
+        <p className="text-[14.5px] text-slate-400">No students are in this department's classes yet.</p>
+      ) : (
+        <ul className="max-w-[860px] divide-y divide-line/70">
+          {mine.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center gap-3 py-3">
+              <span className="min-w-[180px] flex-1">
+                <span className="block text-[15.5px] text-slate-100">{s.alias}</span>
+                <span className="block text-[13px] text-slate-500">{s.cohort}</span>
+              </span>
+              <EmailField value={s.email} label={`Email address for ${s.alias}`}
+                onSave={async (addr) => {
+                  await act(api.patch(`/students/${s.id}/email`, { email: addr || null }),
+                    addr ? `${s.alias}'s email address is saved.` : `${s.alias}'s email address is cleared.`)
+                  setStudents((rows) => (rows || []).map((r) => (r.id === s.id ? { ...r, email: addr || null } : r)))
+                }} />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

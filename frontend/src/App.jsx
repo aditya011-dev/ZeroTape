@@ -9,6 +9,7 @@ import { todayLine } from './convo/sentences'
 import { StatusRow } from './convo/ShellBits'
 import Home from './views/Home'
 import DecisionsPage from './views/DecisionsPage'
+import MailPage from './views/MailPage'
 import CoursesPage from './views/CoursesPage'
 import CoursePage from './views/CoursePage'
 import MorePage from './views/MorePage'
@@ -249,6 +250,7 @@ function ConsoleApp({ onHome }) {
             <div key={`${effective.name}:${effective.id || ''}`} className="cv-page">
             {effective.name === 'home' && <Home />}
             {effective.name === 'decisions' && <DecisionsPage />}
+            {effective.name === 'mail' && <MailPage />}
             {effective.name === 'courses' && <CoursesPage />}
             {effective.name === 'course' && <CoursePage key={effective.id} courseId={effective.id} />}
             {effective.name === 'rules' && <RuleBook />}

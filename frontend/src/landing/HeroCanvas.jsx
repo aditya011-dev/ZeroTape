@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 // drifting slowly across the dark. The strands are quadratic curves; each
 // particle rides its strand, wobbling gently. The cursor is a light
 // source: particles near it brighten and lean with its movement, the way
-// a visitor "wakes" the swarm by moving (the NYC brain pattern, kept
+// a visitor "wakes" the swarm by moving (our own brain pattern, kept
 // quiet and premium — sparse, slow, rationed lime).
 //
 // Care: DPR-aware (capped at 2), ~300 particles maximum, pauses when the

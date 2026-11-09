@@ -106,8 +106,8 @@ feedback, opt-out — then `POST /demo/reset` restored the clean seed.
 ## Phase B (next, after Aditya's go)
 
 Phase A (this build) = complete basic draft of ALL features, tested
-against the brain. Phase B elevates the design to the notyourcollege.com
-level: a public front door / experience landing in that editorial
+against the brain. Phase B elevates the design to our own top
+reference level: a public front door / experience landing in that editorial
 language, powered by live backend data, and the same design system
 applied clarity-first across the six dashboards. No visual redesign is
 part of Milestone 2.

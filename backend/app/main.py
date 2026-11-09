@@ -2,8 +2,16 @@
 Run: uvicorn app.main:app --port 8000  ->  interactive docs at /docs
 Persistence: SQLite (ZT_DB_PATH). AI: LocalDeterministicProvider (Bedrock stub disabled).
 Students are contacted by email and text message, never by phone call
-(owner decision 2026-11-05); sending itself is a production (v3) layer —
-there is deliberately no call code in V1.
+(owner decision 2026-11-05). The mail layer (beta.26 engine, beta.27
+transport, app/services/mail.py) runs on real Gmail: SMTP out, an
+IMAP poller in, replies matched to their threads and answered
+through the same governed paths as the Centre. The account and its
+App Password live only in the backend's environment; until they
+are set, everything waits in the tray with the plain reason
+"Gmail is not connected yet". The in-app mailbox of beta.26 is
+gone — the mail screens that remain are an oversight mirror for
+the Dean, the Dean's Assistant and the controller.
+There is deliberately no call code yet (calls are v4, staff only).
 """
 from __future__ import annotations
 import base64, os, tempfile, uuid, asyncio
@@ -25,6 +33,7 @@ from .services import directives as directives_service
 from .services import departments as departments_service, deadlines as deadlines_service
 from .services import reportcard as reportcard_service, shield as shield_service, learning as learning_service
 from .services import centre as centre_service
+from .services import mail as mail_service
 from .services.twin import simulate as twin_simulate
 
 APP_VERSION = "1.6.0-brain-level-up"
@@ -54,6 +63,13 @@ def _startup():
         pass
     try:
         policy_compiler.sync_live_policy()
+    except Exception:
+        pass
+    try:
+        # The Gmail inbox watcher (beta.27): a quiet daemon thread.
+        # While Gmail is unconfigured each cycle returns at once;
+        # a failed cycle never takes the app down.
+        mail_service.start_poller()
     except Exception:
         pass
 
@@ -429,6 +445,8 @@ def _student_loads() -> list[dict]:
         weight = min(100.0, sum(d["weight_pct"] for d in in7))
         load = cognitive_load(len(in7), weight, s["grade_drop_pct"])
         out.append({"id": s["id"], "alias": s["alias"], "cohort": s["cohort"], "modules": db.jload(s["modules"], []),
+                    "email": (s["email"] if "email" in s.keys() else None),
+                    "class_id": (s["class_id"] if "class_id" in s.keys() else None),
                     "grade_drop_pct": s["grade_drop_pct"], "deadlines_7d": len(in7), "load": load,
                     "deadlines": [{"id": d["id"], "module": d["module"], "title": d["title"], "due_date": d["due_date"], "weight_pct": d["weight_pct"]} for d in sorted(ds, key=lambda x: x["due_date"])]})
     return out
@@ -571,7 +589,7 @@ def create_module(body: ModuleIn, x_zt_role: str | None = Header(default=None)):
         # A named teacher becomes the subject's teacher in the setup too.
         if body.teacher:
             tid = f"teacher-{code.lower()}"
-            c.execute("INSERT OR IGNORE INTO people VALUES(?,?,?,?)",
+            c.execute("INSERT OR IGNORE INTO people(id,name,role,department_id) VALUES(?,?,?,?)",
                       (tid, body.teacher, "teacher", dept_id))
             c.execute("INSERT OR IGNORE INTO subject_teachers VALUES(?,?)", (code, tid))
         r = c.execute("SELECT * FROM modules WHERE id=?", (code,)).fetchone()
@@ -679,6 +697,17 @@ def student_notes_list(sid: str, x_zt_role: str | None = Header(default=None),
                          (sid,)).fetchall()
     return [_note_dict(r) for r in rows]
 
+def _clean_email(value: str | None) -> str | None:
+    """A written-down email address, cleaned: empty clears it; a
+    value that is not an address is refused in plain words."""
+    import re as _re
+    addr = (value or "").strip()
+    if not addr:
+        return None
+    if not _re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", addr):
+        raise HTTPException(422, "that does not look like an email address")
+    return addr
+
 # ---------------- department setup (v2.0.0-beta.22, Part C v1) ----------------
 # Each department has its own Dean, and the Dean sets THEIR department
 # up: name, classes, people, subjects, ceilings. One department per
@@ -687,7 +716,9 @@ class DepartmentIn(BaseModel): name: str
 class DepartmentPatch(BaseModel): name: str | None = None
 class ClassIn(BaseModel): name: str; pathway: str | None = None; mentor_id: str | None = None
 class ClassPatch(BaseModel): name: str | None = None; pathway: str | None = None; mentor_id: str | None = None
-class PersonIn(BaseModel): name: str; role: str = "teacher"
+class PersonIn(BaseModel): name: str; role: str = "teacher"; email: str | None = None
+class PersonEmailIn(BaseModel): email: str | None = None
+class EmailIn(BaseModel): email: str | None = None
 class SubjectTeacherIn(BaseModel): teacher_id: str | None = None; mentor_id: str | None = None
 class CeilingsIn(BaseModel): ceilings: dict = {}
 
@@ -710,7 +741,7 @@ def department_create(body: DepartmentIn, x_zt_role: str | None = Header(default
     did = f"dept-{uuid.uuid4().hex[:6]}"
     with db.conn() as c:
         c.execute("INSERT INTO departments VALUES(?,?,?,?)", (did, body.name.strip(), role, db.now()))
-        c.execute("INSERT INTO people VALUES(?,?,?,?)",
+        c.execute("INSERT INTO people(id,name,role,department_id) VALUES(?,?,?,?)",
                   (f"dean-{did}", "The Dean", "dean", did))
         for key, value in (("max_extension_days", 7), ("ta_budget_cap", 1), ("ta_max_weeks", 6)):
             c.execute("INSERT INTO department_policy VALUES(?,?,?)", (did, key, db.jdump(value)))
@@ -770,14 +801,51 @@ def department_person_add(did: str, body: PersonIn, x_zt_role: str | None = Head
     person_role = (body.role or "teacher").strip().lower()
     if person_role not in {"teacher", "mentor", "dean", "assistant"}:
         raise HTTPException(422, "a person's part must be teacher, mentor, dean, or the Dean's Assistant")
+    addr = _clean_email(body.email)
     pid = f"person-{uuid.uuid4().hex[:6]}"
     with db.conn() as c:
         if not c.execute("SELECT id FROM departments WHERE id=?", (did,)).fetchone():
             raise HTTPException(404, "department not found")
-        c.execute("INSERT INTO people VALUES(?,?,?,?)", (pid, body.name.strip(), person_role, did))
+        c.execute("INSERT INTO people(id,name,role,department_id) VALUES(?,?,?,?)", (pid, body.name.strip(), person_role, did))
+        if addr:
+            c.execute("UPDATE people SET email=? WHERE id=?", (addr, pid))
     db.audit_append({"kind": "department_person_added", "department_id": did, "person_id": pid,
-                     "name": body.name.strip(), "person_role": person_role, "by_role": role})
+                     "name": body.name.strip(), "person_role": person_role,
+                     "email_set": bool(addr), "by_role": role})
+    if addr:
+        mail_service.flush_outbox()
     return departments_service.get_department(did)
+
+@app.patch("/departments/{did}/people/{pid}")
+def department_person_email(did: str, pid: str, body: PersonEmailIn,
+                            x_zt_role: str | None = Header(default=None)):
+    """Write down (or clear) a person's email address — the address
+    ZeroTape's Gmail letters go to, and the address its replies are
+    matched by. Dean only: Department Setup is the Dean's page."""
+    role = require(x_zt_role, {"dean"}, "write down a person's email address")
+    addr = _clean_email(body.email)
+    with db.conn() as c:
+        p = c.execute("SELECT * FROM people WHERE id=? AND department_id=?", (pid, did)).fetchone()
+        if not p: raise HTTPException(404, "person not found in this department")
+        c.execute("UPDATE people SET email=? WHERE id=?", (addr, pid))
+    db.audit_append({"kind": "person_email_updated", "department_id": did, "person_id": pid,
+                     "name": p["name"], "email_set": bool(addr), "by_role": role})
+    mail_service.flush_outbox()
+    return departments_service.get_department(did)
+
+@app.patch("/students/{sid}/email")
+def student_email(sid: str, body: EmailIn, x_zt_role: str | None = Header(default=None)):
+    """Write down (or clear) a student's email address."""
+    role = require(x_zt_role, STAFF, "write down a student's email address")
+    addr = _clean_email(body.email)
+    with db.conn() as c:
+        s = c.execute("SELECT id FROM students WHERE id=?", (sid,)).fetchone()
+        if not s: raise HTTPException(404, "student not found")
+        c.execute("UPDATE students SET email=? WHERE id=?", (addr, sid))
+    db.audit_append({"kind": "student_email_updated", "student_id": sid,
+                     "email_set": bool(addr), "by_role": role})
+    mail_service.flush_outbox()
+    return {"student_id": sid, "email": addr}
 
 @app.patch("/departments/{did}/subjects/{mid}")
 def department_subject_people(did: str, mid: str, body: SubjectTeacherIn,
@@ -1108,6 +1176,98 @@ def centre_confirm(body: CentrePendingIn, x_zt_role: str | None = Header(default
 def centre_cancel(body: CentrePendingIn, x_zt_role: str | None = Header(default=None)):
     role = require(x_zt_role, ALL, "cancel a Centre action")
     return centre_service.cancel(body.pending, role=role)
+
+# ---------------- mail (Communication Layer engine beta.26, Gmail transport beta.27) ----------------
+# ZeroTape writes to people itself: per-person context packs, a
+# fresh-written letter for every person and moment, initiators that
+# write when something happens, a discipline tray (kill switch,
+# opt-out, quiet hours, daily cap), and replies that walk the
+# Centre's governed paths with the replier's own authority. Every
+# exchange is in the proof chain. Delivery is REAL Gmail — SMTP
+# out, an IMAP poller in — configured only through the backend's
+# environment. The in-app mailbox of beta.26 is gone: people read
+# and answer in their own email. What stays in the app is
+# oversight: the tray and a read-only thread mirror for the Dean,
+# the Dean's Assistant and the controller.
+class MailSettingsIn(BaseModel):
+    kill_switch: bool | None = None; daily_cap: int | None = None
+    quiet_start: int | None = None; quiet_end: int | None = None
+    test_redirect: str | None = None
+class MailOptOutIn(BaseModel): on: bool = True; person_key: str | None = None
+
+@app.get("/mail/threads")
+def mail_threads(x_zt_role: str | None = Header(default=None)):
+    """The oversight mirror: every thread ZeroTape has opened with
+    anyone — what was sent, what came back, what is held and why.
+    Oversight only; people's mail lives in their email inbox."""
+    require(x_zt_role, {"dean", "assistant", "developer"},
+            "the record of what ZeroTape has sent")
+    return {"threads": mail_service.list_all_threads()}
+
+@app.get("/mail/threads/{tid}")
+def mail_thread(tid: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean", "assistant", "developer"},
+            "the record of what ZeroTape has sent")
+    thread = mail_service._thread_row(tid)
+    if thread is None:
+        raise HTTPException(404, "mail thread not found")
+    return mail_service.thread_view(thread)
+
+@app.post("/mail/check")
+def mail_check(x_zt_role: str | None = Header(default=None)):
+    """Run the watchers once: anything ZeroTape has seen that a person
+    should hear about is written to them and put through the tray."""
+    require(x_zt_role, {"dean", "assistant", "developer"}, "run the mail watchers")
+    return mail_service.run_initiators()
+
+@app.post("/mail/inbox/check")
+def mail_inbox_check(x_zt_role: str | None = Header(default=None)):
+    """Check the Gmail inbox now: fetch new replies, record them on
+    their threads, and answer what is waiting. The background
+    poller does the same on its own interval; oversight only."""
+    require(x_zt_role, {"dean", "assistant", "developer"}, "check the mail inbox")
+    return mail_service.poll_inbox()
+
+@app.get("/mail/outbox")
+def mail_outbox(x_zt_role: str | None = Header(default=None)):
+    """Oversight: everything in the tray — sent, queued or held, and
+    in plain words why anything is held."""
+    require(x_zt_role, {"dean", "assistant", "developer"}, "the mail outbox")
+    return {"outbox": mail_service.outbox_view(),
+            "settings": mail_service.get_settings()}
+
+@app.get("/mail/settings")
+def mail_settings(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean", "assistant", "developer"}, "the mail settings")
+    return mail_service.get_settings()
+
+@app.put("/mail/settings")
+def mail_settings_put(body: MailSettingsIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean", "assistant", "developer"}, "change the mail settings")
+    return mail_service.update_settings(body.model_dump(), by_role=role)
+
+@app.post("/mail/opt-out")
+def mail_opt_out(body: MailOptOutIn, x_zt_role: str | None = Header(default=None),
+                 x_zt_student_id: str | None = Header(default=None)):
+    """Ask ZeroTape to stop writing to you (or let it write again).
+    A person can only change their OWN setting."""
+    role = require(x_zt_role, ALL, "change your mail opt-out")
+    keys = mail_service.viewer_keys(role, x_zt_student_id)
+    key = body.person_key or mail_service.primary_key(role, x_zt_student_id)
+    if key is None or key not in keys:
+        raise HTTPException(403, "You can only change your own mail setting")
+    mail_service.set_opt_out(key, body.on, by_role=role)
+    return {"person_key": key, "person": mail_service.display_name(key),
+            "opted_out": body.on}
+
+@app.get("/mail/opt-out")
+def mail_opt_out_state(x_zt_role: str | None = Header(default=None),
+                       x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "your mail opt-out state")
+    keys = mail_service.viewer_keys(role, x_zt_student_id)
+    opted = mail_service.opted_out_keys()
+    return {"opted_out": sorted(k for k in keys if k in opted),
+            "mailboxes": sorted(keys)}
 
 # ---------------- feedback ----------------
 @app.post("/feedback")

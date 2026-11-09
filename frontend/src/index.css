@@ -31,7 +31,7 @@ body {
 /* ===== Front door (landing) — all classes are fd- prefixed and only used
    by src/landing/*, so nothing here can leak into the console. ===== */
 
-/* Scroll reveal: fade + rise, once, then settle (NYC pattern). */
+/* Scroll reveal: fade + rise, once, then settle (our pattern). */
 .fd-reveal {
   opacity: 0;
   transform: translateY(28px);

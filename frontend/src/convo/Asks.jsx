@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, getRole } from '../api'
+import { useApi } from '../hooks'
 import { useNav } from './nav'
 import { Chip, Chips } from './Thread'
 import { AskTurn, DeanQuote, PairViz } from './ShellBits'
@@ -241,6 +242,10 @@ export function FeedbackAsk({ item: f, onAnswered }) {
 
 // Work that looked alike, waiting for a person's decision — the
 // decision itself happens on the Check work page, never here.
+// (beta.27 removed the beta.26 mail knock from the homes: people's
+// mail arrives in their own email inbox now, so there is nothing
+// in-app to knock about. Oversight roles see the tray from More.)
+
 export function EvidenceAsk({ job: j }) {
   const { go } = useNav()
   return (

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Flag,
   Globe,
+  Mail,
   PencilLine,
   Receipt,
   Repeat,
@@ -83,6 +84,9 @@ export default function MoreMenu({ onHome, onSwitchRole }) {
   const openJobs = (Array.isArray(jobsQ.data) ? jobsQ.data : []).filter(
     (j) => j.status === 'open' && !j.disposition,
   ).length
+  const isOversight = role === 'dean' || role === 'assistant' || role === 'developer'
+  const mailQ = useApi(isOversight ? '/mail/outbox' : null)
+  const heldMail = (mailQ.data?.outbox || []).filter((r) => r.status === 'held').length
 
   let d = 0
   const next = () => (d += 0.04)
@@ -91,6 +95,19 @@ export default function MoreMenu({ onHome, onSwitchRole }) {
     <div>
       <PageHead title="More" note={ROLE_LABELS[role]} />
       <div className="sh-sheet">
+        {isOversight && (
+          <>
+            <Group>Mail</Group>
+            <Row
+              icon={Mail}
+              title="Mail — what ZeroTape has sent"
+              desc="Every letter sent by email, the replies that came back, and what is waiting. People's own mail lives in their email inbox."
+              badge={heldMail > 0 ? `${heldMail} waiting` : null}
+              onClick={() => go({ name: 'mail' })}
+              delay={next()}
+            />
+          </>
+        )}
         <Group>The record</Group>
         <Row
           icon={BookOpen}

@@ -145,19 +145,64 @@
   audit-chained action (real email still arrives in v3). Governed
   paths untouched. **223 tests passing.** Built and framed; pushes
   on the owner's word.
+- **The mail layer — v2.0.0-beta.26** (8 Nov): the Communication
+  Layer's email engine, built local-first on the owner's order
+  ("do the stuff of email now"). Per-person mailboxes keyed to the
+  system's own person ids (a future login binds to the same key);
+  context packs + a writer under scoped grounding (facts fixed,
+  words new per person; an honest hand-written floor with no key,
+  and the record says which wrote it); initiators for a course
+  crossing its line (teacher + slipping students), settled
+  decisions, near deadlines and evidence pairs (evidence language
+  only); an outbox tray checking kill switch → opt-out → quiet
+  hours → daily cap before anything sends, held mail keeping its
+  plain-words reason; two-way replies that answer in context and
+  route action requests through the Centre with the replier's real
+  authority; every exchange in the hash chain. Transports: the
+  in-app mailbox (working) + a Gmail seam that stays OFF and says
+  so — no real mail is sent. Console Mail page + home knock +
+  tray oversight. **242 tests passing.** Built and framed; pushes
+  on the owner's word.
+- **Mail on real Gmail — v2.0.0-beta.27** (8 Nov): the owner
+  rejected beta.26's in-app mailbox ("nah bro not this mail, we
+  need it to integrate with gmail and send mails there we dont
+  want this, its useless in here"), so the engine now delivers
+  through Gmail itself: SMTP over TLS out, an IMAP poller in,
+  replies matched to their threads (Message-ID/References, then
+  the `[ZT:<thread id>]` subject reference) and answered through
+  the same governed paths; idempotent inbound; unknown senders
+  ignored; "stop" opts out; the kill switch pauses answers too.
+  The account + App Password live ONLY in the backend's
+  environment (`ZT_MAIL_ADDRESS`, `ZT_MAIL_APP_PASSWORD`,
+  optional `ZT_MAIL_SENDER_NAME`). People and students gained an
+  email address on their record (Department Setup writes them);
+  no address → held ("No email address for this person yet.");
+  Gmail unconfigured → held ("Gmail is not connected yet"). A
+  "send all test mail to" setting redirects all mail to one inbox
+  for testing. The in-app mailbox is removed; the console keeps
+  the oversight mirror ("Mail — what ZeroTape has sent").
+  **247 tests passing.** Built and framed; pushes on the owner's
+  word.
 
 ## Next
 
-1. **Production — v3.0.0 (current focus).** The complete local system
+1. **Production — v3.0.0 (underway).** The complete local system
    (backend + frontend + website + console) is built through
-   v2.0.0-beta.25 — the beta.22 + beta.23 + beta.24 bundle shipped
-   2026-11-08 (commit `9610192`); beta.25 is built and framed,
-   awaiting the owner's verdict. Next: make it real — **real email sending via Gmail**
-   (today notifications are recorded, not sent), **hosting** so the system
-   runs 24/7 on the internet instead of one laptop, and **real logins**
-   (replacing the `X-ZT-Role` demo header). Any API change = update
-   `api-contract.md` + `decisions.md` first. Then **v4.0.0 staff-only
-   calling** (see Later).
+   v2.0.0-beta.27 — the beta.22 + beta.23 + beta.24 bundle shipped
+   2026-11-08 (commit `9610192`); beta.25 shipped the same day
+   (commit `711b4ca`); beta.26 (the mail engine) was superseded by
+   beta.27 (the same engine on real Gmail) the same night, on the
+   owner's rejection of the in-app mailbox. What remains of v3:
+   **switching real sending on** (the owner puts a Gmail account
+   + App Password in the backend's `.env` — `ZT_MAIL_ADDRESS` and
+   `ZT_MAIL_APP_PASSWORD`; a fresh ZeroTape Gmail or the
+   university domain is his pick), **hosting** so the system runs 24/7 on the
+   internet instead of one laptop, and **real logins** (replacing
+   the `X-ZT-Role` demo header — the ecosystem layer, the last
+   step: Google sign-in + role keys, the Dean's setup, hard-isolated
+   dashboards; vision in `~/workspace/zerotape-design/REAL_ECOSYSTEM.md`).
+   Any API change = update `api-contract.md` + `decisions.md`
+   first. Then **v4.0.0 staff-only calling** (see Later).
 2. **Optional live-fire check** — one paraphrase contract with the Second
    Referee on: expect REJECTED with no `second_referee_unavailable` event in
    `GET /telemetry/recent` (health already proves the config; this proves a
@@ -183,7 +228,8 @@
 - **Part 4 — staff-only calling (v4.0.0):** per `docs/CALLING_PLAN.md` —
   outbound nudges + inbound decision calls for staff role-holders, with the
   Escalation Ladder (email → SMS → call, disclosed upfront at consent).
-  **Students are never called or messaged — email only, always.**
+  **Students are never called — they get email and text messages only**
+  (the owner's channel rule, 2026-11-05).
 - **Public launch** only when backend + frontend + website + calling are all
   ready — gates in `docs/GITHUB_AND_LAUNCH_PLAN.md` (proper public README,
   LICENSE, security pass, key-history check).

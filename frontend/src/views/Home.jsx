@@ -767,6 +767,7 @@ function StudentHome() {
           />
         )}
 
+
         {t && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
         <Thread

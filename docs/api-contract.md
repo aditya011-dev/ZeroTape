@@ -118,13 +118,71 @@ response additionally carries `notes_on_record`.
 | PATCH /departments/{id} {name} | Rename a department | dean |
 | POST /departments/{id}/classes {name, pathway?, mentor_id?} | Add a class | dean |
 | PATCH /departments/{id}/classes/{cid} {name?, pathway?, mentor_id?} | Edit a class / set its mentor | dean |
-| POST /departments/{id}/people {name, role} | Add a person (teacher\|mentor\|dean\|assistant) | dean |
+| POST /departments/{id}/people {name, role, email?} | Add a person (teacher\|mentor\|dean\|assistant), optionally with their email address | dean |
+| PATCH /departments/{id}/people/{pid} {email} | Write down (or clear) a person's email address | dean |
 | PATCH /departments/{id}/subjects/{code} {teacher_id?, mentor_id?} | Set who teaches a subject | dean, teacher, mentor |
 | PUT /departments/{id}/policy {ceilings: {max_extension_days?, ta_budget_cap?, ta_max_weeks?}} | Set the department's limits | dean |
 
 Every write above is audit-chained. An approved (COMMITTED) extension contract
 moves the student's earliest upcoming deadline in that subject by the approved
 days — exactly once per contract (`extension_applied` audit record is the guard).
+
+## Mail — the Communication Layer (engine v2.0.0-beta.26; Gmail transport v2.0.0-beta.27, 2026-11-08)
+Threads are keyed to person keys (`student:<id>`, `person:<people id>`).
+ZeroTape's messages are composed per person from a context pack (facts fixed,
+words new); each message records its `writer` (`ai` | `floor` | `centre`) and
+its `transport` (`gmail`). **Delivery is real Gmail** (beta.27; the beta.26
+in-app mailbox was removed on the owner's word): sending is SMTP over TLS
+from the ZeroTape Gmail account, configured ONLY through the backend's
+environment — `ZT_MAIL_ADDRESS`, `ZT_MAIL_APP_PASSWORD` (an App Password),
+optional `ZT_MAIL_SENDER_NAME` (default `ZeroTape`) and
+`ZT_MAIL_POLL_SECONDS` (default 180). No credential is stored in the
+database, the app settings, or the code; settings report only whether the
+password is set. Every outgoing subject carries the thread reference
+`[ZT:<thread id>]` and every message its own Message-ID, so a plain Gmail
+reply comes home to the right thread. A background IMAP poller (plus the
+manual check below) fetches new mail, matches it to its thread
+(In-Reply-To/References first, then the subject reference, then the
+person's latest open thread), records it once (idempotent by Gmail id and
+Message-ID), and answers it through the same reply machinery: in-context
+answers, action requests through the Centre with the replier's own
+authority, yes/no settling a waiting confirmation, and a "stop" reply
+opting the person out. An unknown sender is recorded as ignored and never
+answered. Every send passes the outbox tray — kill switch → opt-out →
+quiet hours → daily cap (initiated mail only; replies are never capped) —
+and a held message keeps its plain-words reason. The kill switch also
+pauses inbound answers (replies are still recorded). Two further holds:
+Gmail not configured → "Gmail is not connected yet"; the person has no
+address written down → "No email address for this person yet." The
+`test_redirect` setting ("send all test mail to", one address) redirects
+every outgoing message to that inbox with the intended recipient named at
+the top of the message; the outbox records where each message was
+actually sent (`sent_to`). Sends, holds and received mail are audit kinds
+`mail_sent` / `mail_held` / `mail_received`; settings changes are
+`mail_settings`. The thread reads below are the OVERSIGHT MIRROR (what
+ZeroTape sent, to whom, what came back, what is held and why) — not an
+inbox; people's mail lives in their own email.
+
+| Method & path | Purpose | Roles |
+|---|---|---|
+| GET /mail/threads | Oversight mirror: every thread, newest activity first | dean, assistant, developer |
+| GET /mail/threads/{id} | One thread in full, each outgoing message with its delivery state (sent — and to which address — or held, and why) | dean, assistant, developer |
+| POST /mail/check | Run the initiators once (course line, settled decisions, near deadlines, evidence pairs) | dean, assistant, developer |
+| POST /mail/inbox/check | Check the Gmail inbox now: fetch new replies, record them, answer what is waiting | dean, assistant, developer |
+| GET /mail/outbox | The tray: every message, sent or held, with its reason and the address it was sent to + the settings | dean, assistant, developer |
+| GET /mail/settings · PUT /mail/settings | Kill switch, daily cap, quiet hours, "send all test mail to" redirect. (The Gmail account itself is environment-only and cannot be set here.) | dean, assistant, developer |
+| POST /mail/opt-out {on, person_key?} · GET /mail/opt-out | Stop (or restart) ZeroTape writing to you — your own key only | all |
+
+Removed in beta.27 (the in-app mailbox): `POST /mail/threads/{id}/reply`,
+`GET /mail/unread` — replies arrive by email and are answered by email.
+
+People and students carry an `email` address (Department Setup writes it;
+the seed writes none):
+
+| Method & path | Purpose | Roles |
+|---|---|---|
+| PATCH /departments/{id}/people/{pid} {email} | Write down (or clear, with null/empty) a person's email address; held mail for them is tried again | dean |
+| PATCH /students/{id}/email {email} | Write down (or clear) a student's email address; held mail for them is tried again | dean, assistant, developer |
 
 ## Contract object
 ```json

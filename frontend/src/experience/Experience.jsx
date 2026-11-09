@@ -3,8 +3,8 @@ import RingMark from '../landing/RingMark'
 import { createWorld, defaultTargets } from './world'
 import { proceduralBrain, loadBrainFromURL } from './brain-source'
 
-// The Experience — a deep rebuild to the notyourcollege.com/experience
-// standard. ONE fixed WebGL world behind a continuous scroll: a real
+// The Experience — a deep rebuild to our own top standard.
+// ONE fixed WebGL world behind a continuous scroll: a real
 // brain of glowing contour lines (loaded mesh when available,
 // procedural otherwise) with six agent cores living on its surface.
 // The brain unravels into six thick braided ropes — one per agent,
@@ -39,7 +39,7 @@ const bell = (x, a, b) => ss(x, a, (a + b) / 2) * (1 - ss(x, (a + b) / 2, b))
 
 /* ------------------------------ beats -------------------------------- */
 // Phrase = lines; line = { s: 'grot' | 'serif', w: [[text, isAccent]] }.
-// Accent words render in Fraunces italic (the emotional phrase, NYC-style).
+// Accent words render in Fraunces italic (the emotional phrase, our style).
 const G = (words) => ({ s: 'grot', w: words.map((t) => (Array.isArray(t) ? t : [t, false])) })
 const S = (words) => ({ s: 'serif', w: words.map((t) => [t, false]) })
 const A = (t) => [t, true] // accent word

@@ -102,6 +102,28 @@ CREATE TABLE IF NOT EXISTS department_policy(department_id TEXT, key TEXT, value
 -- student. It never feeds a score, a decision, or any punishment.
 CREATE TABLE IF NOT EXISTS student_notes(id TEXT PRIMARY KEY, student_id TEXT, module TEXT,
   kind TEXT, text TEXT, by_name TEXT, by_role TEXT, created_at TEXT);
+-- Communication Layer pack (v2.0.0-beta.26) — the mail engine, local
+-- first. A mailbox belongs to a PERSON KEY, never to a role seat:
+-- "student:<student id>" for a student, "person:<people id>" for a
+-- named member of staff (the Dean, the Dean's Assistant, the teacher
+-- of a subject, a class mentor). The key is deliberately the system's
+-- own person id, so when real accounts arrive (the ecosystem layer)
+-- a login binds to the same key and the mailbox does not move.
+-- Every message ZeroTape sends waits in the outbox first: caps, quiet
+-- hours, opt-out and the kill switch are checked at the tray, and a
+-- held message keeps its reason. Transports: "local" delivers into
+-- the in-app mailbox; "gmail" is a seam that stays off in this build.
+CREATE TABLE IF NOT EXISTS mail_threads(id TEXT PRIMARY KEY, person_key TEXT NOT NULL,
+  subject TEXT, purpose TEXT, about TEXT, status TEXT, pending TEXT,
+  created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS mail_messages(id TEXT PRIMARY KEY, thread_id TEXT, direction TEXT,
+  author TEXT, subject TEXT, body TEXT, facts TEXT, writer TEXT, transport TEXT,
+  is_read INTEGER NOT NULL DEFAULT 0, created_at TEXT);
+CREATE TABLE IF NOT EXISTS mail_outbox(id TEXT PRIMARY KEY, thread_id TEXT, message_id TEXT,
+  person_key TEXT, purpose TEXT, status TEXT, reason TEXT, transport TEXT,
+  created_at TEXT, decided_at TEXT);
+CREATE TABLE IF NOT EXISTS mail_optouts(person_key TEXT PRIMARY KEY, created_at TEXT);
+CREATE TABLE IF NOT EXISTS mail_settings(key TEXT PRIMARY KEY, value TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -133,12 +155,34 @@ def init_db():
         for col in ("scope", "module"):
             if col not in proposal_cols:
                 c.execute(f"ALTER TABLE rule_proposals ADD COLUMN {col} TEXT")
+        # Gmail pack (v2.0.0-beta.27) — additive columns the same way:
+        # people and students gain their real email address (mail is
+        # delivered through Gmail now, so an address is where a person
+        # is reached); mail messages gain the wire identity of each
+        # email (its Gmail id for de-duplication, its RFC Message-ID
+        # for thread matching) and a processed mark for inbound mail;
+        # the outbox gains the address a message was actually sent to
+        # (which differs from the person when test mail is redirected).
+        people_cols = {r["name"] for r in c.execute("PRAGMA table_info(people)")}
+        if "email" not in people_cols:
+            c.execute("ALTER TABLE people ADD COLUMN email TEXT")
+        if "email" not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN email TEXT")
+        msg_cols = {r["name"] for r in c.execute("PRAGMA table_info(mail_messages)")}
+        for col, decl in {"gmail_id": "TEXT", "rfc_message_id": "TEXT",
+                          "processed": "INTEGER NOT NULL DEFAULT 0"}.items():
+            if col not in msg_cols:
+                c.execute(f"ALTER TABLE mail_messages ADD COLUMN {col} {decl}")
+        outbox_cols = {r["name"] for r in c.execute("PRAGMA table_info(mail_outbox)")}
+        if "sent_to" not in outbox_cols:
+            c.execute("ALTER TABLE mail_outbox ADD COLUMN sent_to TEXT")
 
 def reset_db():
     with conn() as c:
         for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
                   "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives",
-                  "departments","classes","people","subject_teachers","department_policy","student_notes"]:
+                  "departments","classes","people","subject_teachers","department_policy","student_notes",
+                  "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a

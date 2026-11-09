@@ -58,9 +58,9 @@ def ensure_seed_department() -> bool:
                   (DEPARTMENT_ONE_ID, DEPARTMENT_ONE_NAME, "dean", db.now()))
         # People: the Dean, the Assistant, one mentor per class year,
         # one teacher per subject.
-        c.execute("INSERT INTO people VALUES(?,?,?,?)",
+        c.execute("INSERT INTO people(id,name,role,department_id) VALUES(?,?,?,?)",
                   ("dean-1", "The Dean", "dean", DEPARTMENT_ONE_ID))
-        c.execute("INSERT INTO people VALUES(?,?,?,?)",
+        c.execute("INSERT INTO people(id,name,role,department_id) VALUES(?,?,?,?)",
                   ("assistant-1", "The Dean's Assistant", "assistant", DEPARTMENT_ONE_ID))
         cohorts = sorted({s["cohort"] for s in students})
         mentor_by_year: dict[str, str] = {}
@@ -68,7 +68,7 @@ def ensure_seed_department() -> bool:
             year = cohort.split("-")[1] if "-" in cohort else cohort
             mid = f"mentor-{year}"
             if mid not in mentor_by_year.values():
-                c.execute("INSERT OR IGNORE INTO people VALUES(?,?,?,?)",
+                c.execute("INSERT OR IGNORE INTO people(id,name,role,department_id) VALUES(?,?,?,?)",
                           (mid, f"Mentor of the {year} classes", "mentor", DEPARTMENT_ONE_ID))
             mentor_by_year[cohort] = mid
             c.execute("INSERT INTO classes VALUES(?,?,?,?,?)",
@@ -80,7 +80,7 @@ def ensure_seed_department() -> bool:
         modules = c.execute("SELECT * FROM modules ORDER BY id").fetchall()
         for m in modules:
             tid = f"teacher-{_slug(m['id'])}"
-            c.execute("INSERT OR IGNORE INTO people VALUES(?,?,?,?)",
+            c.execute("INSERT OR IGNORE INTO people(id,name,role,department_id) VALUES(?,?,?,?)",
                       (tid, f"Teacher of {m['id']}", "teacher", DEPARTMENT_ONE_ID))
             c.execute("INSERT OR IGNORE INTO subject_teachers VALUES(?,?)", (m["id"], tid))
             year = "2028" if "2028" in (m["cohort"] or "") else "2027"
@@ -100,7 +100,9 @@ def ensure_seed_department() -> bool:
 def _person(r) -> dict | None:
     if r is None:
         return None
-    return {"id": r["id"], "name": r["name"], "role": r["role"], "department_id": r["department_id"]}
+    return {"id": r["id"], "name": r["name"], "role": r["role"],
+            "department_id": r["department_id"],
+            "email": r["email"] if "email" in r.keys() else None}
 
 
 def list_departments() -> list[dict]:

@@ -14,7 +14,7 @@ import HeroCanvas from './HeroCanvas'
 import ParticlePortrait from './ParticlePortrait'
 
 // ZeroTape's front door. Editorial voice (Fraunces + Inter + JetBrains
-// Mono), Ink & Signal palette, NYC discipline: giant headlines with ONE
+// Mono), Ink & Signal palette, our own discipline: giant headlines with ONE
 // italic accent, numbered sections, honesty captions, and every number on
 // the page either live from the brain or clearly labelled an illustration.
 // Plain words only — if a Dean can't get a section in five seconds, the
