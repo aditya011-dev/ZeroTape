@@ -13,8 +13,8 @@ import { useEffect, useRef } from 'react'
 
 const STRANDS = 6
 const AUDITOR_STRAND = 3 // the fairness guard's strand is the lime one
-const IVORY = '244, 241, 230'
-const LIME = '191, 255, 60'
+const IVORY = '70, 64, 50'
+const LIME = '22, 163, 74'
 const CURSOR_RADIUS = 170
 
 function strandCurve(i, w, h) {

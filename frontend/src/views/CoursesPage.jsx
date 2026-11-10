@@ -71,7 +71,7 @@ export default function CoursesPage() {
                 key={m.id}
                 type="button"
                 onClick={() => go({ name: 'course', id: m.id })}
-                className="sh-rise sh-press block w-full rounded-[18px] border border-line bg-raise px-5 pb-[17px] pt-[19px] text-left"
+                className="sh-rise sh-press block w-full border-2 border-line bg-panel px-5 pb-[17px] pt-[19px] text-left shadow-[6px_6px_0_#0A0A0A]"
                 style={{ '--d': `${0.05 + i * 0.08}s` }}
               >
                 <span className="block font-display text-2xl font-semibold leading-[1.1] text-slate-50">

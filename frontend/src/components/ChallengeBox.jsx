@@ -210,7 +210,7 @@ export default function ChallengeBox({ contract, onChanged }) {
             ))}
           </select>
         </label>
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-zt-rose">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <ActionButton tone="escalate" busy={busy} onClick={sendDirective}>
             Pause this decision and send the direction
@@ -250,7 +250,7 @@ export default function ChallengeBox({ contract, onChanged }) {
             className="w-full rounded-md border border-line bg-ink px-3 py-2 text-sm leading-relaxed text-slate-100 outline-none focus:border-zt-cyan/60"
           />
         </label>
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-zt-rose">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <ActionButton tone="escalate" busy={busy} onClick={sendAppeal}>
             Send it to the checker
@@ -272,7 +272,7 @@ export default function ChallengeBox({ contract, onChanged }) {
   return (
     <div className="mt-3 border-t border-line pt-3">
       <p className="text-sm font-medium text-slate-200">Was this decision right?</p>
-      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+      {error && <p className="mt-2 text-sm text-zt-rose">{error}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <ActionButton tone="approve" busy={busy} onClick={sayYes}>
           Yes, it was right

@@ -66,14 +66,14 @@ export function Meter({ pct, tone = 'lime', tickPct = null, className = '' }) {
     return () => cancelAnimationFrame(r)
   }, [target])
   return (
-    <div className={`relative h-[6px] rounded-full bg-[#26262C] ${className}`} aria-hidden="true">
+    <div className={`relative h-[6px] bg-[#E7E5E0] ${className}`} aria-hidden="true">
       <span
-        className={`sh-meterfill absolute inset-y-0 left-0 rounded-full ${TONE_FILL[tone] || TONE_FILL.lime}`}
+        className={`sh-meterfill absolute inset-y-0 left-0 ${TONE_FILL[tone] || TONE_FILL.lime}`}
         style={{ width: `${w}%` }}
       />
       {tickPct !== null && tickPct !== undefined && (
         <span
-          className="absolute -top-[3px] h-3 w-[2px] rounded bg-paper opacity-80"
+          className="absolute -top-[3px] h-3 w-[2px] bg-paper"
           style={{ left: `${Math.min(100, Math.max(0, tickPct))}%` }}
         />
       )}
@@ -85,7 +85,7 @@ export function Meter({ pct, tone = 'lime', tickPct = null, className = '' }) {
 // cells: [{ value, of?, caption, tone, meter?: { pct, tickPct } }]
 export function StatusRow({ cells }) {
   return (
-    <div className="sh-rise border-b border-line bg-[linear-gradient(90deg,rgba(255,92,122,0.065),rgba(255,178,36,0.045)_52%,rgba(191,255,60,0.055))]">
+    <div className="sh-rise border-b-2 border-line bg-[linear-gradient(90deg,rgba(220,38,38,0.05),rgba(217,119,6,0.045)_52%,rgba(22,163,74,0.05))]">
       <div className="mx-auto flex w-full max-w-[788px] px-4 sm:px-6">
         {cells.map((c, i) => (
           <div
@@ -138,16 +138,17 @@ export function StoryFold({ label = 'The story', children }) {
   )
 }
 
-// A person's own words, as a designed quote moment: an amber-tinted
-// block, a small-caps caption, the words in Fraunces italic — content,
-// not chrome (the one place the serif speaks in the app).
+// A person's own words, as a designed quote moment (Direction C): a
+// paper card with a hard border and offset shadow, the caption as a
+// filled notice-yellow chip, the words big in Outfit — content, not
+// chrome.
 export function DeanQuote({ caption = "The Dean's words", children }) {
   return (
-    <blockquote className="my-1 max-w-[580px] rounded-r-[14px] border-l-2 border-zt-yellow bg-zt-yellow/[0.06] py-[13px] pl-[18px] pr-[18px]">
-      <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zt-yellow">
+    <blockquote className="my-1 max-w-[580px] border-2 border-line bg-panel px-[18px] py-[15px] shadow-[5px_5px_0_#0A0A0A]">
+      <p className="mb-2.5 inline-block border-2 border-line bg-[#FACC15] px-2 py-[3px] text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#0A0A0A]">
         {caption}
       </p>
-      <p className="font-display text-[20px] font-medium italic leading-[1.45] text-slate-100">
+      <p className="font-display text-[20px] font-semibold leading-[1.45] text-slate-100">
         “{children}”
       </p>
     </blockquote>
@@ -171,10 +172,10 @@ export function AskTurn({ headline, story = null, storyLabel = 'The story', chil
 // The look-alike pair, shown not told: two notebook glyphs and an ≈.
 export function PairViz() {
   const doc = (
-    <span className="flex h-[54px] w-11 flex-col gap-[5px] rounded-[7px] border border-[#2C2C34] bg-[#1B1B21] px-2 py-2.5" aria-hidden="true">
-      <span className="block h-[3px] rounded bg-[#3D3D46]" />
-      <span className="block h-[3px] w-[70%] rounded bg-[#3D3D46]" />
-      <span className="block h-[3px] w-[85%] rounded bg-[#3D3D46]" />
+    <span className="flex h-[54px] w-11 flex-col gap-[5px] border-2 border-line bg-panel px-2 py-2.5 shadow-[3px_3px_0_#0A0A0A]" aria-hidden="true">
+      <span className="block h-[3px] bg-[#C9C5BB]" />
+      <span className="block h-[3px] w-[70%] bg-[#C9C5BB]" />
+      <span className="block h-[3px] w-[85%] bg-[#C9C5BB]" />
     </span>
   )
   return (

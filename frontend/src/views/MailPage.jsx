@@ -99,7 +99,7 @@ function ThreadPane({ id, onBack }) {
                   </div>
                 </div>
               ) : (
-                <div key={m.id} className="ml-10 rounded-md border border-line bg-white/[0.04] px-4 py-3">
+                <div key={m.id} className="ml-10 rounded-md border border-line bg-panel2 px-4 py-3">
                   <p className="text-[13px] font-medium text-slate-400">
                     {t.person} · replied by email · {whenWords(m.created_at)}
                   </p>

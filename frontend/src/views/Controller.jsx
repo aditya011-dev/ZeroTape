@@ -180,7 +180,7 @@ function ReportCardPanel() {
               {JSON.stringify(card, null, 2)}
             </pre>
           </details>
-          {feedback && <p className={`text-sm ${feedback.ok ? 'text-zt-teal' : 'text-red-400'}`}>{feedback.text}</p>}
+          {feedback && <p className={`text-sm ${feedback.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>{feedback.text}</p>}
           <p className="text-xs text-slate-600">
             The pack runs against a throwaway database ({card.ran_in || 'the live data is never touched'}).
           </p>
@@ -238,7 +238,7 @@ function ShieldPanel() {
         by keyword alone is not enough — that is the whole point of the test.
       </p>
       <PanelState loading={casesQ.loading} error={casesQ.error} onRetry={casesQ.refresh} />
-      {fail && <p className="text-sm text-red-400">{fail}</p>}
+      {fail && <p className="text-sm text-zt-rose">{fail}</p>}
       {!result && !fail && (
         <p className="text-sm text-slate-500">Not run yet in this view — press “Run the battery”.</p>
       )}
@@ -342,7 +342,7 @@ function ChaosPanel() {
       }
     >
       <PanelState loading={chaosQ.loading} error={chaosQ.error} onRetry={chaosQ.refresh} />
-      {fail && <p className="text-sm text-red-400">{fail}</p>}
+      {fail && <p className="text-sm text-zt-rose">{fail}</p>}
       {chaos && chaos.ran === false && <p className="text-sm text-slate-400">{chaos.note}</p>}
       {chaos && chaos.ran !== false && (
         <div>
@@ -436,7 +436,7 @@ function ShadowPanel() {
           ))}
         </div>
       )}
-      {fail && <p className="mb-3 text-sm text-red-400">{fail}</p>}
+      {fail && <p className="mb-3 text-sm text-zt-rose">{fail}</p>}
       {report && contracts.length === 0 && (
         <p className="text-sm leading-relaxed text-slate-500">
           No would-have-done contracts recorded yet. Put an agent in shadow above, then trigger a
@@ -569,7 +569,7 @@ function ControlsPanel({ health, healthError, refreshHealth }) {
             {Object.entries(agents).map(([name, on]) => (
               <div key={name} className="flex items-center justify-between rounded-lg border border-line bg-panel2 px-3 py-2">
                 <span className="flex items-center gap-2 text-sm text-slate-200">
-                  <span className={`h-2 w-2 rounded-full ${on ? 'bg-zt-teal' : 'bg-red-400'}`} />
+                  <span className={`h-2 w-2 rounded-full ${on ? 'bg-zt-teal' : 'bg-zt-rose'}`} />
                   {name}
                 </span>
                 <ActionButton
@@ -585,7 +585,7 @@ function ControlsPanel({ health, healthError, refreshHealth }) {
           </div>
 
           {feedback && (
-            <p className={`mt-3 text-sm ${feedback.ok ? 'text-zt-teal' : 'text-red-400'}`}>{feedback.text}</p>
+            <p className={`mt-3 text-sm ${feedback.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>{feedback.text}</p>
           )}
           <p className="mt-2 text-xs text-slate-600">Pause, safe-mode and agent toggles are developer-only on the backend — other roles will see a 403 here, by design.</p>
         </>
@@ -636,7 +636,7 @@ function ScenariosPanel() {
           <RotateCcw size={13} /> Reset demo
         </ActionButton>
       </div>
-      {result && !result.ok && <p className="mt-3 text-sm text-red-400">{result.text}</p>}
+      {result && !result.ok && <p className="mt-3 text-sm text-zt-rose">{result.text}</p>}
       {result?.ok && (
         <div className="mt-3 rounded-lg border border-line bg-ink p-3 text-sm">
           <p className="text-slate-200">
@@ -719,7 +719,7 @@ function IncidentsPanel() {
                   className={`ml-auto rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold ${
                     inc.status === 'resolved'
                       ? 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal'
-                      : 'border-red-400/40 bg-red-400/10 text-red-300'
+                      : 'border-zt-rose/50 bg-zt-rose/10 text-zt-rose'
                   }`}
                 >
                   {inc.status}
@@ -739,7 +739,7 @@ function IncidentsPanel() {
           ))}
         </ul>
       )}
-      {feedback && <p className={`mt-3 text-sm ${feedback.ok ? 'text-zt-teal' : 'text-red-400'}`}>{feedback.text}</p>}
+      {feedback && <p className={`mt-3 text-sm ${feedback.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>{feedback.text}</p>}
     </Panel>
   )
 }
@@ -769,8 +769,8 @@ function AuditPanel() {
       {data && (
         <div className="space-y-2 text-sm">
           <p className="flex items-center gap-2">
-            {data.ok ? <ShieldCheck size={16} className="text-zt-teal" /> : <TriangleAlert size={16} className="text-red-400" />}
-            <span className={data.ok ? 'text-zt-teal' : 'text-red-400'}>
+            {data.ok ? <ShieldCheck size={16} className="text-zt-teal" /> : <TriangleAlert size={16} className="text-zt-rose" />}
+            <span className={data.ok ? 'text-zt-teal' : 'text-zt-rose'}>
               {data.ok ? 'Chain intact' : `Chain broken at seq ${data.first_broken_seq}`}
             </span>
             <span className="text-slate-500">· {fmtNum(data.records)} records checked</span>
@@ -778,7 +778,7 @@ function AuditPanel() {
           <ActionButton busy={tamperBusy} onClick={runTamper}>
             <FlaskConical size={13} /> Run tamper test
           </ActionButton>
-          {tamper && !tamper.ok && <p className="text-sm text-red-400">{tamper.text}</p>}
+          {tamper && !tamper.ok && <p className="text-sm text-zt-rose">{tamper.text}</p>}
           {tamper?.ok && (
             <p className="text-sm text-slate-300">
               {tamper.data.tamper_detected ? (
@@ -939,7 +939,7 @@ function RehearsalsPanel() {
             </div>
           )}
 
-          {fail && <p className="text-sm text-red-400">{fail}</p>}
+          {fail && <p className="text-sm text-zt-rose">{fail}</p>}
 
           {rows.length > 0 && (
             <ul className="divide-y divide-line">

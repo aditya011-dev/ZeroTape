@@ -101,7 +101,7 @@ export function TwinPanel() {
         </ActionButton>
       </form>
 
-      {error && <p className="mt-3 text-sm text-red-400">{error.message}</p>}
+      {error && <p className="mt-3 text-sm text-zt-rose">{error.message}</p>}
 
       {result && (
         <div className="mt-4 space-y-4">

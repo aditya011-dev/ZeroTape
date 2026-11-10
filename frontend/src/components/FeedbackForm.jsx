@@ -77,7 +77,7 @@ export default function FeedbackForm() {
           </ActionButton>
         </div>
         {message && (
-          <p className={`text-sm leading-relaxed ${message.ok ? 'text-zt-teal' : 'text-red-400'}`}>{message.text}</p>
+          <p className={`text-sm leading-relaxed ${message.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>{message.text}</p>
         )}
       </form>
     </Panel>

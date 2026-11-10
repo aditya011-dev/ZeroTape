@@ -30,7 +30,7 @@ _T = {
         "verify": "Check this receipt",
         "chain_ok": "Record chain checked: intact — nothing has been changed.",
         "chain_bad": "Record chain checked: BROKEN — do not trust this receipt.",
-        "footer": "Students are contacted by email only. This receipt was made on this computer from the record log, which cannot be quietly changed.",
+        "footer": "Students are contacted by email and text message. This receipt was made on this computer from the record log, which cannot be quietly changed.",
     },
     "hi": {
         "title": "ZeroTape निर्णय रसीद",
@@ -46,7 +46,7 @@ _T = {
         "verify": "इस रसीद की पुष्टि करें",
         "chain_ok": "ऑडिट शृंखला सत्यापित: अक्षुण्ण है।",
         "chain_bad": "ऑडिट शृंखला सत्यापित: टूटी हुई है — इस रसीद पर भरोसा न करें।",
-        "footer": "छात्रों से केवल ईमेल द्वारा संपर्क किया जाता है। यह रसीद छेड़छाड़-रोधी ऑडिट लॉग से स्थानीय रूप से बनाई गई है।",
+        "footer": "छात्रों से ईमेल और टेक्स्ट संदेश द्वारा संपर्क किया जाता है। यह रसीद छेड़छाड़-रोधी ऑडिट लॉग से स्थानीय रूप से बनाई गई है।",
     },
 }
 

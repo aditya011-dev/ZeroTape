@@ -27,7 +27,7 @@ export const ROLE_LABELS = {
 }
 
 function Fail({ text }) {
-  return <p className="text-[15px] text-red-300">{text}</p>
+  return <p className="text-[15px] text-zt-rose">{text}</p>
 }
 
 // A case the Dean paused, waiting for this role's answer. Yes: the

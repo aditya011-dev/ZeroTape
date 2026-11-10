@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **247 pytest tests, all passing · 93 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.27** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.28** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -51,6 +51,26 @@ decision takes minutes, and can be proved later.
   are made of particles that clear around the visitor's cursor — in front
   of the console, wired to the real backend, built against
   `docs/api-contract.md`.
+- **Direction C is the theme (beta.28, 2026-11-10):** the whole
+  frontend is redressed in Direction C — "The
+  Public Record", the direction the owner picked from three rendered
+  candidates the same night. Paper-white ground, ink text, signature
+  green and notice yellow, hard borders with offset shadows, no
+  rounded corners, Outfit headings and Work Sans body, filled state
+  chips with words, black-band headline reversals and a red AGREED
+  stamp for decided moments. The website keeps every section and every
+  word; its hero now carries the newest real case as a public notice.
+  The console keeps its approved shell, layout, behaviour and data
+  exactly, re-skinned in the same language. The Experience only
+  changes colour: its world is now whitish gold, the brain scan and
+  the fibres are gold, and the burn stays red-orange. The owner
+  approved the frames on 2026-11-10 ("Push it — C becomes the
+  theme"); Ink & Signal is retired as the live theme. The same
+  release fixes the student-channel wording everywhere it appears
+  (the landing footer, the "what ZeroTape can do" panel, and the
+  receipt footers in English and Hindi): students hear from
+  ZeroTape by email and text message — never a call. Detail:
+  `docs/decisions.md`.
 - **Console (beta.21): the conversation console.** The panel dashboards
   are replaced: every role's home is now a conversation with ZeroTape,
   in the same Ink & Signal finish as the front door. A hero opens each

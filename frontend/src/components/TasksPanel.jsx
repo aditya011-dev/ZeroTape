@@ -168,7 +168,7 @@ function TaskRow({ t, onChanged }) {
           ))}
         </div>
       )}
-      {fail && <p className="mt-2 text-xs text-red-400">{fail}</p>}
+      {fail && <p className="mt-2 text-xs text-zt-rose">{fail}</p>}
     </li>
   )
 }
@@ -225,7 +225,7 @@ function NewTaskForm({ onDone }) {
           </select>
         </label>
       </div>
-      {fail && <p className="text-sm text-red-400">{fail.message}</p>}
+      {fail && <p className="text-sm text-zt-rose">{fail.message}</p>}
       <ActionButton busy={busy} tone="approve" className="py-2">
         <Plus size={13} /> Add task
       </ActionButton>

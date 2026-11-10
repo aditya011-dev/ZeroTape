@@ -259,7 +259,7 @@ export default function EvidenceIntake({ onCreated, kicker }) {
         </ActionButton>
       </form>
 
-      {fail && <p className="mt-3 text-sm leading-relaxed text-red-400">{fail.message}</p>}
+      {fail && <p className="mt-3 text-sm leading-relaxed text-zt-rose">{fail.message}</p>}
 
       {result && (
         <div className="mt-4 border-t border-line/60 pt-3">
@@ -275,7 +275,7 @@ export default function EvidenceIntake({ onCreated, kicker }) {
             </button>
           </p>
           <EvidenceReport report={result} />
-          {reportError && <p className="mt-2 text-xs text-red-400">{reportError.message}</p>}
+          {reportError && <p className="mt-2 text-xs text-zt-rose">{reportError.message}</p>}
           {report && (
             <div className="mt-3">
               <EvidenceReport report={report} />

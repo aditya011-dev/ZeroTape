@@ -62,9 +62,8 @@ function Reveal({ children, className = '', delay = 0 }) {
 function Kicker({ children, className = '' }) {
   return (
     <p
-      className={`font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-paper/45 ${className}`}
+      className={`inline-block border-2 border-paper bg-[#FACC15] px-[10px] py-[5px] font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#0A0A0A] ${className}`}
     >
-      <span className="mr-3 inline-block h-px w-8 translate-y-[-3px] bg-signal" />
       {children}
     </p>
   )
@@ -74,7 +73,7 @@ function SectionHead({ kicker, title, intro }) {
   return (
     <Reveal>
       <Kicker>{kicker}</Kicker>
-      <h2 className="mt-5 max-w-4xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.015em]">
+      <h2 className="mt-6 max-w-4xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-black uppercase leading-[1.0] tracking-[-0.015em]">
         {title}
       </h2>
       {intro && (
@@ -93,11 +92,11 @@ function LiveStrip({ health, error, loading }) {
   const secondChecker =
     health?.services?.second_referee && health.services.second_referee !== 'off'
   return (
-    <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-paper/10 pt-5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper/55 sm:text-xs">
+    <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t-[3px] border-paper pt-5 font-mono text-[11px] uppercase tracking-[0.14em] text-paper/55 sm:text-xs">
       <span className="flex items-center gap-2.5">
         <span
           className={`h-2 w-2 rounded-full ${
-            offline ? 'bg-[#FF8A75]' : health ? 'fd-live-dot bg-signal' : 'bg-paper/40'
+            offline ? 'bg-[#DC2626]' : health ? 'fd-live-dot bg-signal' : 'bg-paper/40'
           }`}
         />
         {offline
@@ -122,6 +121,119 @@ function LiveStrip({ health, error, loading }) {
   )
 }
 
+/* The hero's live case — the Public Record notice from the approved
+   Direction C mock, fed with the newest real decision when the brain
+   is awake. When it sleeps, the notice carries the mock's
+   illustrative case (the page says plainly, below, that the brain is
+   asleep — nothing here pretends to be live when it is not). */
+function HeroNotice() {
+  const { data } = useApi('/contracts', { intervalMs: 30000 })
+  const contracts = Array.isArray(data) ? data : null
+  const latest =
+    contracts && contracts.length
+      ? [...contracts].sort((a, b) =>
+          String(b.updated_at || b.created_at || '').localeCompare(
+            String(a.updated_at || a.created_at || ''),
+          ),
+        )[0]
+      : null
+
+  const outcome = latest ? plainOutcome(latest) : 'approved'
+  const stopped = outcome.startsWith('blocked')
+  const waiting = outcome.startsWith('waiting')
+  const agreed = outcome === 'approved'
+  const stamp = agreed ? 'Agreed' : stopped ? 'Stopped' : null
+
+  const title = latest
+    ? contractHeadline(latest)
+    : 'Seven more days for one student — a deadline extension in Data Structures.'
+  const votes = latest ? votesSummary(latest) : null
+  const rows = [
+    {
+      text: latest
+        ? `Put forward by the ${latest.proposer || 'an'} agent`
+        : 'Proposed by the Mentor agent',
+      state: 'done',
+    },
+    { text: 'Checked for fairness by the Auditor', state: 'done' },
+    { text: 'Argued once, where everyone can read it', state: 'done' },
+    {
+      text: votes ? `Voted on by the agents — ${votes}` : 'Voted on by all six agents',
+      state: 'done',
+    },
+    waiting
+      ? { text: 'A person has the final word', state: 'now' }
+      : stopped
+        ? { text: 'Stopped — and the reason is on the record', state: 'done' }
+        : { text: 'Agreed, and carried out', state: 'done' },
+  ]
+
+  return (
+    <div className="relative border-[3px] border-paper bg-white p-7 shadow-[10px_10px_0_#0A0A0A] sm:p-8">
+      <div className="flex items-baseline justify-between gap-3 border-b-[3px] border-paper pb-3 font-display text-[15px] font-black uppercase tracking-[0.14em]">
+        <span>Public notice</span>
+        <span>{latest ? `Case ${latest.contract_id}` : 'Case 1,205'}</span>
+      </div>
+      {stamp && (
+        <div className="c-stamp absolute right-6 top-16 border-[3px] border-[#DC2626] bg-white/85 px-2.5 py-1.5 font-display text-[13px] font-black uppercase tracking-[0.1em] text-[#DC2626]">
+          {stamp}
+        </div>
+      )}
+      <h3 className="mt-5 pr-14 font-display text-2xl font-extrabold leading-[1.2]">{title}</h3>
+      <ol className="mt-4">
+        {rows.map((r, i) => (
+          <li
+            key={i}
+            className="flex items-baseline gap-3 border-b-2 border-[#E7E5E0] py-[9px] text-[16.5px] last:border-b-0"
+          >
+            <span
+              className={`relative top-[2px] h-[17px] w-[17px] flex-none border-[2.5px] border-paper ${
+                r.state === 'done' ? 'bg-signal' : 'bg-white'
+              }`}
+              aria-hidden="true"
+            >
+              {r.state === 'done' && (
+                <svg viewBox="0 0 12 12" className="absolute inset-[1px] h-[11px] w-[11px]">
+                  <path
+                    d="M1.5 6.5 4.6 9.2 10.5 2.8"
+                    stroke="#fff"
+                    strokeWidth="2.4"
+                    fill="none"
+                    strokeLinecap="square"
+                  />
+                </svg>
+              )}
+            </span>
+            <span>{r.text}</span>
+            <span
+              className={`ml-auto whitespace-nowrap text-[13px] font-bold uppercase tracking-[0.06em] ${
+                r.state === 'now' ? 'text-[#DC2626]' : 'text-signal'
+              }`}
+            >
+              {r.state === 'now' ? 'Waiting' : 'Signed'}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-5 bg-[#0A0A0A] px-3.5 py-3 font-mono text-[12.5px] leading-[1.8] text-white">
+        {latest ? (
+          <>
+            PROOF CHAIN · case {latest.contract_id} · on the record
+            <br />
+            RECEIPTS · every step above can be checked, word for word
+          </>
+        ) : (
+          <>
+            PROOF CHAIN · entry 1,204 · a91f…c204 · sealed
+            <br />
+            PROOF CHAIN · entry 1,205 · 77bd…09e1 · sealed
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
   return (
     <section className="relative flex min-h-[100svh] flex-col overflow-hidden">
@@ -130,7 +242,7 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 90% 65% at 50% 42%, transparent 55%, rgba(12,12,14,0.55) 100%)',
+            'linear-gradient(to bottom, transparent 72%, rgba(250,250,248,0.7) 100%)',
         }}
       />
       <div className="relative mx-auto flex w-full max-w-[1500px] flex-1 flex-col justify-center px-6 pb-12 pt-24 sm:px-10 lg:px-[5vw] lg:pt-24">
@@ -138,14 +250,11 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
           <div>
             <Reveal>
               <Kicker>ZeroTape — The Autonomous University OS</Kicker>
-              <h1 className="mt-6 font-display text-[clamp(2.9rem,5.9vw,5.75rem)] font-medium leading-[0.99] tracking-[-0.015em]">
-                Universities don&rsquo;t fail students with bad intent. They fail them
-                with{' '}
-                <em className="font-light italic text-signal" style={{ fontSize: '1.05em' }}>
-                  latency.
-                </em>
+              <h1 className="mt-7 font-display text-[clamp(2.9rem,5.9vw,5.75rem)] font-black uppercase leading-[0.99] tracking-[-0.015em]">
+                Universities don&rsquo;t fail students with bad intent.{' '}
+                <span className="hl-band">They fail them with latency.</span>
               </h1>
-              <p className="mt-7 max-w-[50ch] text-lg leading-relaxed text-paper/70 sm:text-xl">
+              <p className="mt-7 max-w-[50ch] text-lg leading-relaxed text-paper/75 sm:text-xl">
                 Six agents watch over the university: they spot problems early, agree
                 fairly, act in minutes — and keep proof of everything.
               </p>
@@ -154,13 +263,13 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
               <div className="mt-9 flex flex-wrap items-center gap-4">
                 <button
                   onClick={onEnter}
-                  className="rounded-full bg-signal px-7 py-3.5 text-base font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-void"
+                  className="border-2 border-paper bg-signal px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-white shadow-[5px_5px_0_#0A0A0A] transition hover:bg-[#15803D] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
                 >
                   Enter the console →
                 </button>
                 <button
                   onClick={onExperience}
-                  className="rounded-full border border-paper/25 px-7 py-3.5 text-base font-medium text-paper transition hover:border-paper/60 hover:bg-paper/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-paper/60"
+                  className="border-2 border-paper bg-white px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-paper shadow-[5px_5px_0_#0A0A0A] transition hover:bg-panel2 focus:outline-none focus-visible:ring-2 focus-visible:ring-paper"
                 >
                   Experience ZeroTape.ai
                 </button>
@@ -171,16 +280,10 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
             </Reveal>
           </div>
           <Reveal delay={200} className="relative">
-            <div className="flex flex-col items-center">
-              <RingMark
-                size={560}
-                spin
-                className="h-auto w-[min(80vw,380px)] sm:w-[min(60vw,460px)] lg:w-[min(38vw,560px)]"
-              />
-              <p className="mt-6 text-center font-mono text-[11px] uppercase tracking-[0.24em] text-paper/40">
-                Six agents · one ring · nothing slips
-              </p>
-            </div>
+            <HeroNotice />
+            <p className="mt-7 text-center font-mono text-[11px] uppercase tracking-[0.24em] text-paper/45">
+              Six agents · one ring · nothing slips
+            </p>
           </Reveal>
         </div>
       </div>
@@ -198,13 +301,13 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
 
 function Latency() {
   return (
-    <section className="relative border-t border-paper/10">
+    <section className="relative border-t-[3px] border-paper">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
         <SectionHead
           kicker="01 · The cost of waiting"
           title={
             <>
-              Waiting, <em className="font-light italic text-signal">made visible.</em>
+              Waiting, <em className="hl-band">made visible.</em>
             </>
           }
         />
@@ -227,7 +330,7 @@ function Latency() {
             <div className="flex flex-col items-start lg:items-center lg:text-center">
               <span className="fd-dot-glow block h-14 w-14 rounded-full bg-signal sm:h-16 sm:w-16" />
               <p className="mt-9 font-display text-[clamp(2rem,3.4vw,3.1rem)] font-medium leading-[1.08]">
-                With ZeroTape: <em className="font-light italic text-signal">under an hour.</em>
+                With ZeroTape: <em className="hl-band">under an hour.</em>
               </p>
               <p className="mt-4 max-w-[38ch] text-lg leading-relaxed text-paper/65">
                 Usually minutes. The agents don&rsquo;t sleep, and they don&rsquo;t queue.
@@ -236,7 +339,7 @@ function Latency() {
           </Reveal>
         </div>
         <Reveal delay={120}>
-          <p className="mt-20 border-t border-paper/10 pt-5 font-mono text-[11px] leading-relaxed tracking-[0.06em] text-paper/40">
+          <p className="mt-20 border-t-[3px] border-paper pt-5 font-mono text-[11px] leading-relaxed tracking-[0.06em] text-paper/40">
             *The 72 dots illustrate a typical wait — not a measured promise. Today&rsquo;s
             real numbers are live inside the console, one click away.
           </p>
@@ -289,32 +392,32 @@ const AGENTS = [
 
 function Agents() {
   return (
-    <section className="relative border-t border-paper/10">
+    <section className="relative border-t-[3px] border-paper">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
         <SectionHead
           kicker="02 · Who does the work"
           title={
             <>
-              Meet the <em className="font-light italic text-signal">six agents.</em>
+              Meet the <em className="hl-band">six agents.</em>
             </>
           }
           intro="Each one has exactly one job, said in plain words. Together they watch everything, so people only handle what truly needs a person."
         />
         <Reveal delay={100}>
-          <div className="mt-16 grid gap-px overflow-hidden rounded-2xl border border-paper/10 bg-paper/10 md:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-16 grid gap-[3px] border-[3px] border-paper bg-paper shadow-[10px_10px_0_#0A0A0A] md:grid-cols-2 lg:grid-cols-3">
             {AGENTS.map((a, i) => {
               const Icon = a.icon
               return (
-                <div key={a.name} className="bg-void p-8 transition-colors hover:bg-coal sm:p-9">
+                <div key={a.name} className="bg-white p-8 transition-colors hover:bg-panel2 sm:p-9">
                   <div className="flex items-start justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-full border border-signal/40 text-signal">
+                    <span className="flex h-11 w-11 items-center justify-center border-2 border-paper text-signal">
                       <Icon size={19} strokeWidth={1.8} />
                     </span>
-                    <span className="font-mono text-xs text-paper/35">
+                    <span className="font-display text-[13px] font-black tracking-[0.18em] text-paper/40">
                       {String(i + 1).padStart(2, '0')}
                     </span>
                   </div>
-                  <h3 className="mt-7 font-display text-[1.65rem] font-medium leading-none">
+                  <h3 className="mt-7 font-display text-[1.65rem] font-extrabold uppercase leading-none">
                     {a.name}
                   </h3>
                   <p className="mt-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-signal/90">
@@ -327,14 +430,14 @@ function Agents() {
           </div>
         </Reveal>
         <Reveal delay={120}>
-          <div className="mt-10 flex flex-col gap-5 rounded-2xl border border-paper/10 bg-coal px-7 py-7 lg:flex-row lg:items-center">
+          <div className="mt-10 flex flex-col gap-5 border-[3px] border-paper bg-white px-7 py-7 shadow-[8px_8px_0_#0A0A0A] lg:flex-row lg:items-center">
             <p className="shrink-0 font-mono text-[11px] uppercase tracking-[0.24em] text-paper/45">
               How they line up
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 text-[15px]">
               {['Dean', 'Mentor', 'Teacher', 'Student'].map((n, i, arr) => (
                 <span key={n} className="flex items-center gap-3">
-                  <span className="rounded-full border border-paper/20 px-4 py-1.5">{n}</span>
+                  <span className="border-2 border-paper px-4 py-1.5 font-semibold">{n}</span>
                   {i < arr.length - 1 && <span className="text-signal">→</span>}
                 </span>
               ))}
@@ -367,10 +470,10 @@ function timeAgo(ts) {
 }
 
 function outcomeTone(outcome) {
-  if (outcome === 'approved') return 'border-signal/50 text-signal'
-  if (outcome.startsWith('blocked')) return 'border-[#FF8A75]/50 text-[#FF9A86]'
-  if (outcome.startsWith('waiting')) return 'border-paper/40 text-paper'
-  return 'border-paper/25 text-paper/60'
+  if (outcome === 'approved') return 'border-paper bg-signal text-white'
+  if (outcome.startsWith('blocked')) return 'border-paper bg-[#DC2626] text-white'
+  if (outcome.startsWith('waiting')) return 'border-paper bg-[#FACC15] text-[#0A0A0A]'
+  return 'border-paper bg-panel2 text-paper/70'
 }
 
 function ReceiptCard({ c }) {
@@ -378,10 +481,10 @@ function ReceiptCard({ c }) {
   const votes = votesSummary(c)
   const when = timeAgo(c.updated_at || c.created_at)
   return (
-    <article className="flex flex-col rounded-2xl border border-paper/10 bg-coal p-6 transition-colors hover:border-paper/25">
+    <article className="flex flex-col border-2 border-paper bg-white p-6 shadow-[5px_5px_0_#0A0A0A]">
       <div className="flex items-center justify-between gap-3">
         <span
-          className={`rounded-full border px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.14em] ${outcomeTone(outcome)}`}
+          className={`border-2 px-3 py-1 font-mono text-[10.5px] font-bold uppercase tracking-[0.14em] ${outcomeTone(outcome)}`}
         >
           {outcome}
         </span>
@@ -414,21 +517,21 @@ function Proof({ health, onEnter }) {
   const counts = health?.counts || {}
 
   return (
-    <section className="relative border-t border-paper/10">
+    <section className="relative border-t-[3px] border-paper">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
         <SectionHead
           kicker="03 · The receipts"
           title={
             <>
-              Proof, not <em className="font-light italic text-signal">promises.</em>
+              Proof, not <em className="hl-band">promises.</em>
             </>
           }
         />
         <Reveal delay={80}>
-          <p className="mt-14 max-w-4xl font-display text-[clamp(1.85rem,3.6vw,3.15rem)] font-light leading-[1.18]">
+          <p className="mt-14 max-w-4xl font-display text-[clamp(1.85rem,3.6vw,3.15rem)] font-semibold leading-[1.18]">
             A decision that uses a student&rsquo;s background, health or identity is
             stopped automatically.{' '}
-            <em className="italic text-signal">Every time.</em>
+            <em className="hl-band">Every time.</em>
           </p>
         </Reveal>
 
@@ -448,13 +551,13 @@ function Proof({ health, onEnter }) {
           {loading && !contracts && !offline && (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="h-44 animate-pulse rounded-2xl bg-paper/5" />
+                <div key={i} className="h-44 animate-pulse bg-paper/5" />
               ))}
             </div>
           )}
           {offline && (
-            <div className="rounded-2xl border border-paper/12 bg-coal px-7 py-10 sm:px-10">
-              <p className="font-display text-2xl font-light italic text-paper">
+            <div className="border-2 border-paper bg-white px-7 py-10 shadow-[7px_7px_0_#0A0A0A] sm:px-10">
+              <p className="font-display text-2xl font-bold text-paper">
                 The brain is asleep right now.
               </p>
               <p className="mt-3 max-w-[52ch] leading-relaxed text-paper/60">
@@ -465,13 +568,13 @@ function Proof({ health, onEnter }) {
               <div className="mt-6 flex flex-wrap gap-3.5">
                 <button
                   onClick={refresh}
-                  className="rounded-full border border-paper/25 px-5 py-2.5 text-sm font-medium transition hover:border-paper/60 hover:bg-paper/5"
+                  className="border-2 border-paper bg-white px-5 py-2.5 text-sm font-semibold text-paper shadow-[4px_4px_0_#0A0A0A] transition hover:bg-panel2"
                 >
                   Check again
                 </button>
                 <button
                   onClick={onEnter}
-                  className="rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-void transition hover:bg-[#cfff66]"
+                  className="border-2 border-paper bg-signal px-5 py-2.5 font-display text-sm font-bold uppercase tracking-[0.03em] text-white shadow-[4px_4px_0_#0A0A0A] transition hover:bg-[#15803D]"
                 >
                   Enter the console anyway →
                 </button>
@@ -479,8 +582,8 @@ function Proof({ health, onEnter }) {
             </div>
           )}
           {contracts && recent.length === 0 && (
-            <div className="rounded-2xl border border-paper/12 bg-coal px-7 py-10 sm:px-10">
-              <p className="font-display text-2xl font-light italic text-paper">
+            <div className="border-2 border-paper bg-white px-7 py-10 shadow-[7px_7px_0_#0A0A0A] sm:px-10">
+              <p className="font-display text-2xl font-bold text-paper">
                 Nothing decided yet.
               </p>
               <p className="mt-3 max-w-[52ch] leading-relaxed text-paper/60">
@@ -524,8 +627,8 @@ const PEOPLE = {
 function DevCard({ photo, initials, accent, name, role, delay = 0, children }) {
   return (
     <Reveal delay={delay} className="h-full">
-      <article className="flex h-full flex-col rounded-2xl border border-paper/10 bg-coal p-6 transition-colors hover:border-paper/25 sm:p-8">
-        <div className="relative overflow-hidden rounded-xl bg-void">
+      <article className="flex h-full flex-col border-2 border-paper bg-white p-6 shadow-[7px_7px_0_#0A0A0A] sm:p-8">
+        <div className="relative overflow-hidden border-2 border-paper bg-[#0A0A0A]">
           <ParticlePortrait
             src={photo}
             initials={initials}
@@ -536,7 +639,7 @@ function DevCard({ photo, initials, accent, name, role, delay = 0, children }) {
             className="block aspect-[4/3] w-full"
           />
         </div>
-        <h3 className="mt-7 font-display text-[1.9rem] font-medium leading-none">
+        <h3 className="mt-7 font-display text-[1.9rem] font-extrabold leading-none">
           {name}
         </h3>
         <p className="mt-2.5 font-mono text-[10.5px] uppercase tracking-[0.2em] text-signal/90">
@@ -551,8 +654,8 @@ function DevCard({ photo, initials, accent, name, role, delay = 0, children }) {
 function MentorCard({ photo, initials, accent, name, role, delay = 0, children }) {
   return (
     <Reveal delay={delay} className="h-full">
-      <article className="flex h-full flex-col gap-6 rounded-2xl border border-paper/10 bg-coal p-6 transition-colors hover:border-paper/25 sm:flex-row sm:items-center sm:p-7">
-        <div className="relative w-full flex-none overflow-hidden rounded-xl bg-void sm:w-40">
+      <article className="flex h-full flex-col gap-6 border-2 border-paper bg-white p-6 shadow-[7px_7px_0_#0A0A0A] sm:flex-row sm:items-center sm:p-7">
+        <div className="relative w-full flex-none overflow-hidden border-2 border-paper bg-[#0A0A0A] sm:w-40">
           <ParticlePortrait
             src={photo}
             initials={initials}
@@ -563,7 +666,7 @@ function MentorCard({ photo, initials, accent, name, role, delay = 0, children }
           />
         </div>
         <div>
-          <h3 className="font-display text-[1.5rem] font-medium leading-none">{name}</h3>
+          <h3 className="font-display text-[1.5rem] font-extrabold leading-none">{name}</h3>
           <p className="mt-2 font-mono text-[10.5px] uppercase tracking-[0.2em] text-signal/90">
             {role}
           </p>
@@ -576,13 +679,13 @@ function MentorCard({ photo, initials, accent, name, role, delay = 0, children }
 
 function Developers() {
   return (
-    <section className="relative border-t border-paper/10">
+    <section className="relative border-t-[3px] border-paper">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-32">
         <SectionHead
           kicker="04 · The developers"
           title={
             <>
-              Built by <em className="font-light italic text-signal">two students.</em>
+              Built by <em className="hl-band">two students.</em>
             </>
           }
           intro="Everything before this point was designed, built and checked by the two of us — one of us on the brain, one of us on the face. Our portraits are made of the same particles as the rest of ZeroTape. Run a hand across one."
@@ -621,9 +724,9 @@ function Developers() {
         <div className="mt-24 lg:mt-28">
           <Reveal>
             <Kicker>With gratitude</Kicker>
-            <h3 className="mt-5 max-w-3xl font-display text-[clamp(1.9rem,3.4vw,3rem)] font-medium leading-[1.08]">
+            <h3 className="mt-6 max-w-3xl font-display text-[clamp(1.9rem,3.4vw,3rem)] font-extrabold leading-[1.08]">
               Special thanks to{' '}
-              <em className="font-light italic text-signal">our mentors.</em>
+              <em className="hl-band">our mentors.</em>
             </h3>
             <p className="mt-5 max-w-[56ch] text-lg leading-relaxed text-paper/65">
               Good systems stand on good teaching. Two teachers, especially, are
@@ -666,11 +769,11 @@ function Developers() {
 
 function TopBar({ onEnter, onExperience }) {
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-paper/10 bg-void/75 backdrop-blur-md">
+    <header className="fixed inset-x-0 top-0 z-50 border-b-[3px] border-paper bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex w-full max-w-[1500px] items-center justify-between px-6 py-3.5 sm:px-10 lg:px-[5vw]">
         <span className="flex items-center gap-3">
           <RingMark size={30} spin />
-          <span className="text-[17px] font-semibold tracking-tight">
+          <span className="font-display text-[17px] font-bold tracking-tight">
             ZeroTape<span className="text-[#FF4030]">.</span>
           </span>
         </span>
@@ -683,7 +786,7 @@ function TopBar({ onEnter, onExperience }) {
           </button>
           <button
             onClick={onEnter}
-            className="rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+            className="border-2 border-paper bg-signal px-5 py-2.5 font-display text-sm font-bold uppercase tracking-[0.03em] text-white shadow-[4px_4px_0_#0A0A0A] transition hover:bg-[#15803D] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
           >
             Enter the console →
           </button>
@@ -695,15 +798,15 @@ function TopBar({ onEnter, onExperience }) {
 
 function ExperienceBand({ onExperience }) {
   return (
-    <section className="relative border-t border-paper/10">
+    <section className="relative border-t-[3px] border-paper">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-24 sm:px-10 lg:px-[5vw] lg:py-28">
         <Reveal>
           <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <Kicker>05 · The experience</Kicker>
-              <h2 className="mt-5 max-w-3xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-medium leading-[1.02] tracking-[-0.015em]">
+              <h2 className="mt-6 max-w-3xl font-display text-[clamp(2.5rem,5.2vw,4.6rem)] font-black uppercase leading-[1.0] tracking-[-0.015em]">
                 Don&rsquo;t read about it.{' '}
-                <em className="font-light italic text-signal">Scroll through it.</em>
+                <em className="hl-band">Scroll through it.</em>
               </h2>
               <p className="mt-6 max-w-[52ch] text-lg leading-relaxed text-paper/65">
                 A two-minute journey through one semester — the six agents as living
@@ -712,7 +815,7 @@ function ExperienceBand({ onExperience }) {
             </div>
             <button
               onClick={onExperience}
-              className="shrink-0 rounded-full border border-signal/60 px-7 py-3.5 text-base font-semibold text-signal transition hover:bg-signal hover:text-void focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+              className="shrink-0 border-[3px] border-paper px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-signal shadow-[5px_5px_0_#0A0A0A] transition hover:bg-signal hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
             >
               Enter the experience ↗
             </button>
@@ -725,12 +828,12 @@ function ExperienceBand({ onExperience }) {
 
 function Footer({ onEnter }) {
   return (
-    <footer className="border-t border-paper/10">
+    <footer className="border-t-[3px] border-paper">
       <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-12 px-6 py-16 sm:px-10 lg:flex-row lg:items-end lg:justify-between lg:px-[5vw]">
         <div>
           <span className="flex items-center gap-3.5">
             <RingMark size={46} spin />
-            <span className="font-display text-2xl font-medium tracking-tight">
+            <span className="font-display text-2xl font-bold tracking-tight">
               ZeroTape<span className="text-[#FF4030]">.</span>
             </span>
           </span>
@@ -742,12 +845,12 @@ function Footer({ onEnter }) {
         <div className="flex flex-col items-start gap-5 lg:items-end">
           <button
             onClick={onEnter}
-            className="rounded-full bg-signal px-7 py-3.5 text-base font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+            className="border-2 border-paper bg-signal px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-white shadow-[5px_5px_0_#0A0A0A] transition hover:bg-[#15803D] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
           >
             Enter the console →
           </button>
           <p className="font-mono text-[11px] tracking-[0.08em] text-paper/40">
-            STUDENTS HEAR FROM ZEROTAPE BY EMAIL ONLY — NEVER A CALL, NEVER A TEXT.
+            STUDENTS HEAR FROM ZEROTAPE BY EMAIL AND TEXT MESSAGE — NEVER A CALL.
           </p>
         </div>
       </div>
@@ -765,7 +868,7 @@ export default function Landing({ onEnter, onExperience }) {
   }, [])
   const healthQ = useApi('/system/health', { intervalMs: 20000 })
   return (
-    <div className="min-h-screen bg-void font-sans text-paper antialiased selection:bg-signal selection:text-void">
+    <div className="zt-site min-h-screen bg-void font-sans text-paper antialiased selection:bg-signal selection:text-white">
       <TopBar onEnter={onEnter} onExperience={onExperience} />
       <main>
         <Hero

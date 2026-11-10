@@ -190,8 +190,8 @@ function ConsoleApp({ onHome }) {
 
   return (
     <NavContext.Provider value={nav}>
-      <div className="flex h-[100dvh] flex-col overflow-hidden bg-ink font-grotesk text-slate-200">
-        <header className="z-40 shrink-0 border-b border-line bg-[#0E0E11]">
+      <div className="zt-app flex h-[100dvh] flex-col overflow-hidden bg-ink font-grotesk text-slate-200">
+        <header className="z-40 shrink-0 border-b-2 border-line bg-panel">
           <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
             <button
               type="button"
@@ -200,10 +200,10 @@ function ConsoleApp({ onHome }) {
               aria-label="Back to your conversation"
             >
               <span className="relative flex items-center justify-center" aria-hidden="true">
-                <span className="cv-glow pointer-events-none absolute -inset-2.5 rounded-full bg-zt-teal/25 blur-[5px]" />
+                <span className="cv-glow pointer-events-none absolute -inset-2.5 bg-zt-teal/15 blur-[5px]" />
                 <RingMark size={23} spin className="relative" />
               </span>
-              <span className="text-[20px] font-medium tracking-[-0.01em] text-slate-50">
+              <span className="font-display text-[20px] font-bold tracking-[-0.01em] text-slate-50">
                 ZeroTape<span className="text-[#FF4030]">.</span>
               </span>
             </button>
@@ -276,7 +276,7 @@ function ConsoleApp({ onHome }) {
 
         {/* The dock: the composer (home only — the thread portals into
             it) pinned over the tab bar. */}
-        <div className="z-40 shrink-0 border-t border-line bg-[#101014]">
+        <div className="z-40 shrink-0 border-t-2 border-line bg-panel">
           {effective.name === 'home' && (
             <div ref={setDockEl} className="mx-auto w-full max-w-[788px] px-4 sm:px-6" />
           )}
@@ -289,8 +289,8 @@ function ConsoleApp({ onHome }) {
                   type="button"
                   onClick={() => go(t.target)}
                   aria-current={active ? 'page' : undefined}
-                  className={`sh-press relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-0 py-1.5 ${
-                    active ? 'text-zt-teal' : 'text-slate-500 hover:text-slate-300'
+                  className={`sh-press relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-0 py-1.5 ${
+                    active ? 'bg-panel2 font-semibold text-zt-teal' : 'text-slate-500 hover:text-slate-300'
                   }`}
                 >
                   {t.key === 'home' ? (

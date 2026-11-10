@@ -207,7 +207,7 @@ function EditCourseForm({ m, onDone }) {
           <textarea value={f.description} onChange={set('description')} rows={2} className={inputCls} />
         </label>
       </div>
-      {fail && <p className="text-sm text-red-400">{fail.message}</p>}
+      {fail && <p className="text-sm text-zt-rose">{fail.message}</p>}
       <div className="flex items-center gap-2">
         <ActionButton busy={busy} tone="approve" className="py-2">
           Save changes
@@ -303,7 +303,7 @@ function AddCourseForm({ onDone }) {
           <textarea value={f.description} onChange={set('description')} rows={2} className={inputCls} />
         </label>
       </div>
-      {fail && <p className="text-sm text-red-400">{fail.message}</p>}
+      {fail && <p className="text-sm text-zt-rose">{fail.message}</p>}
       <ActionButton busy={busy} tone="approve" className="py-2">
         <Plus size={13} /> Add course
       </ActionButton>

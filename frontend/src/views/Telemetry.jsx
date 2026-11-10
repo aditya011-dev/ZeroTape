@@ -5,16 +5,16 @@ import { kindWord } from '../plain'
 
 const KIND_STYLES = {
   proposal: 'text-zt-cyan',
-  objection: 'text-orange-300',
+  objection: 'text-zt-yellow',
   counter: 'text-slate-100',
   vote: 'text-slate-300',
   commit: 'text-zt-teal',
-  reject: 'text-red-300',
+  reject: 'text-zt-rose',
   escalate: 'text-zt-yellow',
   fallback: 'text-zt-yellow',
   shadow: 'text-zt-yellow',
-  error: 'text-red-400',
-  incident: 'text-red-300',
+  error: 'text-zt-rose',
+  incident: 'text-zt-rose',
   thought: 'text-slate-400',
 }
 
@@ -36,7 +36,7 @@ export default function Telemetry() {
         kicker="01 · Live stream"
         right={
           <span className="flex items-center gap-1.5 text-xs text-slate-500">
-            <span className={`h-2 w-2 rounded-full ${error ? 'bg-red-400' : 'bg-zt-teal'}`} />
+            <span className={`h-2 w-2 rounded-full ${error ? 'bg-zt-rose' : 'bg-zt-teal'}`} />
             {error ? 'cannot reach the stream' : 'refreshing every 5 seconds'}
           </span>
         }

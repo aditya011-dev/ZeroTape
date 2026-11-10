@@ -171,7 +171,7 @@ export function LoadSection({ sid, tQ }) {
                       <span className="text-[15px] text-slate-100">{d.title}</span>
                       <span className="ml-auto flex items-center gap-2.5 text-[12.5px] text-slate-500">
                         <span>worth {d.weight_pct}% of the grade</span>
-                        <span className={`font-semibold ${left < 0 ? 'text-red-300' : left <= 3 ? 'text-zt-yellow' : 'text-slate-200'}`}>
+                        <span className={`font-semibold ${left < 0 ? 'text-zt-rose' : left <= 3 ? 'text-zt-yellow' : 'text-slate-200'}`}>
                           {left < 0 ? `${-left} days overdue` : left === 0 ? 'due today' : `${left} days left`}
                         </span>
                         <span>{d.due_date}</span>
@@ -317,7 +317,7 @@ export function AppealSection({ tQ, alias }) {
               <Scale size={13} /> Submit appeal
             </ActionButton>
           </form>
-          {fail && <p className="mt-3 text-sm text-red-400">{fail.message}</p>}
+          {fail && <p className="mt-3 text-sm text-zt-rose">{fail.message}</p>}
           {result && (
             <div className="mt-4 max-w-[620px] rounded-xl border border-zt-teal/30 bg-zt-teal/5 px-4 py-3 text-[15px] leading-relaxed text-slate-200">
               <p>

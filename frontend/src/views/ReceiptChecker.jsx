@@ -150,7 +150,7 @@ export default function ReceiptChecker() {
         )}
 
         {errorKind === 'other' && errorText && (
-          <p className="mt-4 text-sm text-red-400">{errorText}</p>
+          <p className="mt-4 text-sm text-zt-rose">{errorText}</p>
         )}
       </Panel>
 
@@ -164,7 +164,7 @@ export default function ReceiptChecker() {
             Check every record
           </ActionButton>
         </div>
-        {chainError && <p className="mt-3 text-sm text-red-400">{chainError}</p>}
+        {chainError && <p className="mt-3 text-sm text-zt-rose">{chainError}</p>}
         {chain && chain.ok && (
           <p className="mt-4 flex items-start gap-2 text-base font-semibold leading-relaxed text-zt-teal">
             <ShieldCheck size={19} className="mt-0.5 shrink-0" />

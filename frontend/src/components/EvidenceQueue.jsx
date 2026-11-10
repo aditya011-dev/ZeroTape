@@ -184,7 +184,7 @@ function EvidenceDetail({ job, onDecided }) {
         </form>
       )}
       {feedback && (
-        <p className={`mt-2 text-xs leading-relaxed ${feedback.ok ? 'text-zt-teal' : 'text-red-400'}`}>
+        <p className={`mt-2 text-xs leading-relaxed ${feedback.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>
           {feedback.text}
         </p>
       )}

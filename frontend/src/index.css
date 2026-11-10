@@ -3,16 +3,16 @@
 @tailwind utilities;
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  background-color: #0c0c0e;
-  color: #f4f1e6;
+  background-color: #fafaf8;
+  color: #0a0a0a;
 }
 
 ::selection {
-  background: rgba(191, 255, 60, 0.35);
+  background: rgba(22, 163, 74, 0.28);
 }
 
 /* thin scrollbars for console panels */
@@ -21,11 +21,63 @@ body {
   height: 6px;
 }
 .zt-scroll::-webkit-scrollbar-thumb {
-  background: #26262b;
+  background: #c9c5bb;
   border-radius: 9999px;
 }
 .zt-scroll::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* ===== Direction C — "The Public Record" (owner's verdict,
+   2026-11-09) =====
+   The website and the app console live in C's world: paper surfaces,
+   ink text, hard borders, offset shadows, ZERO rounded corners.
+   The reset is scoped to the two roots (.zt-site on the front door,
+   .zt-app on the console) so the Experience — which only changes
+   colour — keeps its own shapes. */
+.zt-site *,
+.zt-site *::before,
+.zt-site *::after,
+.zt-app *,
+.zt-app *::before,
+.zt-app *::after {
+  border-radius: 0 !important;
+}
+
+/* The black-band headline reversal: a stretch of headline set white
+   on ink, the mock's signature move. */
+.hl-band {
+  background: #0a0a0a;
+  color: #fafaf8;
+  padding: 0 0.14em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  font-style: normal;
+}
+
+/* The red AGREED stamp for decided moments — lands with a stamp's
+   little overshoot, then rests tilted. */
+@keyframes c-stamp-in {
+  0% {
+    transform: scale(1.6) rotate(-14deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.94) rotate(-8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-8deg);
+    opacity: 1;
+  }
+}
+.c-stamp {
+  animation: c-stamp-in 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) 0.45s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .c-stamp {
+    animation: none;
+  }
 }
 
 /* ===== Front door (landing) — all classes are fd- prefixed and only used
@@ -48,8 +100,8 @@ body {
 /* The one lit dot in the latency visual. */
 .fd-dot-glow {
   box-shadow:
-    0 0 18px 3px rgba(191, 255, 60, 0.55),
-    0 0 64px 14px rgba(191, 255, 60, 0.2);
+    0 0 18px 3px rgba(22, 163, 74, 0.45),
+    0 0 64px 14px rgba(22, 163, 74, 0.16);
 }
 
 /* Live-status dot in the hero strip. */

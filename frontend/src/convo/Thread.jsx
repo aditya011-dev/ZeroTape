@@ -20,7 +20,7 @@ import { useNav } from './nav'
 export function ZTMark({ size = 30 }) {
   return (
     <span
-      className="mt-[3px] flex shrink-0 items-center justify-center rounded-full bg-raise"
+      className="mt-[3px] flex shrink-0 items-center justify-center border-2 border-line bg-panel"
       style={{ width: size + 8, height: size + 8 }}
       aria-hidden="true"
     >
@@ -66,7 +66,7 @@ export function ZTTurn({ tag = null, children, arrive = false }) {
 export function UserTurn({ children, arrive = false }) {
   return (
     <div className={`flex justify-end ${arrive ? 'cv-arrive' : ''}`}>
-      <div className="max-w-[470px] rounded-[20px] rounded-br-md bg-raise px-[19px] py-3.5 text-[16px] leading-[1.55] text-slate-100">
+      <div className="max-w-[470px] border-2 border-line bg-panel2 px-[19px] py-3.5 text-[16px] leading-[1.55] text-slate-100 shadow-[4px_4px_0_#0A0A0A]">
         {children}
       </div>
     </div>
@@ -159,7 +159,7 @@ export function AnswerBody({ answer }) {
     <>
       <p className="whitespace-pre-line">{answer.summary}</p>
       {answer.adviser === 'off' && (
-        <p className="rounded-xl border border-zt-yellow/30 bg-zt-yellow/5 px-4 py-3 text-[13.5px] leading-relaxed text-amber-100">
+        <p className="border-2 border-zt-yellow/60 bg-zt-yellow/10 px-4 py-3 text-[13.5px] leading-relaxed text-slate-200">
           Free questions need the AI adviser — it is off right now. The fixed questions still
           work. (The adviser runs when the backend has a Groq or Gemini key set.)
         </p>
@@ -466,7 +466,7 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
           }
           return (
             <ZTTurn key={i} arrive>
-              <p className="text-red-300">{t.text}</p>
+              <p className="font-medium text-zt-rose">{t.text}</p>
             </ZTTurn>
           )
         })}
@@ -500,7 +500,7 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
                 e.preventDefault()
                 send()
               }}
-              className="flex items-center gap-3 rounded-full border border-line bg-[#141419]/95 py-[7px] pl-6 pr-[7px] shadow-[0_18px_44px_-18px_rgba(0,0,0,0.85)] backdrop-blur"
+              className="flex items-center gap-3 border-2 border-line bg-panel py-[7px] pl-6 pr-[7px] shadow-[6px_6px_0_#0A0A0A]"
             >
               <input
                 value={draft}
@@ -513,7 +513,7 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
                 type="submit"
                 disabled={busy || !draft.trim()}
                 aria-label="Send"
-                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-full bg-zt-teal text-ink transition hover:brightness-110 disabled:opacity-40"
+                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center border-2 border-line bg-zt-teal text-white transition hover:brightness-110 disabled:opacity-40"
               >
                 <ArrowUp size={19} strokeWidth={2.5} />
               </button>

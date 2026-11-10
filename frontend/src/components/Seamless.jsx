@@ -156,7 +156,7 @@ const CAN_DO = [
   'It gives a student more time when the rules allow.',
   'It makes short five-minute lessons for the topic a class keeps missing — a teacher says yes before students see them.',
   'Every decision gets a receipt with a scan code, in English and in Hindi, that anyone can check.',
-  'Students only ever get email — never a phone call or a phone message.',
+  'Students only ever get email and text message — never a phone call.',
   'It can test a change on a copy first and show who gets hurt before anyone does it for real.',
   'A person always has the last word.',
 ]

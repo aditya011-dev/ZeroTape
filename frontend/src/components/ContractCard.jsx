@@ -87,7 +87,7 @@ function VoteBar({ contract: c }) {
   ].filter((p) => p.n > 0)
   return (
     <div
-      className="mt-3 flex h-3.5 w-full gap-[2px] overflow-hidden rounded-full bg-ink"
+      className="mt-3 flex h-3.5 w-full gap-[2px] overflow-hidden bg-[#E7E5E0]"
       role="img"
       aria-label={votesSummary(c) || 'Vote results'}
     >
@@ -176,7 +176,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
   const appealable = settled || c.status === 'ESCALATED'
   const precedent = precedentLine(c)
   return (
-    <article className="rounded-2xl border border-line bg-[linear-gradient(180deg,#1A1A20,#141418)] p-5 shadow-[0_20px_50px_-34px_rgba(0,0,0,0.95)] sm:p-6">
+    <article className="border-2 border-line bg-panel p-5 shadow-[7px_7px_0_#0A0A0A] sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 text-[17px] font-semibold leading-snug text-slate-50">{contractHeadline(c)}</h3>
         <StatusChip status={c.status} />
@@ -193,7 +193,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
       {vetoes.map((o, i) => (
         <p
           key={i}
-          className="mt-2 flex items-start gap-2 rounded-md border border-zt-rose/60 bg-zt-rose/10 px-2.5 py-1.5 text-xs leading-relaxed text-rose-100"
+          className="mt-2 flex items-start gap-2 border-2 border-zt-rose/70 bg-zt-rose/10 px-2.5 py-1.5 text-xs font-medium leading-relaxed text-zt-rose"
         >
           <AlertOctagon size={14} className="mt-0.5 shrink-0 text-zt-rose" />
           <span>{plainVeto(o)}</span>
@@ -274,7 +274,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
                   key={i}
                   className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-relaxed ${
                     o.hard_veto
-                      ? 'border-zt-rose/60 bg-zt-rose/10 text-rose-100'
+                      ? 'border-zt-rose/60 bg-zt-rose/10 text-zt-rose'
                       : 'border-orange-400/30 bg-orange-400/5 text-slate-300'
                   }`}
                 >
@@ -348,7 +348,7 @@ export function ReceiptModal({ contractId, onClose }) {
       onClick={requestClose}
     >
       <div
-        className="zt-scroll max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-line bg-panel shadow-2xl sm:rounded-2xl"
+        className="zt-scroll max-h-[88vh] w-full max-w-xl overflow-y-auto border-2 border-line bg-panel shadow-[10px_10px_0_#0A0A0A]"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="sticky top-0 flex items-center gap-2 border-b border-line bg-panel px-5 py-4">

@@ -480,8 +480,8 @@ export default function Experience({ onEnter, onHome }) {
 
   return (
     <div
-      className="relative font-sans antialiased selection:bg-signal selection:text-void"
-      style={{ backgroundColor: '#04120C', color: '#F1F0D9' }}
+      className="relative font-sans antialiased selection:bg-[#C9A227] selection:text-[#241B0E]"
+      style={{ backgroundColor: '#F5E9CB', color: '#241B0E' }}
     >
       <style>{`
         @keyframes exp-grain {
@@ -501,7 +501,7 @@ export default function Experience({ onEnter, onHome }) {
         className="pointer-events-none fixed inset-0 z-[1]"
         style={{
           background:
-            'radial-gradient(ellipse 108% 84% at 56% 44%, transparent 54%, rgba(2,8,5,0.55) 100%), linear-gradient(to bottom, rgba(3,10,7,0.30), transparent 16%, transparent 84%, rgba(3,10,7,0.5))',
+            'radial-gradient(ellipse 108% 84% at 56% 44%, transparent 54%, rgba(146,110,40,0.35) 100%), linear-gradient(to bottom, rgba(253,248,232,0.35), transparent 16%, transparent 84%, rgba(146,110,40,0.30))',
         }}
       />
       <div
@@ -518,7 +518,7 @@ export default function Experience({ onEnter, onHome }) {
         style={{
           opacity: 0,
           background:
-            'radial-gradient(ellipse 76% 62% at 50% 50%, rgba(2,7,4,0.82) 0%, rgba(2,7,4,0.5) 52%, transparent 78%)',
+            'radial-gradient(ellipse 76% 62% at 50% 50%, rgba(253,248,232,0.88) 0%, rgba(253,248,232,0.55) 52%, transparent 78%)',
         }}
       />
 
@@ -527,17 +527,17 @@ export default function Experience({ onEnter, onHome }) {
         <div className="mx-auto flex w-full max-w-[1500px] items-center justify-between px-6 py-4 sm:px-10 lg:px-[5vw]">
           <button
             onClick={onHome}
-            className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+            className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
             aria-label="Back to website"
           >
-            <RingMark size={30} spin />
+            <RingMark size={30} spin accent="gold" />
             <span className="text-[17px] font-semibold tracking-tight text-paper">
               ZeroTape<span className="text-signal">.</span>
             </span>
           </button>
           <button
             onClick={onEnter}
-            className="rounded-full bg-signal px-5 py-2.5 text-sm font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+            className="rounded-full bg-[#C9A227] px-5 py-2.5 text-sm font-semibold text-[#241B0E] transition hover:bg-[#DDB84A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
           >
             Enter the console →
           </button>
@@ -565,21 +565,21 @@ export default function Experience({ onEnter, onHome }) {
             >
               <p
                 className="font-mono text-[11px] font-medium uppercase tracking-[0.3em]"
-                style={{ color: 'rgba(241,240,217,0.55)' }}
+                style={{ color: 'rgba(36,27,14,0.55)' }}
               >
                 <span
-                  className={`mr-3 inline-block h-px w-8 translate-y-[-3px] bg-signal ${beat.align === 'center' ? 'hidden' : ''}`}
+                  className={`mr-3 inline-block h-px w-8 translate-y-[-3px] bg-[#A87B14] ${beat.align === 'center' ? 'hidden' : ''}`}
                 />
                 {b === 0 ? beat.kicker : `${String(b + 1).padStart(2, '0')} / ${beat.group}`}
               </p>
               <div
-                className="relative mt-6 font-grotesk font-semibold"
+                className="relative mt-6 font-grot font-semibold"
                 style={{
                   fontSize: b === 0 ? 'clamp(3rem, 7.6vw, 7.2rem)' : 'clamp(2.4rem, 5.4vw, 5.4rem)',
                   lineHeight: 1.02,
                   letterSpacing: '-0.025em',
                   minHeight: '2.1em',
-                  textShadow: '0 2px 30px rgba(2,8,5,0.7)',
+                  textShadow: '0 2px 30px rgba(250,244,224,0.9)',
                 }}
               >
                 {beat.phrases.map((phrase, p) => (
@@ -602,7 +602,7 @@ export default function Experience({ onEnter, onHome }) {
                               }}
                               className={
                                 serif
-                                  ? 'font-display font-light italic'
+                                  ? 'font-serifd font-light italic'
                                   : undefined
                               }
                               style={{
@@ -632,15 +632,15 @@ export default function Experience({ onEnter, onHome }) {
                     >
                       <span
                         className="inline-block h-[7px] w-[7px] shrink-0 translate-y-[-1px] rounded-full"
-                        style={{ backgroundColor: '#BFFF3C', boxShadow: '0 0 7px rgba(191,255,60,0.55)' }}
+                        style={{ backgroundColor: '#A87B14', boxShadow: '0 0 7px rgba(168,123,20,0.55)' }}
                       />
                       <span
-                        className="w-44 shrink-0 font-grotesk font-medium"
-                        style={{ color: 'rgba(241,240,217,0.92)' }}
+                        className="w-44 shrink-0 font-grot font-medium"
+                        style={{ color: 'rgba(36,27,14,0.92)' }}
                       >
                         {name}
                       </span>
-                      <span style={{ color: 'rgba(241,240,217,0.55)' }}>{job}</span>
+                      <span style={{ color: 'rgba(36,27,14,0.55)' }}>{job}</span>
                     </div>
                   ))}
                 </div>
@@ -652,14 +652,14 @@ export default function Experience({ onEnter, onHome }) {
                 >
                   <button
                     onClick={onEnter}
-                    className="rounded-full bg-signal px-7 py-3.5 text-base font-semibold text-void transition hover:bg-[#cfff66] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
+                    className="rounded-full bg-[#C9A227] px-7 py-3.5 text-base font-semibold text-[#241B0E] transition hover:bg-[#DDB84A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
                   >
                     Enter the console →
                   </button>
                   <button
                     onClick={onHome}
                     className="rounded-full border px-7 py-3.5 text-base font-medium backdrop-blur-[2px] transition focus:outline-none"
-                    style={{ borderColor: 'rgba(241,240,217,0.3)', color: '#F1F0D9', backgroundColor: 'rgba(3,10,7,0.3)' }}
+                    style={{ borderColor: 'rgba(36,27,14,0.3)', color: '#241B0E', backgroundColor: 'rgba(255,252,240,0.4)' }}
                   >
                     ← Back to website
                   </button>
@@ -668,7 +668,7 @@ export default function Experience({ onEnter, onHome }) {
               {beat.cta && (
                 <p
                   className="mt-12 font-mono text-[9.5px] tracking-[0.04em]"
-                  style={{ color: 'rgba(241,240,217,0.34)' }}
+                  style={{ color: 'rgba(36,27,14,0.34)' }}
                 >
                   Brain model: Science Museum Group · CC0
                 </p>
@@ -683,18 +683,18 @@ export default function Experience({ onEnter, onHome }) {
           className="absolute inset-x-6 bottom-[6vh] flex items-end justify-between sm:inset-x-10 lg:inset-x-[5vw]"
           style={{ opacity: 0 }}
         >
-          <p className="font-mono text-[11px] tracking-[0.08em]" style={{ color: 'rgba(241,240,217,0.5)' }}>
+          <p className="font-mono text-[11px] tracking-[0.08em]" style={{ color: 'rgba(36,27,14,0.5)' }}>
             Scroll to begin. Click anywhere to light it up.
           </p>
           <p
             className="hidden max-w-[44ch] text-center font-mono text-[9.5px] leading-relaxed tracking-[0.04em] lg:block"
-            style={{ color: 'rgba(241,240,217,0.34)' }}
+            style={{ color: 'rgba(36,27,14,0.34)' }}
           >
             Brain model: Science Museum Group · CC0
           </p>
           <p
             className="hidden font-mono text-[11px] uppercase tracking-[0.24em] sm:block"
-            style={{ color: 'rgba(241,240,217,0.5)' }}
+            style={{ color: 'rgba(36,27,14,0.5)' }}
           >
             See the five ways ↓
           </p>
@@ -712,9 +712,9 @@ export default function Experience({ onEnter, onHome }) {
         <div ref={agentListRef}>
         <p
           className="font-mono text-[10px] uppercase tracking-[0.3em]"
-          style={{ color: 'rgba(241,240,217,0.55)' }}
+          style={{ color: 'rgba(36,27,14,0.55)' }}
         >
-          <span className="mr-3 inline-block h-px w-6 translate-y-[-3px] bg-signal" />
+          <span className="mr-3 inline-block h-px w-6 translate-y-[-3px] bg-[#A87B14]" />
           Your six agents
         </p>
         <ul className="mt-4 space-y-[7px]">
@@ -725,38 +725,38 @@ export default function Experience({ onEnter, onHome }) {
               <li
                 key={name}
                 className="flex items-baseline gap-3 text-[13px] leading-none transition-all duration-500"
-                style={isHot ? { textShadow: '0 0 18px rgba(191,255,60,0.45)' } : undefined}
+                style={isHot ? { textShadow: '0 0 18px rgba(154,110,15,0.40)' } : undefined}
               >
                 <span
                   className="inline-block h-[7px] w-[7px] translate-y-[-1px] rounded-full"
                   style={
                     st.tone === 'dim'
-                      ? { border: '1px solid rgba(241,240,217,0.4)' }
+                      ? { border: '1px solid rgba(36,27,14,0.4)' }
                       : {
-                          backgroundColor: '#BFFF3C',
+                          backgroundColor: '#A87B14',
                           boxShadow: isHot
-                            ? '0 0 12px 2px rgba(191,255,60,0.8)'
-                            : '0 0 7px rgba(191,255,60,0.55)',
+                            ? '0 0 12px 2px rgba(168,123,20,0.8)'
+                            : '0 0 7px rgba(168,123,20,0.55)',
                         }
                   }
                 />
-                <span className="w-6 font-mono text-[11px]" style={{ color: 'rgba(241,240,217,0.4)' }}>
+                <span className="w-6 font-mono text-[11px]" style={{ color: 'rgba(36,27,14,0.4)' }}>
                   {String(i + 1).padStart(2, '0')}
                 </span>
                 <span
                   className="w-[7.6rem] font-medium"
-                  style={{ color: isHot ? '#BFFF3C' : 'rgba(241,240,217,0.88)' }}
+                  style={{ color: isHot ? '#A87B14' : 'rgba(36,27,14,0.88)' }}
                 >
                   {name}
                 </span>
-                <span style={{ color: isHot ? '#BFFF3C' : 'rgba(241,240,217,0.48)' }}>{st.text}</span>
+                <span style={{ color: isHot ? '#A87B14' : 'rgba(36,27,14,0.48)' }}>{st.text}</span>
               </li>
             )
           })}
         </ul>
         <p
           className="mt-4 max-w-[30ch] text-[11px] leading-relaxed"
-          style={{ color: 'rgba(241,240,217,0.38)' }}
+          style={{ color: 'rgba(36,27,14,0.38)' }}
         >
           The five failures are real. These stories are how ZeroTape answers them.
         </p>
@@ -765,19 +765,19 @@ export default function Experience({ onEnter, onHome }) {
         <div className="mt-5 flex items-center gap-3">
           <button
             onClick={() => scrollToBeat(hud.beat - 1)}
-            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-            style={{ borderColor: 'rgba(241,240,217,0.3)', color: '#F1F0D9' }}
+            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
+            style={{ borderColor: 'rgba(36,27,14,0.3)', color: '#241B0E' }}
             aria-label="Previous beat"
           >
             ↑
           </button>
-          <span className="font-mono text-[11px] tracking-[0.14em]" style={{ color: 'rgba(241,240,217,0.65)' }}>
+          <span className="font-mono text-[11px] tracking-[0.14em]" style={{ color: 'rgba(36,27,14,0.65)' }}>
             {String(displayBeat).padStart(2, '0')} / {BEAT_COUNT} · {BEATS[hud.beat].label}
           </span>
           <button
             onClick={() => scrollToBeat(hud.beat + 1)}
-            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
-            style={{ borderColor: 'rgba(241,240,217,0.3)', color: '#F1F0D9' }}
+            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
+            style={{ borderColor: 'rgba(36,27,14,0.3)', color: '#241B0E' }}
             aria-label="Next beat"
           >
             ↓
@@ -791,9 +791,9 @@ export default function Experience({ onEnter, onHome }) {
         className="pointer-events-none fixed right-[4vw] top-[29%] z-30 hidden text-right sm:block"
         style={{ opacity: 0 }}
       >
-        <p className="font-grotesk text-[32px] font-medium leading-none">
+        <p className="font-grot text-[32px] font-medium leading-none">
           {String(displayBeat).padStart(2, '0')}
-          <span className="ml-1.5 text-[13px]" style={{ color: 'rgba(241,240,217,0.45)' }}>
+          <span className="ml-1.5 text-[13px]" style={{ color: 'rgba(36,27,14,0.45)' }}>
             / {BEAT_COUNT}
           </span>
         </p>
@@ -804,14 +804,14 @@ export default function Experience({ onEnter, onHome }) {
               className="block h-px transition-all duration-500"
               style={{
                 width: i === hud.beat ? 26 : 12,
-                backgroundColor: i === hud.beat ? '#BFFF3C' : 'rgba(241,240,217,0.25)',
+                backgroundColor: i === hud.beat ? '#A87B14' : 'rgba(36,27,14,0.25)',
               }}
             />
           ))}
         </div>
         <p
           className="ml-auto mt-6 max-w-[14ch] text-[10px] uppercase leading-[1.9] tracking-[0.3em]"
-          style={{ color: 'rgba(241,240,217,0.6)' }}
+          style={{ color: 'rgba(36,27,14,0.6)' }}
         >
           {BEATS[hud.beat].group}
         </p>

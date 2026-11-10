@@ -12,7 +12,7 @@ import { humanize } from '../plain'
 const LESSON_STATUS = {
   DRAFT: 'border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow',
   APPROVED: 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal',
-  REJECTED: 'border-red-400/40 bg-red-400/10 text-red-300',
+  REJECTED: 'border-zt-rose/50 bg-zt-rose/10 text-zt-rose',
 }
 
 const LESSON_WORDS = { DRAFT: 'Waiting for a yes', APPROVED: 'Approved', REJECTED: 'Turned down' }
@@ -147,7 +147,7 @@ export default function LessonCard({ lesson: l, onReviewed }) {
         </div>
       )}
       {feedback && (
-        <p className={`mt-2 text-xs leading-relaxed ${feedback.ok ? 'text-zt-teal' : 'text-red-400'}`}>
+        <p className={`mt-2 text-xs leading-relaxed ${feedback.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>
           {feedback.text}
         </p>
       )}

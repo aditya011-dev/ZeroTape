@@ -21,16 +21,16 @@
 
 import { mulberry32 } from './brain-source'
 
-const LIME = [0.749, 1.0, 0.235] // #BFFF3C — the Auditor
+const LIME = [1.0, 0.8, 0.28] // gold — the Auditor
 const ROPE_COLORS = [
-  [0.725, 0.914, 0.525], // Dean — soft chartreuse
-  [0.647, 0.871, 0.431], // Mentor
-  [0.545, 0.831, 0.314], // Teacher — emerald
-  [0.804, 0.898, 0.549], // Student — palest chartreuse #CDE58C
-  [0.463, 0.788, 0.29], // Assistant — deep emerald
-  LIME, // Auditor — signal lime, brightest
+  [0.85, 0.68, 0.33], // Dean — warm gold
+  [0.8, 0.6, 0.24], // Mentor
+  [0.76, 0.55, 0.16], // Teacher — deep gold
+  [0.93, 0.8, 0.52], // Student — palest champagne
+  [0.66, 0.47, 0.14], // Assistant — antique gold
+  LIME, // Auditor — brightest gold
 ]
-const EMERALD = [0.3, 0.82, 0.36] // unified brain green
+const EMERALD = [0.78, 0.6, 0.22] // unified brain gold
 const SPLIT_DIR = [-1, -0.72, -0.34, 0.34, 0.72, 1]
 const CORE_SIZE = [1.75, 1.575, 1.6625, 1.575, 1.4875, 2.31] // ×1.4 again in beta.9 — the orbs are fibre knots now, not dots; Auditor largest
 const CORE_HOME_Y = [0.62, 0.18, -0.3, 0.82, -0.68, 0.4]
@@ -622,13 +622,13 @@ void main() {
   vec2 p = vec2(vUv.x * uAspect, vUv.y);
   vec2 c = vec2(0.58 * uAspect, 0.44);
   float d = distance(p, c);
-  vec3 centre = vec3(0.082, 0.216, 0.157);
-  vec3 mid = vec3(0.035, 0.110, 0.082);
-  vec3 edge = vec3(0.010, 0.028, 0.020);
+  vec3 centre = vec3(0.72, 0.60, 0.34);
+  vec3 mid = vec3(0.60, 0.47, 0.24);
+  vec3 edge = vec3(0.46, 0.35, 0.16);
   vec3 col = mix(centre, mid, smoothstep(0.05, 0.62, d));
   col = mix(col, edge, smoothstep(0.55, 1.25, d));
   // faint warm-green bloom behind the organism
-  col += vec3(0.012, 0.038, 0.020) * exp(-d * d * 2.6);
+  col += vec3(0.05, 0.035, 0.008) * exp(-d * d * 2.6);
   gl_FragColor = vec4(col, 1.0);
 }
 `
@@ -824,7 +824,7 @@ void main() {
   pos.xy *= 1.0 + pos.z * 0.085;
   vColor = aColor;
   if (zMixF > 0.001) {
-    vec3 zGrad = mix(vec3(0.30, 0.82, 0.36), vec3(0.749, 1.0, 0.235), aZS);
+    vec3 zGrad = mix(vec3(0.72, 0.52, 0.16), vec3(1.0, 0.80, 0.28), aZS);
     // beta.10 fix: gentler gradient mix — at full strength the
     // tail's lime (high red) stacked into a pale yellow-white
     // channel; the letter should stay green like the reference
@@ -869,7 +869,7 @@ uniform sampler2D uSprite;
 void main() {
   float a = 1.0;
   if (uMode > 0.5) a = texture2D(uSprite, gl_PointCoord).a;
-  vec3 col = mix(vColor * uTint, vec3(0.05, 0.16, 0.11), vFog * 0.5);
+  vec3 col = mix(vColor * uTint, vec3(0.45, 0.35, 0.16), vFog * 0.5);
   gl_FragColor = vec4(col * vBright * uIntensity * a * (1.0 - vFog * 0.3), 1.0);
 }
 `
@@ -984,7 +984,7 @@ uniform float uIntensity;
 uniform vec3 uTint;
 void main() {
   float soft = 1.0 - vEdge * vEdge * 0.62;
-  vec3 col = mix(vColor * uTint, vec3(0.05, 0.16, 0.11), vFog * 0.5);
+  vec3 col = mix(vColor * uTint, vec3(0.45, 0.35, 0.16), vFog * 0.5);
   gl_FragColor = vec4(col * vBright * uIntensity * soft * (1.0 - vFog * 0.3), 1.0);
 }
 `
@@ -1012,10 +1012,10 @@ void main() {
   pos += uMouseN * (0.012 + depth * 0.085) * uMouseOn;
   float tw = 0.72 + 0.28 * sin(uTime * (0.22 + aSeed * 0.5) + aSeed * 43.0);
   vA = alpha * tw;
-  if (tint < 0.5) vC = vec3(0.62, 0.85, 0.5);
-  else if (tint < 1.5) vC = vec3(0.85, 0.93, 0.72);
-  else if (tint < 2.5) vC = vec3(0.92, 0.76, 0.5);
-  else vC = vec3(0.35, 0.75, 0.42);
+  if (tint < 0.5) vC = vec3(0.85, 0.68, 0.35);
+  else if (tint < 1.5) vC = vec3(0.95, 0.85, 0.6);
+  else if (tint < 2.5) vC = vec3(0.92, 0.74, 0.42);
+  else vC = vec3(0.72, 0.54, 0.2);
   gl_Position = vec4(pos.x / uHalfW, pos.y / uHalfH, 0.0, 1.0);
   gl_PointSize = size * uPx;
 }
@@ -1539,7 +1539,7 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     // was what made our ropes read as glowing mass instead of
     // strands. What remains is a whisper of depth behind the lines;
     // the strands (and their pulses) carry the picture now.
-    gl.uniform3f(progs.rb.U.uTint, 0.55, 1.05, 0.8)
+    gl.uniform3f(progs.rb.U.uTint, 0.98, 0.92, 0.78)
     gl.uniform1f(progs.rb.U.uXOff, -0.0075 / lay.halfW)
     gl.uniform1f(progs.rb.U.uIntensity, 0.007)
     gl.drawArrays(gl.TRIANGLES, haloR.start, haloR.count)
@@ -1728,14 +1728,14 @@ export function createWorld(canvas, { reduced = false, brainData } = {}) {
     const sx = (x) => ((x / lay.halfW) * 0.5 + 0.5) * W
     const sy = (y) => (0.5 - y / HALF_H / 2) * H
     const grad = ctx2d.createRadialGradient(W * 0.58, H * 0.44, 0, W * 0.58, H * 0.44, W * 0.75)
-    grad.addColorStop(0, '#143527')
-    grad.addColorStop(0.55, '#0a1f18')
-    grad.addColorStop(1, '#030805')
+    grad.addColorStop(0, '#F3E5C3')
+    grad.addColorStop(0.55, '#EFDCAE')
+    grad.addColorStop(1, '#E7CF96')
     ctx2d.fillStyle = grad
     ctx2d.fillRect(0, 0, W, H)
     ctx2d.lineWidth = 1
     const segs = brain.contourSegs
-    ctx2d.strokeStyle = 'rgba(110,220,120,0.5)'
+    ctx2d.strokeStyle = 'rgba(176,132,42,0.55)'
     ctx2d.beginPath()
     const step = Math.max(1, Math.floor(segs.length / 6 / 9000))
     for (let s = 0; s < segs.length; s += 6 * step) {

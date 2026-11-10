@@ -75,7 +75,7 @@ function DirectiveCard({ directive: d, onOpenReceipt, onAnswered }) {
   }
 
   return (
-    <div className="mb-4 rounded-[18px] border border-line bg-raise p-5 sm:p-[22px]">
+    <div className="mb-4 border-2 border-line bg-panel p-5 shadow-[6px_6px_0_#0A0A0A] sm:p-[22px]">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-zt-rose">
         Needs your answer · paused by the Dean
       </p>
@@ -108,7 +108,7 @@ function DirectiveCard({ directive: d, onOpenReceipt, onAnswered }) {
               Say no for this case
             </Chip>
           </Chips>
-          {fail && <p className="mt-3 text-[15px] text-red-300">{fail}</p>}
+          {fail && <p className="mt-3 text-[15px] text-zt-rose">{fail}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-[13px] text-[13px] text-slate-500">
             {d.contract_id && (
               <QuietLink onClick={() => onOpenReceipt(d.contract_id)}>
@@ -156,7 +156,7 @@ function RuleCard({ proposal: p, onAnswered }) {
   }
 
   return (
-    <div className="mb-4 rounded-[18px] border border-line bg-raise p-5 sm:p-[22px]">
+    <div className="mb-4 border-2 border-line bg-panel p-5 shadow-[6px_6px_0_#0A0A0A] sm:p-[22px]">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-zt-rose">
         Needs your answer · a suggested rule
       </p>
@@ -199,7 +199,7 @@ function RuleCard({ proposal: p, onAnswered }) {
               </Chips>
             </div>
           )}
-          {fail && <p className="mt-3 text-[15px] text-red-300">{fail}</p>}
+          {fail && <p className="mt-3 text-[15px] text-zt-rose">{fail}</p>}
         </>
       )}
     </div>
@@ -433,7 +433,7 @@ function DecideButtons({ contract: c, onDecided }) {
             : 'No fairness concerns on this one.'}
       </p>
       {feedback && (
-        <p className={`mt-1.5 text-xs leading-relaxed ${feedback.ok ? 'text-zt-teal' : 'text-red-400'}`}>
+        <p className={`mt-1.5 text-xs leading-relaxed ${feedback.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>
           {feedback.text}
         </p>
       )}

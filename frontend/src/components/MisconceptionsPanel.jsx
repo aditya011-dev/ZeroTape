@@ -75,7 +75,7 @@ export default function MisconceptionsPanel({ onLessonsChanged }) {
         </div>
       )}
       {note && (
-        <p className={`mt-3 text-sm leading-relaxed ${note.ok ? 'text-zt-teal' : 'text-red-400'}`}>{note.text}</p>
+        <p className={`mt-3 text-sm leading-relaxed ${note.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>{note.text}</p>
       )}
 
       <div className="mt-5 border-t border-line/60 pt-4">

@@ -1,21 +1,22 @@
 import { AlertTriangle, Ban, Loader2, RefreshCw, WifiOff } from 'lucide-react'
 
-// Panel shell — the conversation console's page language (beta.21): a
-// small-caps lime kicker over a Fraunces headline, a tinted raised
-// surface, hairline rule, generous whitespace. Pages use panels; the
-// role homes (the conversation) do not.
+// Panel shell — the console's page language in Direction C (owner's
+// verdict, 2026-11-09): a white paper card with a hard ink border and
+// an offset shadow, a small-caps green kicker over an Outfit headline,
+// a hard rule under the head. Pages use panels; the role homes (the
+// conversation) do not.
 // (The `icon` prop is still accepted by every caller but no longer drawn.)
 export function Panel({ title, kicker, right, children, className = '' }) {
   return (
     <section
-      className={`rounded-2xl border border-line bg-[linear-gradient(180deg,#15151A,#101013)] shadow-[0_24px_60px_-40px_rgba(0,0,0,0.9)] ${className}`}
+      className={`border-2 border-line bg-panel shadow-[8px_8px_0_#0A0A0A] ${className}`}
     >
-      <header className="border-b border-line/70 px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
+      <header className="border-b-2 border-line px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
         {kicker && (
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal">{kicker}</p>
         )}
         <div className="mt-1.5 flex flex-wrap items-end gap-2">
-          <h2 className="font-display text-[23px] font-medium leading-tight tracking-tight text-slate-50">{title}</h2>
+          <h2 className="font-display text-[23px] font-bold leading-tight tracking-tight text-slate-50">{title}</h2>
           {right && <div className="ml-auto flex items-center gap-2 pb-0.5">{right}</div>}
         </div>
       </header>
@@ -50,16 +51,16 @@ export function ChunkBar({ pct, tone = 'lime', fillCls, tickPct = null, mini = f
   const w = Math.min(100, Math.max(0, Number(pct) || 0))
   return (
     <div
-      className={`relative w-full rounded-full bg-ink ${mini ? 'h-3' : 'h-3.5'} ${className}`}
+      className={`relative w-full bg-[#E7E5E0] ${mini ? 'h-3' : 'h-3.5'} ${className}`}
       aria-hidden="true"
     >
       <div
-        className={`h-full rounded-full ${fillCls || TONE_FILL[tone] || TONE_FILL.lime}`}
+        className={`h-full ${fillCls || TONE_FILL[tone] || TONE_FILL.lime}`}
         style={{ width: `${w}%` }}
       />
       {tickPct !== null && tickPct !== undefined && (
         <span
-          className={`absolute w-[3px] rounded bg-slate-100/90 ${mini ? '-top-[2px] h-4' : '-top-[3px] h-5'}`}
+          className={`absolute w-[3px] bg-slate-50 ${mini ? '-top-[2px] h-4' : '-top-[3px] h-5'}`}
           style={{ left: `calc(${Math.min(100, Math.max(0, tickPct))}% - 1px)` }}
         />
       )}
@@ -79,7 +80,7 @@ export function PanelState({ loading, error, empty, emptyText = 'Nothing here ye
   }
   if (error) {
     const Icon = error.isOffline ? WifiOff : error.isDenied ? Ban : AlertTriangle
-    const tone = error.isDenied ? 'text-zt-yellow' : 'text-red-400'
+    const tone = error.isDenied ? 'text-zt-yellow' : 'text-zt-rose'
     return (
       <div className="py-4">
         <div className={`flex items-start gap-2 text-sm ${tone}`}>
@@ -93,7 +94,7 @@ export function PanelState({ loading, error, empty, emptyText = 'Nothing here ye
         {onRetry && (
           <button
             onClick={onRetry}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-line bg-panel2 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-zt-cyan/50 hover:text-zt-cyan"
+            className="mt-3 inline-flex items-center gap-1.5 border-2 border-line bg-panel2 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:bg-panel"
           >
             <RefreshCw size={13} /> Retry
           </button>
@@ -107,16 +108,19 @@ export function PanelState({ loading, error, empty, emptyText = 'Nothing here ye
   return null
 }
 
+// Direction C: state is a FILLED chip — the colour fills the chip,
+// the word rides on it in white, and a hard ink border frames it, so
+// a state can never be missed or misread as decoration.
 const STATUS_STYLES = {
-  PROPOSED: 'border-zt-cyan/40 bg-zt-cyan/10 text-zt-cyan',
-  OBJECTED: 'border-orange-400/40 bg-orange-400/10 text-orange-300',
-  COUNTERED: 'border-slate-300/40 bg-slate-300/10 text-slate-100',
-  VOTING: 'border-zt-cyan/50 bg-zt-cyan/10 text-zt-cyan',
-  COMMITTED: 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal',
-  REJECTED: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
-  ESCALATED: 'border-zt-rose/40 bg-zt-rose/10 text-zt-rose',
-  ON_HOLD: 'border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow',
-  SHADOW: 'border-slate-400/40 bg-slate-400/10 text-slate-300',
+  PROPOSED: 'border-line bg-zt-cyan text-white',
+  OBJECTED: 'border-line bg-zt-yellow text-white',
+  COUNTERED: 'border-line bg-slate-300 text-white',
+  VOTING: 'border-line bg-zt-cyan text-white',
+  COMMITTED: 'border-line bg-zt-teal text-white',
+  REJECTED: 'border-line bg-zt-rose text-white',
+  ESCALATED: 'border-line bg-zt-rose text-white',
+  ON_HOLD: 'border-line bg-zt-yellow text-white',
+  SHADOW: 'border-line bg-slate-400 text-white',
 }
 
 const STATUS_WORDS = {
@@ -132,9 +136,9 @@ const STATUS_WORDS = {
 }
 
 export function StatusChip({ status }) {
-  const cls = STATUS_STYLES[status] || 'border-line bg-panel2 text-slate-300'
+  const cls = STATUS_STYLES[status] || 'border-line bg-panel2 text-slate-200'
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-wide ${cls}`}>
+    <span className={`inline-flex items-center border-2 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${cls}`}>
       {STATUS_WORDS[status] || status}
     </span>
   )
@@ -152,12 +156,12 @@ export function VoteChip({ agent, vote }) {
   const v = String(vote || '').toLowerCase()
   const cls =
     v === 'approve'
-      ? 'border-zt-teal/40 text-zt-teal'
+      ? 'border-zt-teal/60 text-zt-teal'
       : v === 'object' || v === 'reject' || v === 'veto'
-        ? 'border-red-400/40 text-red-300'
+        ? 'border-zt-rose/60 text-zt-rose'
         : 'border-line text-slate-400'
   return (
-    <span className={`inline-flex items-center gap-1 rounded-md border bg-panel2 px-2 py-0.5 text-[11px] ${cls}`}>
+    <span className={`inline-flex items-center gap-1 border bg-panel2 px-2 py-0.5 text-[11px] font-medium ${cls}`}>
       <span className="text-slate-400">{agent}:</span> {VOTE_WORDS[v] || vote}
     </span>
   )
@@ -165,17 +169,17 @@ export function VoteChip({ agent, vote }) {
 
 export function ActionButton({ onClick, busy, children, tone = 'default', className = '' }) {
   const tones = {
-    default: 'border-line bg-panel2 text-slate-200 hover:border-zt-cyan/50 hover:text-zt-cyan',
-    approve: 'border-zt-teal/50 bg-zt-teal/10 text-zt-teal hover:bg-zt-teal/20',
-    reject: 'border-red-400/50 bg-red-400/10 text-red-300 hover:bg-red-400/20',
-    escalate: 'border-zt-yellow/50 bg-zt-yellow/10 text-zt-yellow hover:bg-zt-yellow/20',
-    danger: 'border-red-400/50 bg-panel2 text-red-300 hover:bg-red-400/10',
+    default: 'border-line bg-panel text-slate-100 shadow-[3px_3px_0_#0A0A0A] hover:bg-panel2',
+    approve: 'border-line bg-zt-teal font-semibold text-white shadow-[3px_3px_0_#0A0A0A] hover:brightness-110',
+    reject: 'border-line bg-zt-rose font-semibold text-white shadow-[3px_3px_0_#0A0A0A] hover:brightness-110',
+    escalate: 'border-line bg-zt-yellow font-semibold text-white shadow-[3px_3px_0_#0A0A0A] hover:brightness-110',
+    danger: 'border-zt-rose bg-panel font-semibold text-zt-rose hover:bg-zt-rose/10',
   }
   return (
     <button
       onClick={onClick}
       disabled={busy}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 border-2 px-3.5 py-2 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
     >
       {busy && <Loader2 size={13} className="animate-pulse" />}
       {children}

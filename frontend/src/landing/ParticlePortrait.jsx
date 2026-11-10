@@ -27,8 +27,8 @@ const REDUCED =
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const IVORY = [244, 241, 230]
-const LIME = [191, 255, 60]
-const DEEP = [38, 56, 26] // deep green-ink for the darkest samples
+const LIME = [22, 163, 74]
+const DEEP = [34, 32, 30] // deep green-ink for the darkest samples
 const TARGET = 4200 // particle budget per portrait
 
 function samplePhoto(img, cols, rows, mono = false) {

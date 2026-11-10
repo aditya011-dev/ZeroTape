@@ -61,7 +61,7 @@ function ProposalStatus({ proposal }) {
     approved: ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', 'Live'],
     'active-by-dean': ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', "Live — the Dean's own rule"],
     'active-by-teacher': ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', 'Live — your own working rule'],
-    rejected: ['border-red-400/40 bg-red-400/10 text-red-300', 'The Dean said no'],
+    rejected: ['border-zt-rose/50 bg-zt-rose/10 text-zt-rose', 'The Dean said no'],
   }
   const [cls, words] = map[proposal.status] || ['border-line bg-panel2 text-slate-300', proposal.status]
   return (
@@ -334,7 +334,7 @@ export default function RuleBook() {
               {isDean ? 'Add this rule' : 'Suggest this rule'}
             </ActionButton>
           </div>
-          {suggestError && <p className="mt-3 text-sm text-red-400">{suggestError}</p>}
+          {suggestError && <p className="mt-3 text-sm text-zt-rose">{suggestError}</p>}
           {suggestResult && (
             <div className="mt-4 rounded-lg border border-line bg-panel2 px-4 py-3">
               {suggestResult.understood ? (
@@ -414,7 +414,7 @@ export default function RuleBook() {
                     </div>
                   </div>
                 )}
-                {decideError[p.id] && <p className="mt-2 text-sm text-red-400">{decideError[p.id]}</p>}
+                {decideError[p.id] && <p className="mt-2 text-sm text-zt-rose">{decideError[p.id]}</p>}
               </article>
             ))}
           </div>
@@ -441,7 +441,7 @@ export default function RuleBook() {
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{p.scope_note}</p>
                 )}
                 {p.status === 'rejected' && p.decision_reason && (
-                  <p className="mt-1.5 text-sm leading-relaxed text-red-300">
+                  <p className="mt-1.5 text-sm leading-relaxed text-zt-rose">
                     The Dean&rsquo;s reason: {p.decision_reason}
                   </p>
                 )}
@@ -484,7 +484,7 @@ export default function RuleBook() {
               Read these rules in
             </ActionButton>
           </div>
-          {compileError && <p className="mt-3 text-sm text-red-400">{compileError}</p>}
+          {compileError && <p className="mt-3 text-sm text-zt-rose">{compileError}</p>}
 
           {compiled && (
             <div className="mt-4 space-y-3">
