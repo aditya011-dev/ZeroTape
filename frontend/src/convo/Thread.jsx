@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUp, Info } from 'lucide-react'
 import { api, getRole } from '../api'
+import Glass from '../components/Glass'
 import RingMark from '../landing/RingMark'
 import { actionWord, humanize, statusWord } from '../plain'
 import { useNav } from './nav'
@@ -20,23 +21,24 @@ import { useNav } from './nav'
 export function ZTMark({ size = 30 }) {
   return (
     <span
-      className="mt-[3px] flex shrink-0 items-center justify-center border-2 border-line bg-panel"
-      style={{ width: size + 8, height: size + 8 }}
+      className="mt-[1px] flex shrink-0 items-start justify-center"
+      style={{ width: size + 4, height: size + 4 }}
       aria-hidden="true"
     >
-      <RingMark size={size - 8} spin />
+      <RingMark size={size - 4} spin />
     </span>
   )
 }
 
 // One of ZeroTape's turns. `tag` is the small coloured word after its
-// name (for example "Needs you" in rose).
-export function ZTTurn({ tag = null, children, arrive = false }) {
+// name (for example "Needs you" in rose). `bare` drops the mark
+// column — used inside ask cards, where the card itself is the frame.
+export function ZTTurn({ tag = null, children, arrive = false, bare = false }) {
   return (
-    <div className={`flex gap-3.5 ${arrive ? 'cv-arrive' : ''}`}>
-      <ZTMark />
+    <div className={`flex gap-2.5 ${arrive ? 'cv-arrive' : ''}`}>
+      {!bare && <ZTMark />}
       <div className="min-w-0 flex-1">
-        <p className="mb-1.5 text-[11.5px] font-medium uppercase tracking-[0.16em] text-slate-500">
+        <p className="mb-1.5 text-[13px] font-semibold text-slate-200">
           ZeroTape
           {tag && (
             <>
@@ -44,10 +46,10 @@ export function ZTTurn({ tag = null, children, arrive = false }) {
               <span
                 className={
                   tag.tone === 'rose'
-                    ? 'text-zt-rose'
+                    ? 'font-medium text-zt-rose'
                     : tag.tone === 'lime'
-                      ? 'text-zt-teal'
-                      : 'text-zt-yellow'
+                      ? 'font-medium text-zt-teal'
+                      : 'font-medium text-zt-yellow'
                 }
               >
                 {tag.text}
@@ -55,7 +57,7 @@ export function ZTTurn({ tag = null, children, arrive = false }) {
             </>
           )}
         </p>
-        <div className="max-w-[620px] space-y-3 text-[16.5px] leading-[1.68] text-slate-100 [&_p]:leading-[1.68]">
+        <div className="max-w-[620px] space-y-3 text-[16px] leading-[1.5] text-slate-100 [&_p]:leading-[1.5]">
           {children}
         </div>
       </div>
@@ -66,40 +68,42 @@ export function ZTTurn({ tag = null, children, arrive = false }) {
 export function UserTurn({ children, arrive = false }) {
   return (
     <div className={`flex justify-end ${arrive ? 'cv-arrive' : ''}`}>
-      <div className="max-w-[470px] border-2 border-line bg-panel2 px-[19px] py-3.5 text-[16px] leading-[1.55] text-slate-100 shadow-[4px_4px_0_#0A0A0A]">
+      <div className="max-w-[470px] rounded-[20px] bg-zt-teal px-4 py-2.5 text-[16px] leading-[1.45] text-white">
         {children}
       </div>
     </div>
   )
 }
 
-// A quiet underlined link inside a sentence — the mock's voice.
+// A quiet link inside a sentence — green, iOS's tint voice.
 export function QuietLink({ onClick, children }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="font-medium text-paper underline decoration-zt-teal decoration-[1.5px] underline-offset-[5px] transition hover:text-zt-teal"
+      className="font-medium text-zt-teal transition hover:brightness-110"
     >
       {children}
     </button>
   )
 }
 
-// Tap-answer chips under a turn — the same shapes as the mock.
+// Tap-answer buttons under a turn — iOS shapes (beta.29): the way
+// forward is a filled green button; everything else sits on the
+// grouped gray fill, with a refusal in red text.
 export function Chip({ tone = 'plain', onClick, busy = false, children }) {
   const cls =
     tone === 'go'
-      ? 'border-transparent bg-zt-teal font-semibold text-ink hover:brightness-110'
+      ? 'bg-zt-teal font-semibold text-white hover:brightness-110'
       : tone === 'no'
-        ? 'border-zt-rose/50 font-semibold text-zt-rose hover:bg-zt-rose/10'
-        : 'border-line font-medium text-slate-100 hover:border-slate-400'
+        ? 'bg-panel2 font-semibold text-zt-rose hover:bg-zt-rose/10'
+        : 'bg-panel2 font-medium text-slate-50 hover:brightness-[0.98]'
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={busy}
-      className={`rounded-full border px-[22px] py-3 text-[15px] transition disabled:cursor-not-allowed disabled:opacity-50 ${cls}`}
+      className={`sh-press rounded-[10px] px-4 py-2.5 text-[15px] leading-[1.15] transition disabled:cursor-not-allowed disabled:opacity-50 ${cls}`}
     >
       {children}
     </button>
@@ -107,13 +111,13 @@ export function Chip({ tone = 'plain', onClick, busy = false, children }) {
 }
 
 export function Chips({ children }) {
-  return <div className="flex flex-wrap gap-2.5 pt-1">{children}</div>
+  return <div className="flex flex-wrap gap-2 pt-1">{children}</div>
 }
 
 // The Dean's (or anyone's) quoted words inside a turn.
 export function Quote({ children }) {
   return (
-    <blockquote className="my-1 border-l-2 border-zt-yellow py-0.5 pl-4 font-display text-[19px] font-medium italic leading-[1.5] text-slate-100">
+    <blockquote className="my-1 border-l-[3px] border-zt-yellow py-0.5 pl-4 text-[17px] font-medium leading-[1.5] text-slate-100">
       “{children}”
     </blockquote>
   )
@@ -159,13 +163,13 @@ export function AnswerBody({ answer }) {
     <>
       <p className="whitespace-pre-line">{answer.summary}</p>
       {answer.adviser === 'off' && (
-        <p className="border-2 border-zt-yellow/60 bg-zt-yellow/10 px-4 py-3 text-[13.5px] leading-relaxed text-slate-200">
-          Free questions need the AI adviser — it is off right now. The fixed questions still
-          work. (The adviser runs when the backend has a Groq or Gemini key set.)
+        <p className="rounded-[12px] bg-zt-yellow/10 px-4 py-3 text-[13.5px] leading-relaxed text-slate-200">
+          Free questions need the AI adviser, which is off right now (it needs a Groq or
+          Gemini key on the backend). The fixed questions still work.
         </p>
       )}
       {answer.results && Object.keys(answer.results).length > 0 && (
-        <div className="rounded-xl border border-line bg-panel px-4 py-3">
+        <div className="rounded-[12px] border border-line bg-panel px-4 py-3">
           <AskResults results={answer.results} />
         </div>
       )}
@@ -179,7 +183,7 @@ export function AnswerBody({ answer }) {
         <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
           <span>Worked out from:</span>
           {answer.sources.map((s) => (
-            <span key={s} className="rounded-full border border-line bg-panel px-2 py-0.5 text-slate-300">
+            <span key={s} className="rounded-full bg-panel2 px-2.5 py-0.5 text-slate-300">
               {s}
             </span>
           ))}
@@ -246,13 +250,15 @@ const DEFAULT_STARTERS = [
 ]
 
 // Where a done turn's receipt link leads, and what the link says.
+// (beta.29: the old desks dissolved — deadlines, students and tasks
+// all land on the one Tasks page now.)
 const LINK_ROUTES = {
-  deadlines: { route: { name: 'desk' }, label: 'See the deadlines' },
-  students: { route: { name: 'desk' }, label: 'See the students' },
-  rules: { route: { name: 'rules' }, label: 'Open the Rule book' },
+  deadlines: { route: { name: 'tasks' }, label: 'See the tasks' },
+  students: { route: { name: 'tasks' }, label: 'See the tasks' },
+  rules: { route: { name: 'rules' }, label: 'Open Rules' },
   courses: { route: { name: 'courses' }, label: 'See the courses' },
   setup: { route: { name: 'setup' }, label: 'Open Department setup' },
-  tasks: { route: { name: 'desk' }, label: 'See the tasks' },
+  tasks: { route: { name: 'tasks' }, label: 'See the tasks' },
   evidence: { route: { name: 'evidence' }, label: 'Open Check work' },
 }
 
@@ -342,9 +348,12 @@ function CentreTurn({ turn, busy, answered, onConfirm, onCancel, onClarify }) {
 
 // The thread: the seed turns the home composed (what happened, in
 // sentences), then this person's own conversation with the Centre.
-// The composer stays in reach at the bottom of the column.
-export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, contextItems = [] }) {
-  const { dockEl } = useNav()
+// The dock — starter chips, then the composer — stays pinned above
+// the tab bar. `extraChips` are action chips a home adds beside the
+// question chips (the teacher's "Give feedback", which opens a form
+// instead of sending words to the Centre).
+export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, contextItems = [], extraChips = [] }) {
+  const { dockEl, dark } = useNav()
   const role = getRole()
   const storeKey = `zt-centre-turns-${role}`
   const [turns, setTurns] = useState(() => {
@@ -356,6 +365,7 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
     }
   })
   const [draft, setDraft] = useState('')
+  const [sentPop, setSentPop] = useState(false)
   const [busy, setBusy] = useState(false)
   const [chips, setChips] = useState(starters)
   const [answered, setAnswered] = useState(() => new Set())
@@ -393,6 +403,9 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
     if (!q && !resume) return
     setDraft('')
     setBusy(true)
+    // The send button's one-shot pop (polish round motion).
+    setSentPop(true)
+    window.setTimeout(() => setSentPop(false), 320)
     if (q) setTurns((t) => [...t, { kind: 'user', text: q }])
     else if (displayText) setTurns((t) => [...t, { kind: 'user', text: displayText }])
     try {
@@ -474,53 +487,83 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
         <div ref={endRef} />
       </div>
 
-      <div className="mt-10 flex flex-wrap gap-2">
-        {chips.map((q) => (
-          <button
-            key={q}
-            type="button"
-            disabled={busy}
-            onClick={() => send(q)}
-            className="rounded-full border border-line bg-panel px-3.5 py-2 text-[12.5px] text-slate-400 transition hover:border-zt-cyan/50 hover:text-slate-100 disabled:opacity-50"
-          >
-            {q}
-          </button>
-        ))}
-      </div>
-
-      {/* The composer lives in the shell's dock now (beta.24): pinned
-          above the tab bar, outside the scroll region, exactly as the
-          approved shell draws it. It is the same form, portalled; if
-          no dock exists it falls back to its old sticky place. */}
+      {/* The dock lives in the shell (beta.24), pinned above the tab
+          bar, outside the scroll region — and since beta.29 it is
+          drawn the iOS way: the starter chips ride above an
+          iMessage-style composer (a white pill field and a circular
+          green send button), exactly as the approved iOS mock draws
+          it. It is the same form, portalled; if no dock exists it
+          falls back to an in-flow place at the thread's foot. */}
       {(() => {
-        const composer = (
-          <div className={dockEl ? 'pt-3' : 'sticky bottom-4 z-20 mt-5'}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                send()
-              }}
-              className="flex items-center gap-3 border-2 border-line bg-panel py-[7px] pl-6 pr-[7px] shadow-[6px_6px_0_#0A0A0A]"
+        // The composer bar itself, in two dressings: inside the
+        // Liquid Glass dock (input field transparent — the glass is
+        // the surface) or, as the fallback, the plain pill field.
+        const composerForm = (inGlass) => (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              send()
+            }}
+            className={`flex items-center gap-2.5 ${inGlass ? 'zt-composer-size' : ''}`}
+          >
+            <div
+              className={`flex min-w-0 flex-1 items-center rounded-full py-[9px] pl-4 pr-3 ${
+                inGlass ? '' : 'border border-slate-800 bg-panel'
+              }`}
             >
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Tell ZeroTape what to do, or ask anything…"
                 aria-label="Ask ZeroTape anything, or tell it what to do"
-                className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-100 outline-none placeholder:text-slate-500"
+                className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-50 outline-none placeholder:text-slate-500"
               />
-              <button
-                type="submit"
-                disabled={busy || !draft.trim()}
-                aria-label="Send"
-                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center border-2 border-line bg-zt-teal text-white transition hover:brightness-110 disabled:opacity-40"
-              >
-                <ArrowUp size={19} strokeWidth={2.5} />
-              </button>
-            </form>
-            <p className="mt-2.5 px-2 text-[12.5px] text-slate-600">
-              ZeroTape answers from the real record. Anything it cannot do, it will say so
-              here. This conversation is kept in this browser, for this role.
+            </div>
+            <button
+              type="submit"
+              disabled={busy || !draft.trim()}
+              aria-label="Send"
+              className={`ios-send flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-zt-teal text-white hover:brightness-110 disabled:bg-slate-700 disabled:opacity-60 ${sentPop ? 'ios-send-pop' : ''}`}
+            >
+              <ArrowUp size={16} strokeWidth={2.6} />
+            </button>
+          </form>
+        )
+        const composer = (
+          <div className={dockEl ? '' : 'mt-8'}>
+            <div className="flex flex-wrap gap-2 px-0.5 pb-2.5 pt-3">
+              {chips.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => send(q)}
+                  className="sh-press rounded-full border border-slate-800 bg-panel px-3.5 py-2 text-[14px] leading-[1.2] text-slate-100 transition hover:border-slate-600 disabled:opacity-50"
+                >
+                  {q}
+                </button>
+              ))}
+              {extraChips.map((c) => (
+                <button
+                  key={c.label}
+                  type="button"
+                  onClick={c.onClick}
+                  className="sh-press rounded-full border border-slate-800 bg-panel px-3.5 py-2 text-[14px] font-medium leading-[1.2] text-zt-teal transition hover:border-slate-600"
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            {/* The composer dock is Liquid Glass (polish round): the
+                form rides inside the glass capsule; the fallback is
+                the same form with its plain pill field. */}
+            <div className="relative h-[54px]">
+              <Glass dark={dark} cornerRadius={27} padding="5px 6px" fallback={composerForm(false)}>
+                {composerForm(true)}
+              </Glass>
+            </div>
+            <p className="px-6 pb-1 pt-[7px] text-center text-[11.5px] leading-[1.45] text-slate-500">
+              Answers from the real record. If I cannot do something, I will say so here.
             </p>
           </div>
         )

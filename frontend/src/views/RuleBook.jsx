@@ -3,19 +3,24 @@ import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, fmtTs } from '../components/ui'
 import PageHead from '../components/PageHead'
-import { humanize, plainPolicy, plainTrait } from '../plain'
+import { humanize, plainTrait } from '../plain'
 
-// The rule book: the rules the helpers obey, in plain words, where each one
-// came from, and the never-use list. The rules system (beta.19): a teacher
-// or mentor suggests a rule in their own words, the Dean approves it and
-// only then does it go live; the Dean's own rules go live at once; students
-// never see a suggest box. Words the system cannot turn into a numbered
-// limit travel as guidance notes — labelled as guidance, never dressed up
-// as enforced rules. Handbook text can still be read in the old way.
+// Rules (beta.29; the rules system itself is beta.19): the rules the
+// helpers obey, in plain words, where each one came from, and the
+// never-use list. A teacher or mentor suggests a rule in their own
+// words; the Dean approves it and only then does it go live; the
+// Dean's own rules go live at once; students never see a suggest box.
+// Words the system cannot turn into a numbered limit travel as
+// guidance notes — labelled as guidance, never dressed up as
+// enforced rules. The Dean's approvals are READ-ONLY here: decisions
+// happen in the Dean's home conversation (the de-complexity law —
+// one home for needs-you actions). The handbook writer that used to
+// sit at this page's foot lives in the Developer view now
+// (components/HandbookWriter.jsx); its endpoint is unchanged.
 
 // One rule in plain words. Known rules get a full sentence; anything else
 // falls back to the humanised name with its value, so nothing is hidden.
-function plainRule(key, value) {
+export function plainRule(key, value) {
   switch (key) {
     case 'max_extension_days':
       return `More time for work: up to ${value} extra days`
@@ -34,21 +39,15 @@ function plainRule(key, value) {
   }
 }
 
-// A short plain name for a rule, used where the full sentence is too long
-// (the "rules fighting" cards).
-function ruleName(key) {
-  return plainPolicy(key) || humanize(key)
-}
-
 // Where a running rule came from, as a small chip.
 function TagChip({ tag }) {
   const cls = tag === 'by the Dean'
-    ? 'border-zt-teal/40 bg-zt-teal/10 text-zt-teal'
+    ? 'bg-zt-teal/10 text-zt-teal'
     : tag.startsWith('suggested by')
-      ? 'border-zt-cyan/40 bg-zt-cyan/10 text-zt-cyan'
-      : 'border-line bg-panel2 text-slate-400'
+      ? 'bg-zt-cyan/10 text-zt-cyan'
+      : 'bg-panel2 text-slate-400'
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-wide ${cls}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide ${cls}`}>
       {tag}
     </span>
   )
@@ -57,15 +56,15 @@ function TagChip({ tag }) {
 // What became of one suggestion, as a small chip.
 function ProposalStatus({ proposal }) {
   const map = {
-    waiting: ['border-zt-yellow/40 bg-zt-yellow/10 text-zt-yellow', 'Waiting for the Dean'],
-    approved: ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', 'Live'],
-    'active-by-dean': ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', "Live — the Dean's own rule"],
-    'active-by-teacher': ['border-zt-teal/40 bg-zt-teal/10 text-zt-teal', 'Live — your own working rule'],
-    rejected: ['border-zt-rose/50 bg-zt-rose/10 text-zt-rose', 'The Dean said no'],
+    waiting: ['bg-zt-yellow/10 text-zt-yellow', 'Waiting for the Dean'],
+    approved: ['bg-zt-teal/10 text-zt-teal', 'Live'],
+    'active-by-dean': ['bg-zt-teal/10 text-zt-teal', "Live — the Dean's own rule"],
+    'active-by-teacher': ['bg-zt-teal/10 text-zt-teal', 'Live — your own working rule'],
+    rejected: ['bg-zt-rose/10 text-zt-rose', 'The Dean said no'],
   }
-  const [cls, words] = map[proposal.status] || ['border-line bg-panel2 text-slate-300', proposal.status]
+  const [cls, words] = map[proposal.status] || ['bg-panel2 text-slate-300', proposal.status]
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-wide ${cls}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide ${cls}`}>
       {words}
     </span>
   )
@@ -92,7 +91,6 @@ function Understood({ proposal }) {
 export default function RuleBook() {
   const role = getRole()
   const activeQ = useApi('/rules/active')
-  const versionsQ = useApi('/policy/versions')
   const modulesQ = useApi('/modules')
 
   const canSuggest = ['teacher', 'mentor', 'dean'].includes(role)
@@ -143,69 +141,18 @@ export default function RuleBook() {
     }
   }
 
-  // ---- the Dean decides ----
-  const [rejectReason, setRejectReason] = useState({})
-  const [rejectOpen, setRejectOpen] = useState({})
-  const [decideBusy, setDecideBusy] = useState(null)
-  const [decideError, setDecideError] = useState({})
-
-  async function decide(proposal, approve) {
-    if (!approve && !(rejectReason[proposal.id] || '').trim()) {
-      setDecideError((s) => ({ ...s, [proposal.id]: 'A no needs a reason — the suggester will read it.' }))
-      return
-    }
-    setDecideBusy(proposal.id)
-    setDecideError((s) => ({ ...s, [proposal.id]: null }))
-    try {
-      await api.post(`/rules/proposals/${proposal.id}/decide`, {
-        approve,
-        reason: approve ? '' : rejectReason[proposal.id],
-      })
-      refreshProposals()
-      activeQ.refresh()
-      versionsQ.refresh()
-    } catch (e) {
-      setDecideError((s) => ({ ...s, [proposal.id]: e.message }))
-    } finally {
-      setDecideBusy(null)
-    }
-  }
-
-  // ---- handbook compile (the old way in — Dean and Developer only) ----
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [compileError, setCompileError] = useState(null)
-  const [compiled, setCompiled] = useState(null)
-
-  async function compile() {
-    setBusy(true)
-    setCompileError(null)
-    setCompiled(null)
-    try {
-      const data = await api.post('/policy/compile', { text, compiled_by: 'dean' })
-      setCompiled(data)
-      versionsQ.refresh()
-      activeQ.refresh()
-    } catch (e) {
-      setCompileError(e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const active = activeQ.data
-  const versions = Array.isArray(versionsQ.data) ? versionsQ.data : []
   const waiting = proposals.filter((p) => p.status === 'waiting')
   const decided = proposals.filter((p) => p.status !== 'waiting')
 
   return (
     <div className="space-y-5">
       <PageHead
-        kicker="Rule book"
-        title="The rules the helpers live by."
-        intro="Every rule running now, where it came from, and what is never used to judge a student. A teacher or mentor can suggest a new rule in plain words — the Dean approves it before it goes live, and the Dean's own rules go live at once. One thing is the teacher's own call: the limit on extra days for their own subject, inside the department's limit, goes live at once."
+        kicker="Rules"
+        title="Rules"
+        intro="Every rule running now, where it came from, and what is never used to judge a student. Teachers and mentors can suggest a rule in plain words — the Dean approves before it goes live; the Dean's own rules go live at once. A teacher's own extra-days limit, inside the department's, goes live at once too."
       />
-      <Panel title="Rules running now" kicker="Rule book">
+      <Panel title="Rules running now" kicker="Rules">
         <PanelState
           loading={activeQ.loading}
           error={activeQ.error}
@@ -274,7 +221,7 @@ export default function RuleBook() {
       </Panel>
 
       {canSuggest && (
-        <Panel title="Suggest a rule" kicker="Rule book">
+        <Panel title="Suggest a rule" kicker="Rules">
           <label className="block">
             <span className="mb-1.5 block text-sm leading-relaxed text-slate-300">
               Write your rule in your own words — for example: &lsquo;don&rsquo;t give more than
@@ -372,59 +319,29 @@ export default function RuleBook() {
       )}
 
       {isDean && waiting.length > 0 && (
-        <Panel title="Waiting for the Dean" kicker="Needs you">
+        <Panel title="Waiting for the Dean" kicker="Rules">
           <div className="space-y-3">
             {waiting.map((p) => (
-              <article key={p.id} className="rounded-lg border border-line bg-panel2 px-4 py-3">
+              <article key={p.id} className="rounded-[12px] bg-panel2 px-4 py-3">
                 <p className="text-sm leading-relaxed text-slate-100">&ldquo;{p.text}&rdquo;</p>
                 <p className="mt-1 text-xs text-slate-500">
                   Suggested by {p.proposer} ({p.proposer_role}) · {fmtTs(p.created_at)}
                 </p>
                 <div className="mt-2"><Understood proposal={p} /></div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <ActionButton tone="approve" busy={decideBusy === p.id} onClick={() => decide(p, true)}>
-                    Approve — make it live
-                  </ActionButton>
-                  <ActionButton
-                    tone="reject"
-                    busy={decideBusy === p.id}
-                    onClick={() => setRejectOpen((s) => ({ ...s, [p.id]: !s[p.id] }))}
-                  >
-                    Say no
-                  </ActionButton>
-                </div>
-                {rejectOpen[p.id] && (
-                  <div className="mt-3">
-                    <label className="block">
-                      <span className="mb-1.5 block text-sm text-slate-300">
-                        Why not? The suggester will read this.
-                      </span>
-                      <textarea
-                        value={rejectReason[p.id] || ''}
-                        onChange={(e) => setRejectReason((s) => ({ ...s, [p.id]: e.target.value }))}
-                        rows={2}
-                        className="w-full rounded-md border border-line bg-ink px-3 py-2 text-sm leading-relaxed text-slate-100 outline-none focus:border-zt-cyan/60"
-                        placeholder="Your reason, in plain words"
-                      />
-                    </label>
-                    <div className="mt-2">
-                      <ActionButton tone="danger" busy={decideBusy === p.id} onClick={() => decide(p, false)}>
-                        Send the no, with this reason
-                      </ActionButton>
-                    </div>
-                  </div>
-                )}
-                {decideError[p.id] && <p className="mt-2 text-sm text-zt-rose">{decideError[p.id]}</p>}
               </article>
             ))}
           </div>
+          <p className="mt-4 text-sm leading-relaxed text-slate-400">
+            The Dean decides these from her home page — each one is waiting there as a question,
+            with its tap answers. Nothing is decided on this page.
+          </p>
         </Panel>
       )}
 
       {canSeeProposals && decided.length > 0 && (
         <Panel
           title={role === 'teacher' || role === 'mentor' ? 'Your suggestions' : 'Suggestions and what became of them'}
-          kicker="Rule book"
+          kicker="Rules"
         >
           <ul className="divide-y divide-line">
             {decided.map((p) => (
@@ -452,7 +369,7 @@ export default function RuleBook() {
       )}
 
       {canSeeProposals && role !== 'dean' && waiting.length > 0 && (
-        <Panel title="Still waiting for the Dean" kicker="Rule book">
+        <Panel title="Still waiting for the Dean" kicker="Rules">
           <ul className="divide-y divide-line">
             {waiting.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-2 py-3 first:pt-0 last:pb-0">
@@ -464,104 +381,6 @@ export default function RuleBook() {
         </Panel>
       )}
 
-      {(isDean || role === 'developer') && (
-        <Panel title="Write rules from the handbook" kicker="Rule book">
-          <label className="block">
-            <span className="mb-1.5 block text-sm leading-relaxed text-slate-300">
-              Paste lines from the handbook. For example: &lsquo;Maximum extension is 7 days
-              (Handbook page 42)&rsquo; or &lsquo;ta_max_weeks = 6 # Teaching handbook&rsquo;.
-            </span>
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={5}
-              className="w-full rounded-md border border-line bg-ink px-3 py-2 text-sm leading-relaxed text-slate-100 outline-none focus:border-zt-cyan/60"
-              placeholder="Paste handbook lines here"
-            />
-          </label>
-          <div className="mt-3">
-            <ActionButton tone="approve" busy={busy} onClick={compile}>
-              Read these rules in
-            </ActionButton>
-          </div>
-          {compileError && <p className="mt-3 text-sm text-zt-rose">{compileError}</p>}
-
-          {compiled && (
-            <div className="mt-4 space-y-3">
-              <p className="text-sm font-medium leading-relaxed text-zt-teal">
-                Saved. This is now the rule book the helpers follow ({compiled.version}) —{' '}
-                {Object.keys(compiled.rules || {}).length} rules read in.
-              </p>
-              {compiled.note && (
-                <p className="text-xs leading-relaxed text-slate-500">{compiled.note}</p>
-              )}
-              {Object.keys(compiled.rules || {}).length > 0 && (
-                <ul className="divide-y divide-line rounded-lg border border-line bg-panel2 px-4 py-1">
-                  {Object.entries(compiled.rules).map(([key, rule]) => (
-                    <li key={key} className="py-2.5 first:pt-3 last:pb-3">
-                      <p className="text-sm leading-relaxed text-slate-200">
-                        {plainRule(key, rule.value)}
-                      </p>
-                      {rule.source && <p className="mt-0.5 text-xs text-slate-500">{rule.source}</p>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {(compiled.contradictions || []).map((fight, i) => {
-                const first = fight.values?.[0]
-                const second = fight.values?.[1]
-                if (!first || !second) return null
-                return (
-                  <div
-                    key={`${fight.key}-${i}`}
-                    className="rounded-lg border border-zt-yellow/40 bg-zt-yellow/5 px-4 py-3"
-                  >
-                    <p className="text-sm leading-relaxed text-slate-200">
-                      <span className="font-semibold text-zt-yellow">These two rules fight:</span>{' '}
-                      {ruleName(fight.key)} — one place says {String(first.value)} ({first.source}),
-                      another says {String(second.value)} ({second.source}). A person must pick
-                      which one counts. Until then, that rule stays at its built-in value.
-                    </p>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </Panel>
-      )}
-
-      <Panel title="Saved rule books" kicker="Rule book">
-        <PanelState
-          loading={versionsQ.loading}
-          error={versionsQ.error}
-          empty={!versionsQ.loading && !versionsQ.error && versions.length === 0}
-          emptyText="No rule books have been read in from the handbook yet. The built-in rules are running."
-          onRetry={versionsQ.refresh}
-        />
-        {versions.length > 0 && (
-          <ul className="divide-y divide-line">
-            {versions.map((version) => {
-              const ruleCount = Object.keys(version.rules || {}).length
-              const fightCount = (version.contradictions || []).length
-              return (
-                <li key={version.version} className="flex flex-wrap items-center gap-2 py-3 first:pt-0 last:pb-0">
-                  <span className="font-mono text-sm text-slate-100">{version.version}</span>
-                  <span className="text-xs text-slate-500">{fmtTs(version.created_at)}</span>
-                  {version.active && (
-                    <span className="inline-flex items-center rounded-full border border-zt-teal/40 bg-zt-teal/10 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-zt-teal">
-                      In use now
-                    </span>
-                  )}
-                  <span className="ml-auto text-sm text-slate-400">
-                    {ruleCount} rules
-                    {fightCount > 0 && <> · {fightCount} rules fighting</>}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </Panel>
     </div>
   )
 }

@@ -4,45 +4,53 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Console palette — "The Public Record" (Direction C, owner's
-        // verdict 2026-11-09): a light paper world. Ground #FAFAF8,
-        // paper #FFFFFF, ink #0A0A0A text and hard borders, signature
-        // green for good, amber for attention, red for urgent, blue
-        // for calm information — the state colours ride in FILLED
-        // chips with words, never as bare pale text. The slate scale
-        // is re-based as the mirror of the old dark ramp, so every
-        // slate-* utility keeps its role (50 = strongest text,
-        // 950 = faintest surface) on paper.
-        ink: '#FAFAF8',
-        panel: '#FFFFFF',
-        panel2: '#F4F2EC',
-        raise: '#FFFFFF',
-        line: '#0A0A0A',
+        // Console palette — the iOS console (beta.29, owner's verdict
+        // 2026-11-12: "a professional ios themed console"). These
+        // tokens are used ONLY by the console (.zt-app): the front
+        // door keeps Direction C through its own tokens below (void /
+        // coal / paper / signal) and never touches these. The console
+        // now speaks Apple's language: grouped background #F2F2F7,
+        // white cards, hairline separators, the signature green as
+        // the tint, and the iOS system colours for states. The slate
+        // scale keeps its roles (50 = strongest text, 950 = faintest
+        // surface) in iOS neutral grays.
+        // Every console token is a CSS variable (defined in
+        // index.css): the light values live at :root, and the dark
+        // values under .zt-app.zt-dark — so the console's dark mode
+        // (beta.29 polish round, 2026-11-12) flips the whole console
+        // by flipping variables on its root alone. The front door
+        // never carries .zt-dark and never uses these tokens, so it
+        // can never flip.
+        ink: 'rgb(var(--zt-ink) / <alpha-value>)',
+        panel: 'rgb(var(--zt-panel) / <alpha-value>)',
+        panel2: 'rgb(var(--zt-panel2) / <alpha-value>)',
+        raise: 'rgb(var(--zt-raise) / <alpha-value>)',
+        line: 'rgb(var(--zt-line) / <alpha-value>)',
         slate: {
-          50: '#0A0A0A',
-          100: '#171713',
-          200: '#2A2A24',
-          300: '#43423A',
-          400: '#5C5A51',
-          500: '#716E63',
-          600: '#7A776B',
-          700: '#A9A69B',
-          800: '#CFCBC0',
-          900: '#E3E0D6',
-          950: '#EDEBE3',
+          50: 'rgb(var(--zt-slate-50) / <alpha-value>)',
+          100: 'rgb(var(--zt-slate-100) / <alpha-value>)',
+          200: 'rgb(var(--zt-slate-200) / <alpha-value>)',
+          300: 'rgb(var(--zt-slate-300) / <alpha-value>)',
+          400: 'rgb(var(--zt-slate-400) / <alpha-value>)',
+          500: 'rgb(var(--zt-slate-500) / <alpha-value>)',
+          600: 'rgb(var(--zt-slate-600) / <alpha-value>)',
+          700: 'rgb(var(--zt-slate-700) / <alpha-value>)',
+          800: 'rgb(var(--zt-slate-800) / <alpha-value>)',
+          900: 'rgb(var(--zt-slate-900) / <alpha-value>)',
+          950: 'rgb(var(--zt-slate-950) / <alpha-value>)',
         },
         zt: {
           // The console's semantic colour system (owner direction,
           // 2026-11-05) — one colour per meaning, everywhere, now in
-          // Direction C's values:
-          //   teal (signature green) = good · done · approved · healthy
-          //   yellow (amber)         = attention · waiting · warming
-          //   rose (red)             = urgent · needs you now · blocked
-          //   cyan (blue)            = information · in-progress · focus
-          yellow: '#D97706',
-          rose: '#DC2626',
-          cyan: '#2563EB',
-          teal: '#16A34A',
+          // the iOS system values (beta.29):
+          //   teal (signature green) = good · done · approved · the tint
+          //   yellow (iOS orange)    = attention · waiting · warming
+          //   rose (iOS red)         = urgent · needs you now · blocked
+          //   cyan (iOS blue)        = information · in-progress · focus
+          yellow: 'rgb(var(--zt-yellow) / <alpha-value>)',
+          rose: 'rgb(var(--zt-rose) / <alpha-value>)',
+          cyan: 'rgb(var(--zt-cyan) / <alpha-value>)',
+          teal: 'rgb(var(--zt-teal) / <alpha-value>)',
         },
         // Front-door tokens, same Direction C world: ground, paper,
         // ink, signature green. (The names are historical — void is

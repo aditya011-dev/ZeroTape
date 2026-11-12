@@ -270,7 +270,10 @@ export function EvidenceAsk({ job: j }) {
 // Decisions the helpers could not settle wait on a PERSON with a name —
 // the teacher of the subject first, then the Dean (truth table,
 // beta.22). They never wait at the Dean's Assistant's desk: the
-// Assistant runs the Dean's office and decides no academic case.
+// Assistant runs the Dean's office and decides no academic case. The
+// final call itself is given here, in the conversation — the Centre
+// has carried escalated-case calls since beta.23; the Decisions page
+// keeps the read-only record.
 export function EscalationAsk({ count }) {
   const { go } = useNav()
   return (
@@ -279,8 +282,10 @@ export function EscalationAsk({ count }) {
       story={
         <p>
           The helpers could not agree, so they stopped. Each one is now waiting with the teacher
-          of its subject — and where a teacher cannot settle it, it goes to the Dean. Every one
-          names on its record who it is waiting for, on the Decisions page.
+          of its subject — and where a teacher cannot settle it, it goes to the Dean. If it is
+          waiting for you, give the final call right here: tell me approve, turn it down, or
+          send it to the Dean — and I will record it. Every one also names on its record who it
+          is waiting for, on the Decisions page.
         </p>
       }
     >
@@ -292,22 +297,33 @@ export function EscalationAsk({ count }) {
 }
 
 // A short lesson ZeroTape drafted, waiting for a teacher's or mentor's
-// yes. Approve / say no are wired here; reading or changing the words
-// happens on the teaching desk page, where the full lesson sits.
+// yes — everything happens inside this ask now (beta.29): the story
+// fold carries the whole lesson (the key points, the worked example,
+// the check questions), and "Change it first" opens the same editor
+// the teaching desk used to hold, posting the same edits payload to
+// the same endpoint. The desk is gone; nothing it could do is lost.
 export function LessonAsk({ lesson: l, onAnswered }) {
-  const { go } = useNav()
   const [busy, setBusy] = useState('')
   const [fail, setFail] = useState(null)
+  const [editing, setEditing] = useState(false)
+  const [title, setTitle] = useState(l.title || '')
+  const [keyPoints, setKeyPoints] = useState((l.key_points || []).join('\n'))
+  const [worked, setWorked] = useState(l.worked_example || '')
+  const [checks, setChecks] = useState(
+    (l.check_questions || []).map((cq) => (typeof cq === 'string' ? cq : cq.q || '')).join('\n'),
+  )
 
-  async function review(disposition) {
+  async function review(disposition, edits) {
     setBusy(disposition)
     setFail(null)
     try {
-      await api.patch(`/misconceptions/lessons/${l.id}`, { reviewer: getRole(), disposition })
+      const body = { reviewer: getRole(), disposition }
+      if (edits) body.edits = edits
+      await api.patch(`/misconceptions/lessons/${l.id}`, body)
       onAnswered?.(
-        disposition === 'approved'
-          ? 'Done — recorded. The lesson is approved and can now reach students.'
-          : 'Done — recorded. The lesson will not be used.',
+        disposition === 'rejected'
+          ? 'Done — recorded. The lesson will not be used.'
+          : 'Done — recorded. The lesson is approved and can now reach students.',
       )
     } catch (e) {
       setFail(e.message)
@@ -316,27 +332,111 @@ export function LessonAsk({ lesson: l, onAnswered }) {
     }
   }
 
+  function saveEdits() {
+    review('approved_with_edits', {
+      title,
+      key_points: keyPoints.split('\n').map((s) => s.trim()).filter(Boolean),
+      worked_example: worked,
+      check_questions: checks.split('\n').map((s) => s.trim()).filter(Boolean),
+    })
+  }
+
+  const field =
+    'w-full rounded-[10px] border border-line bg-panel px-3.5 py-2.5 text-[14.5px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-500 focus:border-zt-cyan/60'
+
   return (
     <AskTurn
       headline={`I drafted a short lesson — “${l.title}”.`}
+      storyLabel="Read the lesson"
       story={
-        <p>
-          It comes from the question your class keeps getting wrong — “{l.question}” in{' '}
-          {l.module}. Nothing reaches students until you say yes.
-        </p>
+        <>
+          <p>
+            It comes from the question your class keeps getting wrong — “{l.question}” in{' '}
+            {l.module}. Nothing reaches students until you say yes.
+          </p>
+          {Array.isArray(l.key_points) && l.key_points.length > 0 && (
+            <div>
+              <p className="font-semibold text-slate-100">The key points</p>
+              <ul className="mt-1 list-inside list-disc space-y-1">
+                {l.key_points.map((k, i) => (
+                  <li key={i}>{k}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {l.worked_example && (
+            <div>
+              <p className="font-semibold text-slate-100">A worked example</p>
+              <p className="mt-1">{l.worked_example}</p>
+            </div>
+          )}
+          {Array.isArray(l.check_questions) && l.check_questions.length > 0 && (
+            <div>
+              <p className="font-semibold text-slate-100">Check questions</p>
+              <ul className="mt-1 list-inside list-disc space-y-1">
+                {l.check_questions.map((cq, i) => (
+                  <li key={i}>{typeof cq === 'string' ? cq : cq.q || ''}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
       }
     >
-      <Chips>
-        <Chip tone="go" busy={busy === 'approved'} onClick={() => review('approved')}>
-          Approve the lesson
-        </Chip>
-        <Chip busy={!!busy} onClick={() => go({ name: 'desk' })}>
-          Read or change it first
-        </Chip>
-        <Chip tone="no" busy={busy === 'rejected'} onClick={() => review('rejected')}>
-          Say no
-        </Chip>
-      </Chips>
+      {editing ? (
+        <div className="space-y-2.5">
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            aria-label="Lesson title"
+            className={field}
+          />
+          <textarea
+            value={keyPoints}
+            onChange={(e) => setKeyPoints(e.target.value)}
+            rows={4}
+            aria-label="Key points, one per line"
+            placeholder="Key points, one per line"
+            className={field}
+          />
+          <textarea
+            value={worked}
+            onChange={(e) => setWorked(e.target.value)}
+            rows={3}
+            aria-label="Worked example"
+            placeholder="Worked example"
+            className={field}
+          />
+          <textarea
+            value={checks}
+            onChange={(e) => setChecks(e.target.value)}
+            rows={3}
+            aria-label="Check questions, one per line"
+            placeholder="Check questions, one per line"
+            className={field}
+          />
+          <Chips>
+            <Chip tone="go" busy={busy === 'approved_with_edits'} onClick={saveEdits}>
+              Save my changes and approve
+            </Chip>
+            <Chip busy={!!busy} onClick={() => setEditing(false)}>
+              Keep the lesson as it is
+            </Chip>
+          </Chips>
+        </div>
+      ) : (
+        <Chips>
+          <Chip tone="go" busy={busy === 'approved'} onClick={() => review('approved')}>
+            Approve the lesson
+          </Chip>
+          <Chip busy={!!busy} onClick={() => setEditing(true)}>
+            Change it first
+          </Chip>
+          <Chip tone="no" busy={busy === 'rejected'} onClick={() => review('rejected')}>
+            Say no
+          </Chip>
+        </Chips>
+      )}
       {fail && <Fail text={fail} />}
     </AskTurn>
   )

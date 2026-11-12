@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, LayoutGrid, ListChecks } from 'lucide-react'
+import { BookOpen, LayoutGrid, ListChecks, Moon, Sun } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
+import Glass from './components/Glass'
 import RingMark from './landing/RingMark'
 import Landing from './landing/Landing'
 import Experience from './experience/Experience'
@@ -12,7 +13,8 @@ import DecisionsPage from './views/DecisionsPage'
 import MailPage from './views/MailPage'
 import CoursesPage from './views/CoursesPage'
 import CoursePage from './views/CoursePage'
-import MorePage from './views/MorePage'
+import TasksPage from './views/TasksPage'
+import DoesForYou from './views/DoesForYou'
 import MoreMenu from './views/MoreMenu'
 import EvidencePage from './views/EvidencePage'
 import Controller from './views/Controller'
@@ -53,16 +55,17 @@ const ROLE_LABELS = {
   developer: 'Developer',
 }
 
-// The app shell (beta.24, the owner's approved V4 design): a fixed
-// frame that never scrolls as a page. A slim top bar — the rotating
-// ring, the wordmark, the live dot, whose eyes you are looking
-// through, the role switcher. Under it, on the home only, the live
-// status row (real numbers, reported by the home itself). ONE scroll
-// region. Pinned at the bottom: the composer (on the home — the
-// thread portals it into the dock) and the tab bar — ZeroTape ·
-// Decisions (badged with the role's real needs-you count) · Courses ·
-// More. Every page opens as a sheet inside the frame, with its own
-// "← ZeroTape" head, and the tab bar never leaves.
+// The app shell (beta.24's approved frame, re-dressed in beta.29 in
+// the owner's chosen iOS language): a fixed frame that never scrolls
+// as a page. A translucent top bar — the rotating ring, the wordmark,
+// the live dot, whose eyes you are looking through, the role pill.
+// Under it, on the home only, the status summary card (real numbers,
+// reported by the home itself). ONE scroll region. Pinned at the
+// bottom: the composer (on the home — the thread portals it into the
+// dock) and the translucent tab bar — ZeroTape · Decisions (badged
+// with the role's real needs-you count) · Courses · More. Every page
+// opens as a sheet inside the frame, with its own "‹ ZeroTape" head,
+// and the tab bar never leaves.
 function ConsoleApp({ onHome }) {
   const [role, setRole] = useState(getRole)
   const [route, setRoute] = useState({ name: 'home' })
@@ -76,6 +79,33 @@ function ConsoleApp({ onHome }) {
 
   const reportNeeds = useCallback((n) => setNeeds(n), [])
   const setStatusCells = useCallback((cells) => setStatusCellsState(cells), [])
+
+  // Dark mode (beta.29 polish round, owner's order: "add a dark mode
+  // button somewhere"): the console's own toggle, in its top bar.
+  // The choice persists in this browser (zt-theme); before any
+  // toggle, the console follows the system. Flipping adds .zt-dark
+  // to the console root alone, which swaps the colour variables in
+  // index.css — the website is a different root and can never flip.
+  const [dark, setDark] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('zt-theme')
+      if (saved === 'dark') return true
+      if (saved === 'light') return false
+    } catch {
+      // A blocked store just means the system decides.
+    }
+    return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+  })
+  const toggleDark = useCallback(() => {
+    setDark((d) => {
+      try {
+        window.localStorage.setItem('zt-theme', d ? 'light' : 'dark')
+      } catch {
+        // The flip still applies for this session.
+      }
+      return !d
+    })
+  }, [])
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -135,8 +165,8 @@ function ConsoleApp({ onHome }) {
     [fadeSwap, route, routeKey],
   )
   const nav = useMemo(
-    () => ({ route, go, needs, reportNeeds, setStatusCells, dockEl }),
-    [route, go, needs, reportNeeds, setStatusCells, dockEl],
+    () => ({ route, go, needs, reportNeeds, setStatusCells, dockEl, dark }),
+    [route, go, needs, reportNeeds, setStatusCells, dockEl, dark],
   )
 
   function changeRole(r) {
@@ -150,22 +180,28 @@ function ConsoleApp({ onHome }) {
     })
   }
 
+  // The top-bar word for user roles is only ever "System live"
+  // (beta.29 law): paused and safe-mode are Developer-view states and
+  // are named there. An unreachable backend is still said honestly.
+  const isDeveloper = role === 'developer'
   const dot = healthError
-    ? 'bg-red-500'
+    ? 'bg-zt-rose'
     : !health
-      ? 'bg-slate-500'
-      : health.controls?.paused || health.controls?.safe_mode
+      ? 'bg-slate-600'
+      : isDeveloper && (health.controls?.paused || health.controls?.safe_mode)
         ? 'bg-zt-yellow'
         : 'bg-zt-teal'
   const dotText = healthError
     ? 'cannot reach the system'
     : !health
       ? 'checking…'
-      : health.controls?.paused
-        ? 'system up · agents paused'
-        : health.controls?.safe_mode
-          ? 'system up · safe mode'
-          : 'system live'
+      : !isDeveloper
+        ? 'System live'
+        : health.controls?.paused
+          ? 'system up · agents paused'
+          : health.controls?.safe_mode
+            ? 'system up · safe mode'
+            : 'System live'
 
   // The Developer has no conversation home — their home is the
   // Controller, the one surface where the full detail lives.
@@ -188,57 +224,131 @@ function ConsoleApp({ onHome }) {
     { key: 'more', label: 'More', target: { name: 'more' }, Icon: LayoutGrid },
   ]
 
+  // The top bar's row, shared by the glass bar and its fallback.
+  const topRow = (
+    <>
+      <button
+        type="button"
+        onClick={() => go({ name: 'home' })}
+        className="flex items-center gap-2"
+        aria-label="Back to your conversation"
+      >
+        <RingMark size={27} spin />
+        <span className="text-[17px] font-semibold tracking-[-0.01em] text-slate-50">
+          ZeroTape
+        </span>
+      </button>
+      <span className="flex items-center gap-1.5 text-[13px] text-slate-500">
+        <span className={`h-[7px] w-[7px] shrink-0 rounded-full ${dot}`} />
+        <span className="hidden sm:inline">{dotText}</span>
+      </span>
+      <span className="ml-auto hidden text-[13.5px] text-slate-500 md:block">
+        <span className="font-medium text-slate-100">{ROLE_LABELS[role]}</span>
+        {'  ·  '}
+        {todayLine()}
+      </span>
+      <button
+        type="button"
+        onClick={toggleDark}
+        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        className="sh-press ml-auto flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-panel2 text-slate-100 md:ml-0"
+      >
+        {dark ? <Sun size={17} /> : <Moon size={17} />}
+      </button>
+      <label>
+        <span className="sr-only">Viewing as role</span>
+        <select
+          value={role}
+          onChange={(e) => changeRole(e.target.value)}
+          title="The system checks what each role is allowed to do — this only changes whose eyes you are looking through."
+          className="cursor-pointer appearance-none rounded-full bg-panel2 py-[6px] pl-3 pr-6 text-[14px] font-medium text-slate-100 outline-none"
+        >
+          {ROLES.map((r) => (
+            <option key={r} value={r}>
+              {ROLE_LABELS[r]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  )
+
+  // The tab bar's buttons, shared by the glass pill and its fallback.
+  const tabButtons = tabs.map((t) => {
+    const active = activeTab === t.key
+    return (
+      <button
+        key={t.key}
+        type="button"
+        onClick={() => go(t.target)}
+        aria-current={active ? 'page' : undefined}
+        className={`sh-press relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-[3px] px-0 py-1 ${
+          active ? 'font-semibold text-zt-teal' : 'text-slate-500 hover:text-slate-300'
+        }`}
+      >
+        {t.key === 'home' ? (
+          <RingMark size={23} spin />
+        ) : (
+          <t.Icon size={23} strokeWidth={1.6} />
+        )}
+        <span className="text-[10.5px] font-medium tracking-[0.01em]">{t.label}</span>
+        {t.badge > 0 && (
+          <span
+            key={t.badge}
+            className="ios-pop absolute left-[calc(50%+4px)] top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-zt-rose px-[5px] text-[11px] font-semibold text-white"
+          >
+            {t.badge}
+          </span>
+        )}
+      </button>
+    )
+  })
+
   return (
     <NavContext.Provider value={nav}>
-      <div className="zt-app flex h-[100dvh] flex-col overflow-hidden bg-ink font-grotesk text-slate-200">
-        <header className="z-40 shrink-0 border-b-2 border-line bg-panel">
-          <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6">
-            <button
-              type="button"
-              onClick={() => go({ name: 'home' })}
-              className="flex items-center gap-2.5"
-              aria-label="Back to your conversation"
+      <div
+        className={`zt-app relative flex h-[100dvh] flex-col overflow-hidden bg-ink font-grotesk text-slate-200 ${dark ? 'zt-dark' : ''}`}
+      >
+        {/* The top bar floats as a Liquid Glass capsule (polish
+            round); if the glass library ever fails, the same row
+            renders on the console's translucent blur bar instead. */}
+        <header className="relative z-40 shrink-0 px-2 pt-2">
+          <div className="relative h-[52px]">
+            <Glass
+              dark={dark}
+              cornerRadius={26}
+              fallback={
+                <div className="zt-topbar-size mx-auto flex items-center gap-2.5 rounded-[26px] border border-line bg-panel/85 px-4 backdrop-blur-xl sm:px-6">
+                  {topRow}
+                </div>
+              }
             >
-              <span className="relative flex items-center justify-center" aria-hidden="true">
-                <span className="cv-glow pointer-events-none absolute -inset-2.5 bg-zt-teal/15 blur-[5px]" />
-                <RingMark size={23} spin className="relative" />
-              </span>
-              <span className="font-display text-[20px] font-bold tracking-[-0.01em] text-slate-50">
-                ZeroTape<span className="text-[#FF4030]">.</span>
-              </span>
-            </button>
-            <span className="flex items-center gap-1.5 text-[11.5px] text-slate-500">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-              <span className="hidden sm:inline">{dotText}</span>
-            </span>
-            <span className="ml-auto hidden text-[13.5px] text-slate-500 md:block">
-              <span className="font-medium text-slate-100">{ROLE_LABELS[role]}</span>
-              {'  ·  '}
-              {todayLine()}
-            </span>
-            <label className="ml-auto md:ml-0">
-              <span className="sr-only">Viewing as role</span>
-              <select
-                value={role}
-                onChange={(e) => changeRole(e.target.value)}
-                title="The system checks what each role is allowed to do — this only changes whose eyes you are looking through."
-                className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-1.5 text-[13px] text-slate-100 outline-none focus:border-zt-cyan/60"
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <div className="zt-topbar-size flex items-center gap-2.5 px-4 sm:px-6">{topRow}</div>
+            </Glass>
           </div>
         </header>
 
-        {effective.name === 'home' && statusCells && <StatusRow cells={statusCells} />}
+        {effective.name === 'home' && statusCells && (
+          <div className="relative z-30 mx-auto w-full max-w-[788px] shrink-0 px-4 pt-3 sm:px-6">
+            {/* The status widget, tested on glass (polish round): the
+                row's content rides inside the glass; if readability
+                ever suffers, the fallback is the plain card. */}
+            <div className="relative h-[104px]">
+              <Glass
+                dark={dark}
+                cornerRadius={14}
+                fallback={<StatusRow cells={statusCells} />}
+              >
+                <StatusRow cells={statusCells} inGlass />
+              </Glass>
+            </div>
+          </div>
+        )}
 
         <main
           ref={scrollRef}
-          className={`w-full flex-1 overflow-y-auto px-4 sm:px-6 ${effective.name === 'home' ? 'pb-10 pt-5' : 'pb-24 pt-4'}`}
+          className={`w-full flex-1 overflow-y-auto px-4 sm:px-6 ${effective.name === 'home' ? 'pb-[232px] pt-4' : 'pb-[104px] pt-4'}`}
         >
           {/* key={role} forces every view to refetch under the new role;
               the stage fades the old view out before a swap, and the
@@ -256,10 +366,9 @@ function ConsoleApp({ onHome }) {
             {effective.name === 'rules' && <RuleBook />}
             {effective.name === 'challenges' && <Challenges />}
             {effective.name === 'evidence' && <EvidencePage />}
-            {effective.name === 'more' && <MoreMenu onHome={onHome} onSwitchRole={changeRole} />}
-            {effective.name === 'desk' && (
-              <MorePage health={health} healthError={healthError} refreshHealth={refreshHealth} />
-            )}
+            {effective.name === 'more' && <MoreMenu onHome={onHome} />}
+            {effective.name === 'tasks' && <TasksPage />}
+            {effective.name === 'does' && <DoesForYou />}
             {effective.name === 'receipt-check' && <ReceiptChecker />}
             {effective.name === 'setup' && <DepartmentSetup />}
             {effective.name === 'controller' && (
@@ -274,40 +383,41 @@ function ConsoleApp({ onHome }) {
           </div>
         </main>
 
-        {/* The dock: the composer (home only — the thread portals into
-            it) pinned over the tab bar. */}
-        <div className="z-40 shrink-0 border-t-2 border-line bg-panel">
+        {/* The floating chrome (polish round): the composer dock
+            (home only — the thread portals into it, chips and all)
+            and the tab bar float over the scroll region, iOS 26
+            style — the tab bar is a Liquid Glass pill, and content
+            glides beneath both. The wrapper lets pointer events pass
+            through everywhere except on the chrome itself; the
+            scroll region carries the matching bottom padding. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
           {effective.name === 'home' && (
-            <div ref={setDockEl} className="mx-auto w-full max-w-[788px] px-4 sm:px-6" />
+            <div
+              ref={setDockEl}
+              className="pointer-events-auto mx-auto w-full max-w-[788px] px-4 sm:px-6"
+            />
           )}
-          <nav aria-label="App" className="flex px-2.5 py-1.5">
-            {tabs.map((t) => {
-              const active = activeTab === t.key
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => go(t.target)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`sh-press relative flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-0 py-1.5 ${
-                    active ? 'bg-panel2 font-semibold text-zt-teal' : 'text-slate-500 hover:text-slate-300'
-                  }`}
-                >
-                  {t.key === 'home' ? (
-                    <RingMark size={22} spin />
-                  ) : (
-                    <t.Icon size={23} strokeWidth={1.7} />
-                  )}
-                  <span className="text-[11px] font-medium tracking-[0.02em]">{t.label}</span>
-                  {t.badge > 0 && (
-                    <span className="absolute left-[calc(50%+3px)] top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-zt-rose px-[5px] text-[10.5px] font-bold text-ink">
-                      {t.badge}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </nav>
+          <div className="relative mt-1 h-[76px]">
+            <div className="pointer-events-auto absolute inset-0">
+              <Glass
+                dark={dark}
+                cornerRadius={38}
+                padding="6px"
+                fallback={
+                  <nav
+                    aria-label="App"
+                    className="zt-tabbar-size mx-auto flex rounded-full border border-line bg-panel/85 px-1.5 py-1.5 backdrop-blur-xl"
+                  >
+                    {tabButtons}
+                  </nav>
+                }
+              >
+                <nav aria-label="App" className="zt-tabbar-size flex">
+                  {tabButtons}
+                </nav>
+              </Glass>
+            </div>
+          </div>
         </div>
       </div>
     </NavContext.Provider>

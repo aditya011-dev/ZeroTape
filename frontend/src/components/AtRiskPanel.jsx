@@ -36,7 +36,7 @@ export default function AtRiskPanel() {
         loading={loading}
         error={error}
         empty={!loading && !error && !!data && rows.length === 0}
-        emptyText="Nobody needs attention right now — students appear here when their workload or grades start slipping."
+        emptyText="Nobody needs attention right now."
         onRetry={refresh}
       />
       {data && rows.length > 0 && (

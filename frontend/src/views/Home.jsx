@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Check, X } from 'lucide-react'
 import { getRole, getStudentId, setStudentId } from '../api'
 import { useApi } from '../hooks'
 import { ReceiptModal } from '../components/ContractCard'
-import { CanDoPanel } from '../components/Seamless'
+import DigestPanel from '../components/DigestPanel'
+import FeedbackForm from '../components/FeedbackForm'
 import Thread, { QuietLink, ZTTurn } from '../convo/Thread'
 import {
   DirectiveAsk,
@@ -12,7 +14,6 @@ import {
   LessonAsk,
   RuleAsk,
 } from '../convo/Asks'
-import { WatchingStrip } from '../convo/Watching'
 import { useNav } from '../convo/nav'
 import {
   capWord,
@@ -24,12 +25,9 @@ import {
 } from '../convo/sentences'
 import { kindWord, plainAction, plainOutcome } from '../plain'
 import {
-  AppealSection,
-  EvidenceExplainerSection,
-  HoldsSection,
+  DecisionsAboutYouSection,
   LoadSection,
-  NotesSection,
-  ReceiptsSection,
+  WhatZeroTapeHoldsSection,
   daysLeft,
 } from '../convo/StudentSections'
 import { AskTurn } from '../convo/ShellBits'
@@ -56,50 +54,75 @@ export default function Home() {
 
 // ---------- shared pieces ----------
 
-// "Earlier today" — a dayline over one-line finished work.
+// "Earlier today" — one-line finished work. Since beta.29 it is
+// drawn the iOS way: a small-caps section label over one grouped
+// card, a green check in front of each job (rose where the job was a
+// turn-down), the receipt one tap away at the row's end.
 function DidList({ items, onReceipt }) {
   return (
     <section aria-label="What ZeroTape did">
-      <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-600 after:h-px after:flex-1 after:bg-line">
+      <h2 className="mb-[7px] ml-5 text-[13px] font-semibold uppercase tracking-[0.035em] text-slate-500">
         Earlier today
-      </div>
+      </h2>
       {items.length === 0 ? (
-        <p className="mt-3.5 text-[14.5px] leading-relaxed text-slate-400">
-          Nothing finished yet — when I complete a piece of work, it will be listed here.
-        </p>
+        <p className="px-5 text-[14.5px] leading-relaxed text-slate-400">Nothing finished yet.</p>
       ) : (
-        <ul className="mt-3.5">
+        <div className="ios-shadow overflow-hidden rounded-[14px] border border-line bg-panel">
           {items.map((it, i) => {
             // The shell's voice drops the leading "I" ("Gave Asha five
             // more days…"); the sentence underneath is unchanged.
             const text = it.text.replace(/^I /, '')
             return (
-              <li
+              <div
                 key={it.key}
-                className="sh-rise mb-[11px] flex items-baseline gap-[11px]"
+                className={`sh-rise flex items-center gap-3 px-[14px] py-[11px] ${i > 0 ? 'border-t border-line' : ''}`}
                 style={{ '--d': `${0.05 + i * 0.06}s` }}
               >
                 <span
-                  className={`relative -top-px h-[7px] w-[7px] shrink-0 rounded-full ${it.tone === 'rose' ? 'bg-zt-rose' : 'bg-zt-teal'}`}
+                  className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-white ${it.tone === 'rose' ? 'bg-zt-rose' : 'bg-zt-teal'}`}
                   aria-hidden="true"
-                />
-                <p className="min-w-0 max-w-[620px] flex-1 text-[14.5px] leading-[1.5] text-slate-300">
-                  {text.charAt(0).toUpperCase() + text.slice(1)}{' '}
-                  {it.contractId && (
-                    <QuietLink onClick={() => onReceipt(it.contractId)}>Receipt</QuietLink>
-                  )}
+                >
+                  <Check size={12} strokeWidth={3.2} />
+                </span>
+                <p className="min-w-0 max-w-[620px] flex-1 text-[14.5px] leading-[1.45] text-slate-200">
+                  {text.charAt(0).toUpperCase() + text.slice(1)}
                 </p>
-              </li>
+                {it.contractId && (
+                  <span className="shrink-0">
+                    <QuietLink onClick={() => onReceipt(it.contractId)}>Receipt</QuietLink>
+                  </span>
+                )}
+              </div>
             )
           })}
-        </ul>
+        </div>
       )}
     </section>
   )
 }
 
-// The greeting: one line inside the thread, in ZeroTape's voice.
+// The greeting: since beta.29 it is the home's large title, the way
+// an iOS app opens — "Good morning." big, and the day's sentence
+// under it in ZeroTape's voice. When the greeting carries markup
+// (the system-problem line), it stays one turn, as before.
 function GreetingTurn({ children }) {
+  if (typeof children === 'string' && children.includes('. ')) {
+    const cut = children.indexOf('. ')
+    return (
+      <div>
+        <h1 className="text-[30px] font-semibold leading-[1.12] tracking-[-0.022em] text-slate-50">
+          {children.slice(0, cut + 1)}
+        </h1>
+        <div className="mt-3.5">
+          <ZTTurn>
+            <p className="text-[16.5px] font-medium leading-[1.5] text-slate-100">
+              {children.slice(cut + 2)}
+            </p>
+          </ZTTurn>
+        </div>
+      </div>
+    )
+  }
   return (
     <ZTTurn>
       <p className="text-[17px] font-medium leading-[1.5] text-slate-50">{children}</p>
@@ -114,7 +137,7 @@ function ClosingTurn({ needs }) {
       <p className="text-[15.5px] leading-[1.55] text-slate-300">
         {needs > 0
           ? 'Everything else is being looked after.'
-          : 'That is everything for now. I will write here when something new needs you.'}
+          : 'That is all for now — I will write when something needs you.'}
       </p>
     </ZTTurn>
   )
@@ -360,7 +383,7 @@ function StaffHome({ role }) {
     <div>
       <DidList items={did} onReceipt={setReceiptFor} />
 
-      <div className="mt-9 space-y-9">
+      <div className="zt-stagger mt-9 space-y-9">
         <GreetingTurn>{greet}</GreetingTurn>
 
         {directives.map((d) =>
@@ -395,12 +418,23 @@ function StaffHome({ role }) {
 
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
-        <Thread seedTurns={seeds} contextItems={centreContext} />
-      </div>
-
-      <div className="mt-14 space-y-12">
-        <WatchingStrip />
-        <CanDoPanel />
+        <Thread
+          seedTurns={seeds}
+          contextItems={centreContext}
+          starters={
+            isDean
+              ? [
+                  'What happened in CS201?',
+                  'Which students are falling behind?',
+                  'Set up my department',
+                ]
+              : [
+                  'What is on my list today?',
+                  'Who is waiting on me?',
+                  'Summarise the office week',
+                ]
+          }
+        />
       </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
@@ -423,6 +457,7 @@ function TeacherHome({ role }) {
   const deadlinesQ = useApi('/deadlines')
   const tasksQ = useApi('/tasks')
   const [receiptFor, setReceiptFor] = useState(null)
+  const [showFeedback, setShowFeedback] = useState(false)
   const [answered, mark] = useAnswered()
 
   const contracts = Array.isArray(contractsQ.data) ? contractsQ.data : []
@@ -473,8 +508,8 @@ function TeacherHome({ role }) {
       base.push(
         <ZTTurn key="cluster">
           <p>
-            {capWord(c.size)} students missed the same question in {c.module} — “{c.question}”. When
-            you are ready, a five-minute lesson can be drafted from it on your teaching desk.
+            {capWord(c.size)} students missed the same question in {c.module} — “{c.question}”. A
+            five-minute lesson can be drafted from it — it comes here for your yes first.
           </p>
         </ZTTurn>,
       )
@@ -502,8 +537,13 @@ function TeacherHome({ role }) {
     <div>
       <DidList items={did} onReceipt={setReceiptFor} />
 
-      <div className="mt-9 space-y-9">
+      <div className="zt-stagger mt-9 space-y-9">
         <GreetingTurn>{greet}</GreetingTurn>
+
+        {/* The week's digest, as the first card of the conversation
+            (beta.29): the old teaching desk's digest panel, moved
+            into the thread where the teacher actually looks. */}
+        <DigestPanel />
 
         {directives.map((d) =>
           answered[`dir-${d.id}`] ? (
@@ -553,13 +593,38 @@ function TeacherHome({ role }) {
 
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
-        <Thread seedTurns={seeds} contextItems={centreContext} />
+        <Thread
+          seedTurns={seeds}
+          contextItems={centreContext}
+          starters={[
+            'Which students need a look?',
+            'What needs my attention this week?',
+            'How many decisions were approved?',
+          ]}
+          extraChips={[{ label: 'Give feedback', onClick: () => setShowFeedback(true) }]}
+        />
       </div>
-
-      <div className="mt-14 space-y-12">
-        <WatchingStrip />
-        <CanDoPanel />
-      </div>
+      {showFeedback && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setShowFeedback(false)}
+            className="ios-backdrop-in absolute inset-0 bg-black/30 backdrop-blur-[2px]"
+          />
+          <div className="ios-sheet-in ios-shadow-lg relative max-h-[85vh] w-full max-w-[560px] overflow-y-auto rounded-[14px]">
+            <button
+              type="button"
+              aria-label="Close the feedback form"
+              onClick={() => setShowFeedback(false)}
+              className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-panel2 text-slate-300"
+            >
+              <X size={16} />
+            </button>
+            <FeedbackForm />
+          </div>
+        </div>
+      )}
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )
@@ -668,8 +733,8 @@ function StudentHome() {
       turns.push(
         <ZTTurn key="mine">
           <p>
-            Every decision that affects you carries a receipt you can check — they are all under
-            “My receipts” below, and if one looks wrong, you can appeal it from this page.
+            Every decision about you has a checkable receipt, under “Decisions about you”
+            below — question any of them there, and a person looks again.
           </p>
         </ZTTurn>,
       )
@@ -693,7 +758,7 @@ function StudentHome() {
             id="student-i-am"
             value={sid}
             onChange={(e) => pickStudent(e.target.value)}
-            className="cursor-pointer rounded-full border border-line bg-panel2 px-3.5 py-2 text-sm text-slate-100 outline-none focus:border-zt-cyan/60"
+            className="cursor-pointer appearance-none rounded-full bg-panel2 py-[7px] pl-3.5 pr-6 text-[14px] font-medium text-slate-100 outline-none"
           >
             {students.map((s) => (
               <option key={s.id} value={s.id}>
@@ -701,15 +766,13 @@ function StudentHome() {
               </option>
             ))}
           </select>
-          <span className="text-slate-500">
-            For this demo, the system only lets a student read their own record.
-          </span>
+          <span className="text-slate-500">You can only read your own record.</span>
         </div>
       )}
 
       <DidList items={did} onReceipt={setReceiptFor} />
 
-      <div className="mt-9 space-y-9">
+      <div className="zt-stagger mt-9 space-y-9">
         <GreetingTurn>{greetText}</GreetingTurn>
 
         {myCollisions.map((w, i) => (
@@ -798,18 +861,10 @@ function StudentHome() {
       {sid && (
         <div className="mt-14">
           <LoadSection sid={sid} tQ={tQ} />
-          <NotesSection tQ={tQ} />
-          <ReceiptsSection tQ={tQ} />
-          <AppealSection tQ={tQ} alias={me?.alias || sid} />
-          <HoldsSection tQ={tQ} />
-          <EvidenceExplainerSection />
+          <DecisionsAboutYouSection tQ={tQ} alias={me?.alias || sid} />
+          <WhatZeroTapeHoldsSection tQ={tQ} />
         </div>
       )}
-
-      <div className="mt-14 space-y-12">
-        <WatchingStrip />
-        <CanDoPanel />
-      </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
   )

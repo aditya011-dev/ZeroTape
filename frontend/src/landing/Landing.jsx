@@ -269,7 +269,7 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
                 </button>
                 <button
                   onClick={onExperience}
-                  className="border-2 border-paper bg-white px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-paper shadow-[5px_5px_0_#0A0A0A] transition hover:bg-panel2 focus:outline-none focus-visible:ring-2 focus-visible:ring-paper"
+                  className="border-2 border-paper bg-white px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-paper shadow-[5px_5px_0_#0A0A0A] transition hover:bg-[#F4F2EC] focus:outline-none focus-visible:ring-2 focus-visible:ring-paper"
                 >
                   Experience ZeroTape.ai
                 </button>
@@ -408,7 +408,7 @@ function Agents() {
             {AGENTS.map((a, i) => {
               const Icon = a.icon
               return (
-                <div key={a.name} className="bg-white p-8 transition-colors hover:bg-panel2 sm:p-9">
+                <div key={a.name} className="bg-white p-8 transition-colors hover:bg-[#F4F2EC] sm:p-9">
                   <div className="flex items-start justify-between">
                     <span className="flex h-11 w-11 items-center justify-center border-2 border-paper text-signal">
                       <Icon size={19} strokeWidth={1.8} />
@@ -473,7 +473,7 @@ function outcomeTone(outcome) {
   if (outcome === 'approved') return 'border-paper bg-signal text-white'
   if (outcome.startsWith('blocked')) return 'border-paper bg-[#DC2626] text-white'
   if (outcome.startsWith('waiting')) return 'border-paper bg-[#FACC15] text-[#0A0A0A]'
-  return 'border-paper bg-panel2 text-paper/70'
+  return 'border-paper bg-[#F4F2EC] text-paper/70'
 }
 
 function ReceiptCard({ c }) {
@@ -568,7 +568,7 @@ function Proof({ health, onEnter }) {
               <div className="mt-6 flex flex-wrap gap-3.5">
                 <button
                   onClick={refresh}
-                  className="border-2 border-paper bg-white px-5 py-2.5 text-sm font-semibold text-paper shadow-[4px_4px_0_#0A0A0A] transition hover:bg-panel2"
+                  className="border-2 border-paper bg-white px-5 py-2.5 text-sm font-semibold text-paper shadow-[4px_4px_0_#0A0A0A] transition hover:bg-[#F4F2EC]"
                 >
                   Check again
                 </button>

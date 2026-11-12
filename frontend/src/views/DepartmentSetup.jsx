@@ -87,7 +87,7 @@ export default function DepartmentSetup() {
       <PageHead
         kicker="Department setup"
         title="Your department, set up by you."
-        intro="ZeroTape works the way your department is set up here — its classes, who mentors them, who teaches each subject, and the limits the helpers must keep. Change anything and it is saved in the record at once."
+        intro="Your department as ZeroTape knows it — classes, mentors, subject teachers, and the helpers' limits. Changes save to the record at once."
       />
       <PanelState loading={loading} error={error} empty={!loading && !error && !dept}
         emptyText="No department has been set up yet." onRetry={() => load(deptId)} />

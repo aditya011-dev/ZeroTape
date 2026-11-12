@@ -104,7 +104,7 @@ export default function TasksPanel({ title = 'Tasks', ownerFilter = null, kicker
         loading={loading}
         error={error}
         empty={!loading && !error && tasks.length === 0}
-        emptyText="No tasks here right now — when the agents open a piece of work, it appears here."
+        emptyText="No tasks right now."
         onRetry={refresh}
       />
       {showAdd && <NewTaskForm onDone={() => { setShowAdd(false); refresh() }} />}

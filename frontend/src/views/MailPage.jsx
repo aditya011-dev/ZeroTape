@@ -43,9 +43,9 @@ function writerWords(m) {
 
 function GroupHead({ children }) {
   return (
-    <div className="mb-1 mt-9 flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-600 after:h-px after:flex-1 after:bg-line first:mt-0">
+    <h2 className="mb-[7px] ml-5 mt-9 text-[13px] font-semibold uppercase tracking-[0.035em] text-slate-500 first:mt-0">
       {children}
-    </div>
+    </h2>
   )
 }
 
@@ -58,8 +58,8 @@ function ThreadPane({ id, onBack }) {
   return (
     <div>
       <button type="button" onClick={onBack}
-        className="mb-4 text-[13.5px] font-medium text-slate-400 transition hover:text-slate-100">
-        ← Everything ZeroTape has sent
+        className="mb-4 text-[15px] font-medium text-zt-teal transition hover:brightness-110">
+        ‹ Everything ZeroTape has sent
       </button>
       {!t ? (
         <p className="text-[15px] text-slate-400">Opening the record…</p>
@@ -99,7 +99,7 @@ function ThreadPane({ id, onBack }) {
                   </div>
                 </div>
               ) : (
-                <div key={m.id} className="ml-10 rounded-md border border-line bg-panel2 px-4 py-3">
+                <div key={m.id} className="ml-10 rounded-[12px] bg-panel2 px-4 py-3">
                   <p className="text-[13px] font-medium text-slate-400">
                     {t.person} · replied by email · {whenWords(m.created_at)}
                   </p>
@@ -110,7 +110,7 @@ function ThreadPane({ id, onBack }) {
           </div>
 
           {t.has_pending && (
-            <p className="mt-7 rounded-md border border-zt-yellow/40 bg-zt-yellow/10 px-4 py-3 text-[14.5px] leading-relaxed text-zt-yellow">
+            <p className="mt-7 rounded-[12px] bg-zt-yellow/10 px-4 py-3 text-[14.5px] leading-relaxed text-zt-yellow">
               ZeroTape asked {t.person} a question in its last letter and is waiting for
               their yes or no — they answer by email, and the answer is carried out here on
               the record.
@@ -206,14 +206,50 @@ function Tray() {
 
   return (
     <div>
-      <GroupHead>The tray — everything ZeroTape sends waits here first</GroupHead>
-      <p className="mt-2 max-w-[62ch] text-[14.5px] leading-relaxed text-slate-400">
-        Before anything is sent, the tray checks: the kill switch, whether the person asked not
-        to be written to, the quiet hours, and the daily limit. Anything held waits here with its
-        reason in plain words — nothing is quietly dropped.
+      <GroupHead>Waiting in the tray ({held.length})</GroupHead>
+      {held.length === 0 ? (
+        <p className="px-1 text-[14.5px] text-slate-400">Nothing is waiting. Everything written has been sent.</p>
+      ) : (
+        <div className="ios-shadow divide-y divide-line overflow-hidden rounded-[14px] border border-line bg-panel px-4">
+          {held.map((r) => (
+            <div key={r.id} className="py-3">
+              <p className="text-[15px] text-slate-100">
+                To {r.person} — {r.subject || PURPOSE_WORDS[r.purpose] || 'A message'}
+              </p>
+              <p className="mt-0.5 text-[13.5px] text-zt-rose">Held: {r.reason}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <GroupHead>Sent ({sent.length})</GroupHead>
+      {sent.length === 0 ? (
+        <p className="px-1 text-[14.5px] text-slate-400">Nothing sent yet.</p>
+      ) : (
+        <div className="ios-shadow divide-y divide-line overflow-hidden rounded-[14px] border border-line bg-panel px-4">
+          {sent.map((r) => (
+            <div key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
+              <p className="text-[15px] text-slate-100">
+                To {r.person} — {r.subject || PURPOSE_WORDS[r.purpose] || 'A message'}
+              </p>
+              <p className="text-[12.5px] text-slate-500">
+                By email{r.sent_to ? ` to ${r.sent_to}` : ''} · {whenWords(r.created_at)}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <GroupHead>Mail settings</GroupHead>
+      <div className="ios-shadow rounded-[14px] border border-line bg-panel p-5">
+      <p className="max-w-[62ch] text-[14.5px] leading-relaxed text-slate-400">
+        Everything ZeroTape sends waits in the tray first. Before anything is sent, the tray
+        checks: the kill switch, whether the person asked not to be written to, the quiet
+        hours, and the daily limit. Anything held waits above with its reason in plain words —
+        nothing is quietly dropped.
       </p>
 
-      <div className="mt-5 rounded-md border border-line px-4 py-3">
+      <div className="mt-5 rounded-[12px] bg-panel2 px-4 py-3">
         <p className="text-[14.5px] font-medium text-slate-100">
           {gmail.configured
             ? `Email is connected — sending through Gmail from ${gmail.sender}`
@@ -255,19 +291,19 @@ function Tray() {
           <label className="block">
             <span className="mb-1 block text-[12.5px] text-slate-500">Messages to one person, per day</span>
             <input value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric"
-              className="w-24 rounded-md border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none focus:border-zt-cyan/60" />
+              className="w-24 rounded-[10px] border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none focus:border-zt-cyan/60" />
           </label>
           <label className="block">
             <span className="mb-1 block text-[12.5px] text-slate-500">Quiet hours begin (24-hour clock)</span>
             <select value={quietStart} onChange={(e) => setQuietStart(e.target.value)}
-              className="rounded-md border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none">
+              className="rounded-[10px] border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none">
               {hourOptions.map((h) => <option key={h} value={h}>{h}:00</option>)}
             </select>
           </label>
           <label className="block">
             <span className="mb-1 block text-[12.5px] text-slate-500">Quiet hours end</span>
             <select value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)}
-              className="rounded-md border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none">
+              className="rounded-[10px] border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none">
               {hourOptions.map((h) => <option key={h} value={h}>{h}:00</option>)}
             </select>
           </label>
@@ -284,7 +320,7 @@ function Tray() {
           Replies a person asked for are never held back by the daily limit.
         </p>
 
-        <div className="rounded-md border border-line px-4 py-3">
+        <div className="rounded-[12px] bg-panel2 px-4 py-3">
           <p className="text-[14.5px] font-medium text-slate-100">Send all test mail to</p>
           <p className="mt-1 max-w-[62ch] text-[13.5px] leading-relaxed text-slate-400">
             For testing only: while an address is written here, every letter ZeroTape sends
@@ -297,7 +333,7 @@ function Tray() {
               <span className="mb-1 block text-[12.5px] text-slate-500">One inbox for all test mail</span>
               <input value={redirect} onChange={(e) => setRedirect(e.target.value)}
                 placeholder="Leave empty to send to people's own addresses"
-                className="w-72 rounded-md border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none focus:border-zt-cyan/60" />
+                className="w-72 rounded-[10px] border border-line bg-ink px-3 py-2 text-[14px] text-slate-100 outline-none focus:border-zt-cyan/60" />
             </label>
             <button type="button" disabled={busy === 'redirect'}
               onClick={() => save({ test_redirect: redirect.trim() }, 'redirect',
@@ -316,40 +352,7 @@ function Tray() {
         </div>
         {note && <p className="text-[14.5px] font-medium text-zt-teal">{note}</p>}
       </div>
-
-      <GroupHead>Waiting in the tray ({held.length})</GroupHead>
-      {held.length === 0 ? (
-        <p className="mt-2 text-[14.5px] text-slate-400">Nothing is waiting. Everything written has been sent.</p>
-      ) : (
-        <div className="mt-2 divide-y divide-line">
-          {held.map((r) => (
-            <div key={r.id} className="py-3">
-              <p className="text-[15px] text-slate-100">
-                To {r.person} — {r.subject || PURPOSE_WORDS[r.purpose] || 'A message'}
-              </p>
-              <p className="mt-0.5 text-[13.5px] text-zt-rose">Held: {r.reason}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <GroupHead>Sent ({sent.length})</GroupHead>
-      {sent.length === 0 ? (
-        <p className="mt-2 text-[14.5px] text-slate-400">Nothing sent yet.</p>
-      ) : (
-        <div className="mt-2 divide-y divide-line">
-          {sent.map((r) => (
-            <div key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
-              <p className="text-[15px] text-slate-100">
-                To {r.person} — {r.subject || PURPOSE_WORDS[r.purpose] || 'A message'}
-              </p>
-              <p className="text-[12.5px] text-slate-500">
-                By email{r.sent_to ? ` to ${r.sent_to}` : ''} · {whenWords(r.created_at)}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
+      </div>
     </div>
   )
 }
@@ -396,10 +399,10 @@ export default function MailPage() {
               be recorded here.
             </p>
           ) : (
-            <div className="divide-y divide-line">
+            <div className="ios-shadow divide-y divide-line overflow-hidden rounded-[14px] border border-line bg-panel px-4">
               {threads.map((t) => (
                 <button key={t.id} type="button" onClick={() => setSel(t.id)}
-                  className="block w-full py-4 text-left transition hover:bg-white/[0.02]">
+                  className="block w-full py-4 text-left transition hover:bg-panel2/60">
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="text-[15.5px] font-semibold text-slate-50">{t.subject}</span>
                     <span className="shrink-0 text-[12px] text-slate-600">{whenWords(t.updated_at)}</span>

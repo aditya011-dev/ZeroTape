@@ -84,7 +84,7 @@ export default function ReceiptChecker() {
       <PageHead
         kicker="Receipt checker"
         title="Check a receipt."
-        intro="Every decision gets a receipt with a long code. Type or paste the code here to check the decision is real and that nobody changed the record later."
+        intro="Every decision has a receipt code. Paste it here to check the decision is real and the record unchanged."
       />
       <Panel title="Check a receipt" kicker="Receipt checker">
         <p className="max-w-3xl text-sm leading-relaxed text-slate-300">

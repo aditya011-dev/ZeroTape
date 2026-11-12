@@ -5,6 +5,8 @@ import { useApi } from '../hooks'
 import { ActionButton, ChunkBar, Panel, PanelState, VoteChip, fmtNum, fmtTs } from '../components/ui'
 import PageHead from '../components/PageHead'
 import AgentsAtWork from '../components/AgentsAtWork'
+import { TwinPanel } from '../components/UniversityPanels'
+import HandbookWriter from '../components/HandbookWriter'
 import { actionWord, humanize, statusWord } from '../plain'
 
 const SCENARIOS = [
@@ -21,7 +23,7 @@ export default function Controller({ health, healthError, refreshHealth }) {
       <PageHead
         kicker="Controller"
         title="The developer surface."
-        intro="Everything, in full detail — services, controls, the record chain, the brain's tests and the spending guard. This is the one place in the console where the clutter is allowed to live."
+        intro="Everything in full — services, controls, the record chain, the brain's tests, the spending guard. The one place clutter may live."
       />
       <ServicesPanel health={health} healthError={healthError} refreshHealth={refreshHealth} />
       <AgentsAtWork kicker="02 · The swarm" />
@@ -33,6 +35,8 @@ export default function Controller({ health, healthError, refreshHealth }) {
       </div>
       <TrustPanel />
       <ReportCardPanel />
+      <TwinPanel />
+      <HandbookWriter />
       <ShieldPanel />
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <ChaosPanel />

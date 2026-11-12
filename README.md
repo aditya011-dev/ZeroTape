@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **247 pytest tests, all passing · 93 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.28** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.29** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -70,6 +70,42 @@ decision takes minutes, and can be proved later.
   (the landing footer, the "what ZeroTape can do" panel, and the
   receipt footers in English and Hindi): students hear from
   ZeroTape by email and text message — never a call. Detail:
+  `docs/decisions.md`.
+- **The console is an iOS console now (beta.29, 2026-11-12):** the
+  owner approved rendered iOS mocks the same evening ("This is the
+  feel — build the console like this") after the beta.28 console
+  still read as too complex to a fresh tester. The console — and only
+  the console; the website and the Experience keep Direction C
+  exactly — is rebuilt in a professional iOS language: the system
+  font stack with Inter, the grouped background #F2F2F7, white cards
+  with 12–14px radii, hairline separators and soft shadows, the
+  signature green as the tint, iOS system colours for states, a
+  translucent blurred top bar and tab bar, an iMessage-style
+  composer (pill field, circular green send), and the greeting as
+  each home's large title. Inside that language sits the
+  de-complexity structure: needs-you actions live only in the home
+  conversation (Decisions is the read-only record again), the role
+  desks dissolve into one Tasks page, the watching and can-do
+  panels move to a single "What ZeroTape does for you" page, Rules
+  is read-and-suggest (approvals read-only there; the handbook
+  writer moves to the Developer view, beside the what-if test and
+  the brain's report card), Challenges becomes "Questioned
+  decisions" (one combined list), Mail opens on its Waiting and
+  Sent lists with every setting folded into one Mail settings block
+  at the bottom, Department setup is the Dean's row alone, the role
+  switcher lives in the top bar only, and the student's home folds
+  to three sections (Your deadlines · Decisions about you · What
+  ZeroTape holds about you). The backend is untouched; every
+  endpoint, role scoping rule and Mentor = Teacher parity is exactly
+  as in beta.28. The mail features planned for this slot
+  (send-by-name from the Centre, rankings from the record) move to
+  beta.30. A polish round the same evening (the owner's refinement
+  orders on the built beta.29) adds a full dark mode (a moon/sun
+  button in the top bar; the console follows the system until first
+  touched), Liquid Glass on the floating chrome (the top bar, the
+  composer, the tab bar as a floating pill, the status widget),
+  lifted tile shadows, a word diet across every console view, and
+  richer iOS motion — still beta.29, pre-push. Detail:
   `docs/decisions.md`.
 - **Console (beta.21): the conversation console.** The panel dashboards
   are replaced: every role's home is now a conversation with ZeroTape,

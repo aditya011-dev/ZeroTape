@@ -31,20 +31,20 @@ const WATCHES = [
 export function WatchingStrip() {
   return (
     <section aria-label="What ZeroTape is watching">
-      <p className="flex items-center gap-2.5 text-[11.5px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+      <p className="flex items-center gap-2.5 text-[13px] font-semibold uppercase tracking-[0.035em] text-slate-500">
         <span className="cv-pulse-dot h-2 w-2 rounded-full bg-zt-teal" aria-hidden="true" />
         ZeroTape is watching
       </p>
-      <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+      <div className="ios-shadow mt-4 grid grid-cols-1 gap-x-6 rounded-[14px] border border-line bg-panel px-5 py-5 sm:grid-cols-2 lg:grid-cols-3">
         {WATCHES.map((w) => {
           const Icon = w.icon
           return (
-            <div key={w.label}>
-              <p className="flex items-center gap-2 text-[14.5px] font-semibold text-slate-100">
-                <Icon size={15} className="shrink-0 text-zt-cyan" />
+            <div key={w.label} className="py-2">
+              <p className="flex items-center gap-2 text-[15px] font-semibold text-slate-100">
+                <Icon size={16} className="shrink-0 text-zt-teal" />
                 {w.label}
               </p>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-slate-500">{w.line}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-slate-500">{w.line}</p>
             </div>
           )
         })}
@@ -53,18 +53,18 @@ export function WatchingStrip() {
   )
 }
 
-// A section heading inside a sheet — a small-caps kicker over a
-// Space Grotesk title, with a hairline (beta.24 typography law:
-// titles are product sans; Fraunces is data only). Sections, not
-// panels: these are the sheet's chapters.
-export function SectionHead({ kicker, title, tone = 'text-zt-teal' }) {
+// A section heading inside a sheet — iOS's grouped-list voice
+// (beta.29): a small-caps gray label over a semibold title, no rule.
+// Sections, not panels: these are the sheet's chapters. (The `tone`
+// prop is still accepted by callers; section labels are one quiet
+// gray in the iOS language.)
+export function SectionHead({ kicker, title }) {
   return (
-    <div className="mb-6">
-      <p className={`text-[11.5px] font-semibold uppercase tracking-[0.18em] ${tone}`}>{kicker}</p>
-      <h2 className="mt-1.5 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-slate-50">
+    <div className="mb-5">
+      <p className="text-[13px] font-semibold uppercase tracking-[0.035em] text-slate-500">{kicker}</p>
+      <h2 className="mt-1 text-[21px] font-semibold leading-tight tracking-[-0.01em] text-slate-50">
         {title}
       </h2>
-      <div className="mt-4 h-px bg-line" aria-hidden="true" />
     </div>
   )
 }

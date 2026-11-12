@@ -29,7 +29,7 @@ export default function Telemetry() {
       <PageHead
         kicker="Live stream"
         title="What the agents just did."
-        intro="The raw record of the helpers' moves, newest first — the same sentences the conversation draws from, unfiltered."
+        intro="The helpers' moves, newest first — unfiltered."
       />
       <Panel
         title="Live stream — what the agents just did"

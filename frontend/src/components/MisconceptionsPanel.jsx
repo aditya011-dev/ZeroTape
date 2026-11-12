@@ -45,7 +45,7 @@ export default function MisconceptionsPanel({ onLessonsChanged }) {
         loading={clustersQ.loading}
         error={clustersQ.error}
         empty={!clustersQ.loading && !clustersQ.error && clusters.length === 0}
-        emptyText="No shared mistakes right now — when students keep missing the same question, it shows up here so you can draft a short lesson."
+        emptyText="No shared mistakes right now."
         onRetry={clustersQ.refresh}
       />
       {clusters.length > 0 && (

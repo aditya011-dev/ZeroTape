@@ -176,7 +176,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
   const appealable = settled || c.status === 'ESCALATED'
   const precedent = precedentLine(c)
   return (
-    <article className="border-2 border-line bg-panel p-5 shadow-[7px_7px_0_#0A0A0A] sm:p-6">
+    <article className="rounded-[14px] border border-line bg-panel p-5 ios-shadow sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 text-[17px] font-semibold leading-snug text-slate-50">{contractHeadline(c)}</h3>
         <StatusChip status={c.status} />
@@ -193,7 +193,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
       {vetoes.map((o, i) => (
         <p
           key={i}
-          className="mt-2 flex items-start gap-2 border-2 border-zt-rose/70 bg-zt-rose/10 px-2.5 py-1.5 text-xs font-medium leading-relaxed text-zt-rose"
+          className="mt-2 flex items-start gap-2 rounded-[10px] bg-zt-rose/10 px-2.5 py-1.5 text-xs font-medium leading-relaxed text-zt-rose"
         >
           <AlertOctagon size={14} className="mt-0.5 shrink-0 text-zt-rose" />
           <span>{plainVeto(o)}</span>
@@ -342,18 +342,18 @@ export function ReceiptModal({ contractId, onClose }) {
   }
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4 ${
+      className={`fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4 ${
         closing ? 'opacity-0 transition-opacity duration-150 ease-out' : 'cv-fade-quick'
       }`}
       onClick={requestClose}
     >
       <div
-        className="zt-scroll max-h-[88vh] w-full max-w-xl overflow-y-auto border-2 border-line bg-panel shadow-[10px_10px_0_#0A0A0A]"
+        className="ios-sheet-in ios-shadow-lg zt-scroll max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-[20px] border border-line bg-panel sm:rounded-[20px]"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="sticky top-0 flex items-center gap-2 border-b border-line bg-panel px-5 py-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zt-teal">Receipt</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-zt-teal">Receipt</p>
             <h2 className="mt-0.5 text-lg font-semibold leading-tight text-slate-50">
               Proof of decision · <span className="font-mono text-base text-zt-cyan">{contractId}</span>
             </h2>

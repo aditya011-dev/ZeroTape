@@ -14,7 +14,7 @@ export default function EvidencePage() {
       <PageHead
         kicker="Check work"
         title="Work that looked alike, checked by a person."
-        intro="Send in two or more pieces of work and ZeroTape compares them, one method at a time. The numbers are never mixed into a single “copying score”, and nothing here calls anyone a cheat — a person reads the evidence and decides."
+        intro="Send in two or more pieces of work and ZeroTape compares them, one method at a time — never one mixed “copying score”, and never a verdict. A person reads the evidence and decides."
       />
       <div className="space-y-5">
         <EvidenceIntake onCreated={() => setQueueNonce((n) => n + 1)} kicker="Check work" />

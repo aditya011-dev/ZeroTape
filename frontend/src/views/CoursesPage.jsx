@@ -47,7 +47,7 @@ export default function CoursesPage() {
         loading={modulesQ.loading}
         error={modulesQ.error}
         empty={!modulesQ.loading && !modulesQ.error && modules.length === 0}
-        emptyText="No courses were returned."
+        emptyText="No courses yet."
         onRetry={modulesQ.refresh}
       />
       {modules.length > 0 && (
@@ -71,7 +71,7 @@ export default function CoursesPage() {
                 key={m.id}
                 type="button"
                 onClick={() => go({ name: 'course', id: m.id })}
-                className="sh-rise sh-press block w-full border-2 border-line bg-panel px-5 pb-[17px] pt-[19px] text-left shadow-[6px_6px_0_#0A0A0A]"
+                className="sh-rise sh-press block w-full rounded-[14px] border border-line bg-panel px-5 pb-[17px] pt-[19px] text-left ios-shadow"
                 style={{ '--d': `${0.05 + i * 0.08}s` }}
               >
                 <span className="block font-display text-2xl font-semibold leading-[1.1] text-slate-50">
@@ -136,7 +136,7 @@ export default function CoursesPage() {
         </div>
       )}
       <p className="mt-[18px] max-w-[560px] text-[13.5px] leading-[1.6] text-slate-600">
-        Tap a course to open it — its deadlines, its cases, and what ZeroTape is watching there.
+        Tap a course to open it.
       </p>
       <div className="mt-10">
         <CoursesPanel title="Manage courses and subjects" kicker="Courses" />

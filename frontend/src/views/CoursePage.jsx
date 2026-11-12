@@ -11,24 +11,19 @@ import { contractHeadline } from '../plain'
 // One course, in full (beta.21) — the designed page that replaces the
 // old "full picture" document. Hero stat moments first (how many are
 // failing, how many students, where the limit sits), the health in
-// sentences, who is waiting on whom, the open cases with their full
-// cards, and what ZeroTape watches in this course. Every number and
-// name comes from the modules, contracts, directives, misconceptions
-// and at-risk responses — nothing is composed from anything else.
+// sentences, who is waiting on whom, and the open cases with their
+// full cards. (The "what ZeroTape watches in this course" list left
+// in beta.29 with the rest of the brochure panels — the watching
+// breadth lives on "What ZeroTape does for you" now.) Every number
+// and name comes from the modules, contracts, directives,
+// misconceptions and at-risk responses — nothing is composed from
+// anything else.
 import { useApi } from '../hooks'
 
 // A paused case waits on the subject's mentor or teacher — never on
 // the Dean's Assistant (truth table, beta.22).
 const APPROVER_LABELS = { mentor: 'The mentor', teacher: 'The teacher' }
 const OPEN = ['PROPOSED', 'OBJECTED', 'COUNTERED', 'VOTING', 'ESCALATED', 'ON_HOLD']
-
-const COURSE_WATCHES = [
-  ['Failing marks', 'who is below the line, and who is sliding towards it.'],
-  ['Work that looks alike', 'shown to a person, never decided by the system.'],
-  ['Weeks with too much work', 'when deadlines pile up on the same students.'],
-  ['Deadlines that clash', 'across courses, before they land.'],
-  ['The question the whole class keeps getting wrong', 'so it can be taught again, properly.'],
-]
 
 export default function CoursePage({ courseId }) {
   const { go } = useNav()
@@ -73,8 +68,8 @@ export default function CoursePage({ courseId }) {
         intro={
           m
             ? m.alert
-              ? 'This course needs attention. Here is the whole picture — what is happening, who is waiting on whom, and what ZeroTape is doing about it.'
-              : 'This course is calm. Here is the whole picture — what is happening, who is waiting on whom, and what ZeroTape is watching.'
+              ? 'This course needs attention — the whole picture: what is happening, who is waiting on whom, and what ZeroTape is doing.'
+              : 'This course is calm — the whole picture: what is happening, and who is waiting on whom.'
             : undefined
         }
       />
@@ -205,7 +200,8 @@ export default function CoursePage({ courseId }) {
                       {c.size} students missed “{c.question}”
                     </span>{' '}
                     — {c.wrong} of {c.attempts} attempts were wrong. A short lesson can be drafted
-                    from it on the teaching desk; a teacher always says yes before students see it.
+                    from it — it comes to the teacher in their home conversation, and a teacher
+                    always says yes before students see it.
                   </li>
                 ))}
               </ul>
@@ -248,22 +244,11 @@ export default function CoursePage({ courseId }) {
           {/* notes and warnings — a person's own words (beta.22, Part E) */}
           {canTeach && <CourseNotes courseId={courseId} />}
 
-          {/* watching */}
-          <section aria-label="What ZeroTape is watching in this course">
-            <SectionHead kicker="In this course" title="What ZeroTape is watching." />
-            <ul className="space-y-2.5">
-              {COURSE_WATCHES.map(([label, line]) => (
-                <li key={label} className="text-[15.5px] leading-relaxed text-slate-300">
-                  <span className="font-semibold text-slate-100">{label}</span> — {line}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-6 max-w-[640px] text-[15px] leading-relaxed text-slate-400">
-              Every decision in this course carries its receipt — who asked, who agreed, what was
-              decided, and the Dean's words where she gave them.{' '}
-              <QuietLink onClick={() => go({ name: 'decisions' })}>See every decision and its receipt</QuietLink>
-            </p>
-          </section>
+          <p className="max-w-[640px] text-[15px] leading-relaxed text-slate-400">
+            Every decision in this course carries its receipt — who asked, who agreed, what was
+            decided, and the Dean's words where she gave them.{' '}
+            <QuietLink onClick={() => go({ name: 'decisions' })}>See every decision and its receipt</QuietLink>
+          </p>
         </div>
       )}
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}

@@ -155,7 +155,7 @@ export default function DigestPanel({ kicker }) {
                 <Dot tone="amber" />
                 <span>
                   {lessons.pending_drafts} short lesson{lessons.pending_drafts === 1 ? '' : 's'} drafted
-                  and waiting for your OK below — nothing reaches students until you approve it.
+                  and waiting for your OK in this conversation — nothing reaches students until you approve it.
                 </span>
               </p>
             )}

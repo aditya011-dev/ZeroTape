@@ -45,15 +45,14 @@ export default function EvidenceQueuePanel() {
       }
     >
       <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Similarity evidence, never a verdict. Each check below compares work with several
-        separate methods — the numbers are always shown one by one, never mixed into a single
-        “copying score”. Nothing here calls anyone a cheat: you read the evidence and decide.
+        Similarity evidence, never a verdict — numbers shown method by method, never mixed
+        into one “copying score”. You read the evidence and decide.
       </p>
       <PanelState
         loading={loading}
         error={error}
         empty={!loading && !error && jobs.length === 0}
-        emptyText="No work to check yet. When you send two pieces of work in above, the check appears here."
+        emptyText="No work to check yet."
         onRetry={refresh}
       />
       {jobs.length > 0 && (

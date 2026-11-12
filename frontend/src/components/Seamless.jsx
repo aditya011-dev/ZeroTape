@@ -150,23 +150,24 @@ export function WatchesStrip() {
 
 const CAN_DO = [
   'It watches the university every day and spots small problems early.',
-  'Six helpers decide together — they talk, disagree and vote, and no helper can decide alone.',
+  'Six helpers decide together — talk, disagreement, a vote. No helper decides alone.',
   'A checker helper can stop any idea that is unfair.',
   'It books help sessions for students who are falling behind.',
   'It gives a student more time when the rules allow.',
-  'It makes short five-minute lessons for the topic a class keeps missing — a teacher says yes before students see them.',
-  'Every decision gets a receipt with a scan code, in English and in Hindi, that anyone can check.',
+  'It drafts five-minute lessons for topics a class keeps missing — a teacher approves first.',
+  'Every decision gets a checkable receipt, in English and Hindi.',
   'Students only ever get email and text message — never a phone call.',
-  'It can test a change on a copy first and show who gets hurt before anyone does it for real.',
+  'It tests changes on a copy first, showing who gets hurt before anything real happens.',
   'A person always has the last word.',
 ]
 
 // Everything ZeroTape can do, in plain lines, folded away until a person
-// opens it — plus an honest note about what it cannot do yet.
-export function CanDoPanel() {
-  const [open, setOpen] = useState(false)
+// opens it — plus an honest note about what it cannot do yet. On its own
+// page ("What ZeroTape does for you", beta.29) it stands open.
+export function CanDoPanel({ openByDefault = false }) {
+  const [open, setOpen] = useState(openByDefault)
   return (
-    <section className="rounded-xl border border-line bg-panel">
+    <section className="ios-shadow rounded-[14px] border border-line bg-panel">
       <button
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
@@ -190,10 +191,10 @@ export function CanDoPanel() {
               </li>
             ))}
           </ul>
-          <p className="mt-4 rounded-lg border border-zt-yellow/30 bg-zt-yellow/5 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
-            <span className="font-semibold text-zt-yellow">Not yet:</span> it cannot send real
-            emails, it is not live on the internet, and it cannot phone teachers — those come in
-            later parts. It never gives final marks and never punishes a student.
+          <p className="mt-4 rounded-[10px] bg-zt-yellow/10 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
+            <span className="font-semibold text-zt-yellow">Not yet:</span> it is not on the
+            internet, and it cannot phone teachers yet. It never gives final marks and never
+            punishes a student.
           </p>
         </div>
       )}
