@@ -239,6 +239,13 @@ def test_ask_person_confirms_then_creates_a_real_task(client):
     assert pending["action"] == "ask_person"
     assert pending["slots"]["target_role"] == "dean"
     assert "planner" in pending["slots"]["draft"]
+    # The confirm question says the plain truth about this action only —
+    # the ask lands on the person's task list inside ZeroTape. The old
+    # claim that real email is not part of ZeroTape yet has been false
+    # since beta.27 shipped real Gmail sending; it must not come back.
+    assert "task list" in out["turns"][0]["say"]
+    assert "not part of ZeroTape yet" not in out["turns"][0]["say"]
+    assert "Nothing was emailed" not in out["turns"][0]["say"]
     assert client.get("/tasks", headers=DEAN).json() == [] or all(
         "planner" not in t["title"]
         for t in client.get("/tasks", headers=DEAN).json())
@@ -246,7 +253,9 @@ def test_ask_person_confirms_then_creates_a_real_task(client):
                     headers=TEACHER)
     done = r.json()["turns"][0]
     assert done["type"] == "done"
-    assert "Nothing was emailed" in done["say"]
+    assert "task list" in done["say"]
+    assert "not part of ZeroTape yet" not in done["say"]
+    assert "Nothing was emailed" not in done["say"]
     tasks = client.get("/tasks", headers=DEAN).json()
     mine = [t for t in tasks if "planner" in t["title"]]
     assert mine and mine[0]["owner_role"] == "dean"
@@ -319,12 +328,69 @@ def test_email_request_is_honest_and_does_the_closest_real_thing(client):
     assert _types(out) == ["answer", "confirm"]
     ans = out["turns"][0]["answer"]
     assert ans["intent"] == "not_yet"
-    assert "version 3" in ans["summary"]
+    # The precise current truth (beta.29.2 wording sweep): ZeroTape
+    # DOES send real email — its mailbox has worked since beta.27.
+    # The only unbuilt piece is sending one BY NAME from this
+    # conversation (beta.30). The old claim — real email "is not part
+    # of ZeroTape yet", arriving with "version 3" — is false and must
+    # never come back.
+    assert "sends real email" in ans["summary"]
+    assert "by name from this conversation" in ans["summary"]
+    assert "next piece, not built yet" in ans["summary"]
+    assert "not part of ZeroTape yet" not in ans["summary"]
+    assert "version 3" not in ans["summary"]
     pending = out["turns"][1]["actions"][0]
     assert pending["action"] == "ask_person"
     assert pending["slots"]["target_role"] == "assistant"
     words = _all_words(out)
     assert "has been sent" not in words and "email sent" not in words
+
+
+def test_email_draft_states_only_the_conversation_limit(client):
+    """converse.draft_payload on an email-shaped request: the draft is
+    made in the thread; the ONLY limit named is that it can't be SENT
+    from this conversation yet. No claim that real email is missing."""
+    payload = converse.draft_payload(
+        "draft an email about the sports day", "teacher")
+    summary = payload["summary"]
+    assert "Here is the draft, ready to use" in summary
+    assert "can't send it from this conversation yet" in summary
+    assert "not part of ZeroTape yet" not in summary
+    assert "version 3" not in summary
+
+
+def test_text_and_call_requests_still_land_with_version_4(client):
+    """The wording sweep touched email only. Text messages and phone
+    calls are STILL genuinely unbuilt, and their honest line still
+    names version 4 — that truth stays intact."""
+    out = _centre(client, "call the assistant about the coming planner",
+                  DEAN)
+    ans = out["turns"][0]["answer"]
+    assert ans["intent"] == "not_yet"
+    assert "Making phone calls is not part of ZeroTape yet" \
+        in ans["summary"]
+    assert "version 4" in ans["summary"]
+    out = _centre(client, "send a text message to the assistant about "
+                          "the coming planner", DEAN)
+    ans = out["turns"][0]["answer"]
+    assert ans["intent"] == "not_yet"
+    assert "Sending text messages is not part of ZeroTape yet" \
+        in ans["summary"]
+    assert "version 4" in ans["summary"]
+
+
+def test_no_backend_source_claims_email_is_not_part_of_zerotape():
+    """The sweep, pinned at source level: no user-facing backend
+    string anywhere under app/ may carry the false claim again."""
+    import pathlib
+    app_dir = pathlib.Path(__file__).resolve().parent.parent / "app"
+    banned = ("email is not part of ZeroTape yet",
+              "Sending real email is not part of ZeroTape yet",
+              "Real email is not part of ZeroTape yet")
+    for path in app_dir.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for phrase in banned:
+            assert phrase not in text, f"{phrase!r} found in {path}"
 
 
 def test_pdf_request_names_the_limit_and_what_works_today(client):

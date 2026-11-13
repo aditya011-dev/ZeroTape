@@ -33,6 +33,7 @@ from .services import directives as directives_service
 from .services import departments as departments_service, deadlines as deadlines_service
 from .services import reportcard as reportcard_service, shield as shield_service, learning as learning_service
 from .services import centre as centre_service
+from .services import meets as meets_service
 from .services import mail as mail_service
 from .services.twin import simulate as twin_simulate
 
@@ -1151,9 +1152,71 @@ class CentreIn(BaseModel):
     text: str = ""
     context: list[dict] = []
     resume: dict | None = None
+    # Thread memory (beta.29.2): the person's own recent turns —
+    # speaker + text, plus any proposal a ZeroTape turn carried and
+    # whether it is still open — so follow-ups ("yes", "booked or
+    # no?") bind to the conversation instead of being handled
+    # statelessly. The seeded home story is display and never sent.
+    history: list[dict] = []
 
 class CentrePendingIn(BaseModel):
     pending: dict
+
+# ---------------- meets (beta.30) ----------------
+# Agent-to-agent meeting booking. The Centre creates requests
+# through the governed confirm path; these endpoints are the two
+# sides' windows onto the same objects — the incoming ask with its
+# tap answers, the booked list, and the callback notices. A viewer
+# only ever sees the meets their own identity is a side of.
+class MeetAnswerIn(BaseModel):
+    action: str                # accept | decline | counter
+    words: str = ""            # the counter's words, or a note on a no
+
+
+@app.get("/meets")
+def meets_list(x_zt_role: str | None = Header(default=None),
+               x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "see meets")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    return meets_service.list_for(ident)
+
+
+@app.post("/meets/{meet_id}/answer")
+def meets_answer(meet_id: str, body: MeetAnswerIn,
+                 x_zt_role: str | None = Header(default=None),
+                 x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "answer a meeting ask")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    try:
+        return meets_service.answer(meet_id, ident, body.action, body.words)
+    except meets_service.MeetError as e:
+        raise HTTPException(e.status, e.say)
+
+
+@app.post("/meets/{meet_id}/nudge")
+def meets_nudge(meet_id: str, x_zt_role: str | None = Header(default=None),
+                x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "follow up a meeting ask")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    try:
+        return meets_service.nudge(meet_id, ident)
+    except meets_service.MeetError as e:
+        raise HTTPException(e.status, e.say)
+
+
+@app.get("/jobs")
+def jobs_list(x_zt_role: str | None = Header(default=None),
+              x_zt_student_id: str | None = Header(default=None)):
+    """The job spine (docs/JOB_SPINE.md): every job a person's own
+    agent owns or answers, in the generic envelope — kind, title,
+    owner, counterpart, status, and the state history the callback
+    is derived from. Meets are job-type #1; the list is scoped to
+    the caller exactly like /meets."""
+    role = require(x_zt_role, ALL, "see jobs")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    return {"identity": {"role": ident["role"], "name": ident["name"]},
+            "jobs": meets_service.jobs_for(ident)}
+
 
 @app.post("/centre")
 def centre(body: CentreIn, x_zt_role: str | None = Header(default=None),
@@ -1164,7 +1227,8 @@ def centre(body: CentreIn, x_zt_role: str | None = Header(default=None),
     itself is written into the proof chain as a centre_command."""
     role = require(x_zt_role, ALL, "talk to the Centre")
     return centre_service.handle(body.text, role=role, student_id=x_zt_student_id,
-                                 context=body.context or [], resume=body.resume)
+                                 context=body.context or [], resume=body.resume,
+                                 history=body.history or [])
 
 @app.post("/centre/confirm")
 def centre_confirm(body: CentrePendingIn, x_zt_role: str | None = Header(default=None),

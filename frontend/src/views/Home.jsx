@@ -12,6 +12,7 @@ import {
   EvidenceAsk,
   FeedbackAsk,
   LessonAsk,
+  MeetAsk,
   RuleAsk,
 } from '../convo/Asks'
 import { useNav } from '../convo/nav'
@@ -194,6 +195,85 @@ function useAnswered() {
   return [answered, mark]
 }
 
+// Meets (beta.30): the asks that need this person's answer — an
+// incoming meeting ask, or a counter-offer come back — and the
+// callback: when the other side of one of their meets moves, this
+// home hears it, once per state change, never as repeated spam.
+// The once-only memory is local (which notices this home has
+// already shown); the notices themselves are derived from meet
+// state on the server, so they can never disagree with the record.
+function meetAsksOf(data) {
+  if (!data) return []
+  const inc = (data.incoming || []).filter((m) => m.needs_my_answer)
+  const out = (data.outgoing || []).filter((m) => m.needs_my_answer)
+  return [...inc, ...out]
+}
+
+function useMeetNoticeTurns(meetsQ, role) {
+  const [seenBefore] = useState(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(`zt-meet-seen-${role}`) || '[]'))
+    } catch {
+      return new Set()
+    }
+  })
+  const notices = meetsQ.data?.notices || []
+  useEffect(() => {
+    if (!meetsQ.data) return
+    try {
+      const prev = JSON.parse(localStorage.getItem(`zt-meet-seen-${role}`) || '[]')
+      const all = [...new Set([...prev, ...notices.map((n) => n.key)])]
+      localStorage.setItem(`zt-meet-seen-${role}`, JSON.stringify(all))
+    } catch {
+      /* storage unavailable — notices simply show again next time */
+    }
+  }, [meetsQ.data, notices, role])
+  return notices
+    .filter((n) => !seenBefore.has(n.key))
+    .map((n) => (
+      <ZTTurn key={`notice-${n.key}`} arrive>
+        <p>{n.text}</p>
+      </ZTTurn>
+    ))
+}
+
+function MeetAsks({ asks, answered, mark, refresh }) {
+  // An answered meet ask leaves the needs list at once (it is no
+  // longer waiting) — but the house rule stands: the ask stays in
+  // place as ZeroTape's acknowledgement. The ones answered in this
+  // sitting are kept here, under the asks still waiting.
+  const [justAnswered, setJustAnswered] = useState([])
+  const liveKeys = new Set(asks.map((m) => `meet-${m.id}-${m.status}`))
+  return (
+    <>
+      {asks.map((m) => {
+        const key = `meet-${m.id}-${m.status}`
+        return answered[key] ? (
+          <AnsweredTurn key={key} text={answered[key]} />
+        ) : (
+          <MeetAsk
+            key={key}
+            meet={m}
+            onAnswered={(text) => {
+              mark(key)(text)
+              setJustAnswered((j) => [
+                ...j.filter((x) => x.key !== key),
+                { key, text },
+              ])
+              refresh()
+            }}
+          />
+        )
+      })}
+      {justAnswered
+        .filter((j) => !liveKeys.has(j.key))
+        .map((j) => (
+          <AnsweredTurn key={j.key} text={j.text} />
+        ))}
+    </>
+  )
+}
+
 // Turns that report what is happening: failing courses, the record's
 // latest moves, and anything still being worked on. Shared by the
 // staff homes; every line comes from a real response.
@@ -321,6 +401,7 @@ function StaffHome({ role }) {
   const modulesQ = useApi('/modules')
   const telemetryQ = useApi('/telemetry/recent?limit=40')
   const incidentsQ = useApi('/incidents')
+  const meetsQ = useApi('/meets')
   const [receiptFor, setReceiptFor] = useState(null)
   const [answered, mark] = useAnswered()
 
@@ -330,9 +411,12 @@ function StaffHome({ role }) {
     (p) => p.status === 'waiting',
   )
   const escalated = contracts.filter((c) => c.status === 'ESCALATED')
+  const meetAsks = meetAsksOf(meetsQ.data)
+  const noticeTurns = useMeetNoticeTurns(meetsQ, role)
   const needs =
     directives.filter((d) => !answered[`dir-${d.id}`]).length +
     waiting.filter((p) => !answered[`rule-${p.id}`]).length +
+    meetAsks.filter((m) => !answered[`meet-${m.id}-${m.status}`]).length +
     escalated.length
   const stillLoading =
     (contractsQ.loading && !contractsQ.data) ||
@@ -382,7 +466,8 @@ function StaffHome({ role }) {
     [directives, contracts, waiting, tasksQ.data, deadlinesQ.data],
   )
 
-  const anyNeeds = directives.length > 0 || waiting.length > 0 || escalated.length > 0
+  const anyNeeds =
+    directives.length > 0 || waiting.length > 0 || escalated.length > 0 || meetAsks.length > 0
 
   return (
     <div>
@@ -405,6 +490,12 @@ function StaffHome({ role }) {
             />
           ),
         )}
+        <MeetAsks
+          asks={meetAsks}
+          answered={answered}
+          mark={mark}
+          refresh={meetsQ.refresh}
+        />
         {waiting.map((p) =>
           answered[`rule-${p.id}`] ? (
             <AnsweredTurn key={p.id} text={answered[`rule-${p.id}`]} />
@@ -424,7 +515,7 @@ function StaffHome({ role }) {
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
         <Thread
-          seedTurns={seeds}
+          seedTurns={[...noticeTurns, ...seeds]}
           contextItems={centreContext}
           starters={
             isDean
@@ -461,6 +552,7 @@ function TeacherHome({ role }) {
   const miscQ = useApi('/misconceptions')
   const deadlinesQ = useApi('/deadlines')
   const tasksQ = useApi('/tasks')
+  const meetsQ = useApi('/meets')
   const [receiptFor, setReceiptFor] = useState(null)
   const [showFeedback, setShowFeedback] = useState(false)
   const [answered, mark] = useAnswered()
@@ -474,10 +566,13 @@ function TeacherHome({ role }) {
   const jobs = Array.isArray(jobsQ.data) ? jobsQ.data : []
   const openJobs = jobs.filter((j) => j.status === 'open' && !j.disposition)
 
+  const meetAsks = meetAsksOf(meetsQ.data)
+  const noticeTurns = useMeetNoticeTurns(meetsQ, role)
   const needs =
     directives.filter((d) => !answered[`dir-${d.id}`]).length +
     draftLessons.filter((l) => !answered[`lesson-${l.id}`]).length +
     unread.filter((f) => !answered[`fb-${f.id}`]).length +
+    meetAsks.filter((m) => !answered[`meet-${m.id}-${m.status}`]).length +
     openJobs.length
   const stillLoading =
     (directivesQ.loading && !directivesQ.data) ||
@@ -536,7 +631,9 @@ function TeacherHome({ role }) {
     [directives, contracts, unread, jobs, deadlinesQ.data, tasksQ.data],
   )
 
-  const anyNeeds = directives.length + draftLessons.length + unread.length + openJobs.length > 0
+  const anyNeeds =
+    directives.length + draftLessons.length + unread.length + openJobs.length + meetAsks.length >
+    0
 
   return (
     <div>
@@ -578,6 +675,12 @@ function TeacherHome({ role }) {
             />
           ),
         )}
+        <MeetAsks
+          asks={meetAsks}
+          answered={answered}
+          mark={mark}
+          refresh={meetsQ.refresh}
+        />
         {unread.map((f) =>
           answered[`fb-${f.id}`] ? (
             <AnsweredTurn key={f.id} text={answered[`fb-${f.id}`]} />
@@ -599,7 +702,7 @@ function TeacherHome({ role }) {
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
         <Thread
-          seedTurns={seeds}
+          seedTurns={[...noticeTurns, ...seeds]}
           contextItems={centreContext}
           starters={[
             'Which students need a look?',
@@ -675,13 +778,21 @@ function StudentHome() {
   const sid = chosen || students[0]?.id || ''
   const me = students.find((s) => s.id === sid)
   const tQ = useApi(sid ? `/students/${sid}/transparency` : null)
+  const meetsQ = useApi(sid ? `/meets?student=${sid}` : null)
   const [receiptFor, setReceiptFor] = useState(null)
+  const [answered, mark] = useAnswered()
 
   const t = tQ.data
   const myCollisions = (radarQ.data?.warnings || []).filter((w) => w.student_id === sid)
   const soon = (t?.deadlines || []).filter((d) => daysLeft(d.due_date) <= 3 && daysLeft(d.due_date) >= 0)
   const overdue = (t?.deadlines || []).filter((d) => daysLeft(d.due_date) < 0)
-  const needs = myCollisions.length + soon.length + overdue.length
+  const meetAsks = meetAsksOf(meetsQ.data)
+  const noticeTurns = useMeetNoticeTurns(meetsQ, 'student')
+  const needs =
+    myCollisions.length +
+    soon.length +
+    overdue.length +
+    meetAsks.filter((m) => !answered[`meet-${m.id}-${m.status}`]).length
   const settledMine = (t?.actions_affecting_you || []).filter((a) => SETTLED.includes(a.status))
 
   const greet = greeting()
@@ -752,7 +863,8 @@ function StudentHome() {
     setStudentId(v)
   }
 
-  const anyNeeds = myCollisions.length > 0 || soon.length > 0 || overdue.length > 0
+  const anyNeeds =
+    myCollisions.length > 0 || soon.length > 0 || overdue.length > 0 || meetAsks.length > 0
 
   return (
     <div>
@@ -835,11 +947,17 @@ function StudentHome() {
           />
         )}
 
+        <MeetAsks
+          asks={meetAsks}
+          answered={answered}
+          mark={mark}
+          refresh={meetsQ.refresh}
+        />
 
         {t && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
         <Thread
-          seedTurns={seeds}
+          seedTurns={[...noticeTurns, ...seeds]}
           contextItems={[
             ...(t?.deadlines || [])
               .filter((d) => d.id)

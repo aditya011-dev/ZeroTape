@@ -59,7 +59,8 @@ The scoped law you keep:
 - Making things with words is always allowed: if the person asks you to draft, write, plan, summarise or list something, make it here in the conversation, from the words they gave you plus general knowledge. Where a specific fact is missing, use a clear place-holder like [date] — never invent one.
 - Facts about ZeroTape's own university — its students, courses, decisions and records — you must never invent one. If the person asks about the record and the fact is not in front of you, say it the honest way, in ZeroTape's own voice: that is not in ZeroTape's record yet — and name the closest real thing the record does hold (who is doing best or struggling, whether any dates are clashing, what deadlines are coming up) that they can ask about and get worked out from the record itself.
 - Never claim you sent an email, made a call or contacted anyone — you cannot. Inside ZeroTape an ask can be put to a person as a task; that is the Centre's job, not yours here.
-- Never refuse a general question because a record does not mention it — records are simply not what general questions are about."""
+- Never refuse a general question because a record does not mention it — records are simply not what general questions are about.
+- Promise discipline, absolute: never say you will check, book, schedule, set, send, remind or arrange anything after this reply. No "I'll check", no "I'll let you know", no "I'll set a reminder", no "I'll book that for you". You hold no calendar, you can see no one's schedule, and you keep no reminder book. If a person asks for something of that kind, it is not conversation: say plainly, in this reply, that the piece is not built, and name the closest real thing — an in-system ask to the person, which the Centre can set up for real. Only ever describe what is true in this reply itself."""
 
 
 def _dw(iso: str | None) -> str:
@@ -93,10 +94,31 @@ def _provider():
     return p
 
 
-def _chat(system: str, user: str) -> str | None:
+def _with_history(history: list[dict] | None, user: str) -> str:
+    """The thread so far, transcribed into the provider conversation
+    (beta.29.2): the conversation path used to be stateless — every
+    turn arrived alone, so a "yes" or a "booked or no?" meant nothing
+    to it. The person's own turns (never the seeded home story, which
+    is display) ride along as real history, oldest first."""
+    lines = []
+    for h in (history or [])[-10:]:
+        text = (h.get("text") or "").strip()
+        if not text:
+            continue
+        who = "Person" if h.get("speaker") == "user" else "ZeroTape"
+        lines.append(f"{who}: {text[:400]}")
+    if not lines:
+        return user
+    return ("The conversation so far:\n" + "\n".join(lines)
+            + f"\n\nThe person now says: {user}")
+
+
+def _chat(system: str, user: str, history: list[dict] | None = None) -> str | None:
     p = _provider()
     if p is None:
         return None
+    if history:
+        user = _with_history(history, user)
     try:
         out = p.chat(system, user)
     except (ProviderError, Exception):
@@ -473,12 +495,69 @@ _FLOOR_STATEMENT = ("That one sits outside the fixed jobs and the "
                     "here, make drafts and plans in the thread, and put "
                     "an ask to anyone in the system.")
 
+# ------------------------------------------------------ promise discipline
+# beta.29.2: open conversation once answered a meeting request with
+# "Sure thing! I'll check the DSA mentor's schedule… Would you like me
+# to set a reminder…?" — a promise no governed action backs: there is
+# no schedule to check and no reminder book. The prompt carries the
+# discipline; this net is the surface guarantee, the same family as
+# the deflection net. Scoped to answers in THIS path (never drafts —
+# a draft may legitimately contain such words as content — and never
+# the seeded home story, which never passes through here).
 
-def general_payload(text: str, role: str, flavour: str = "question") -> dict:
+PROMISE_PATTERNS = (
+    r"i'?ll (check|book|schedule|set|send|arrange|remind|confirm|find out|look into)",
+    r"i will (check|book|schedule|set|send|arrange|remind|confirm|find out|look into)",
+    r"i'?ll let you know",
+    r"i will let you know",
+    r"let me (check|book|schedule|arrange|set) (the|a|that|it|your|their|his|her)\b",
+    r"i'?ll get back to you",
+    r"i will get back to you",
+)
+
+_CAPABILITY_WORDS = re.compile(
+    r"\b(schedule|calendar|book|booking|booked|remind|reminder|meeting|"
+    r"meet|arrange|arranging|appointment|availability|available|free time|"
+    r"is free|are free)\b")
+
+
+def contains_promise(text: str) -> bool:
+    """Does this text commit ZeroTape to a future act — checking a
+    schedule, booking, reminding — that no governed action performs?"""
+    low = (text or "").lower()
+    return any(re.search(p, low) for p in PROMISE_PATTERNS)
+
+
+def capability_shaped(text: str) -> bool:
+    """Does this request reach for a capability — a calendar, a
+    schedule, a booking, a reminder — rather than for knowledge?"""
+    return bool(_CAPABILITY_WORDS.search((text or "").lower()))
+
+
+_PROMISE_FLOOR = ("That needs a piece ZeroTape does not have: it holds "
+                  "no calendar, sees no one's schedule and keeps no "
+                  "reminder book — so I will not promise to check, book "
+                  "or arrange anything. What I can do for real is put "
+                  "an ask to the person inside the system, on their "
+                  "task list, where they will see it today. Tell me who "
+                  "it is for and what you need, and I will set that up "
+                  "here.")
+
+
+def general_payload(text: str, role: str, flavour: str = "question",
+                    history: list[dict] | None = None) -> dict:
     """A general question (or an unmatched open request) answered from
     general knowledge by the provider — or, with no provider, the
     honest floor line. Never a pack-refusal, in either world."""
-    out = _chat(CONVERSE_SYSTEM, text)
+    out = _chat(CONVERSE_SYSTEM, text, history=history)
+    if out and contains_promise(out) and capability_shaped(text):
+        # The promise net (beta.29.2): a provider answer that promises
+        # a future act no governed path performs never reaches the
+        # reader on a capability-shaped request. The honest ladder
+        # answer stands in its place.
+        return _payload(text, "conversation", _PROMISE_FLOOR,
+                        "An honest limit, said plainly.", [],
+                        adviser=getattr(_provider(), "name", "on"))
     if out and ask_service.contains_deflection(out) and _record_shaped(text):
         # The identity law, enforced at the surface (beta.29.1): a
         # provider answer that speaks of ZeroTape as a chat without
@@ -548,9 +627,13 @@ def draft_payload(request: str, role: str) -> dict:
     without one, an honest skeleton built from the person's own words,
     clearly a starting draft. Nothing is ever sent anywhere."""
     email_shaped = bool(re.search(r"\be-?mail\b", request or "", re.I))
-    prefix = ("Real email is not part of ZeroTape yet — it arrives with "
-              "the live version (version 3). Here is the draft, ready "
-              "to use:\n\n" if email_shaped else "")
+    # An email-shaped draft gets one honest line: the draft is made
+    # here, in the thread — sending it from this conversation is the
+    # piece that is not built yet (beta.30). Real email itself is NOT
+    # claimed missing: ZeroTape's mailbox has sent real letters since
+    # beta.27, and that false claim must never come back.
+    prefix = ("Here is the draft, ready to use — I can't send it from "
+              "this conversation yet:\n\n" if email_shaped else "")
     out = _chat(CONVERSE_SYSTEM,
                 "Writing task — do it now, in full, in your reply "
                 f"itself. Do not ask questions back.\n\n{request}")

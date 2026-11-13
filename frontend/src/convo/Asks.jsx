@@ -195,6 +195,126 @@ export function RuleAsk({ proposal: p, onAnswered }) {
   )
 }
 
+// A meeting ask (beta.30): the other side of somebody's Centre
+// order, arrived in this person's own home. ZeroTape books meetings
+// agent to agent — the person asked can say yes, offer another time
+// in their own words, or say no, and every answer travels back to
+// the asker's home by itself. A clash note from their own record
+// (a meet already booked in that slot, work due that day in their
+// courses) is shown as advice, never as a block: the answer stays
+// the person's. The same card serves the asker when a counter-offer
+// comes back — then it is their call.
+export function MeetAsk({ meet: m, onAnswered }) {
+  const [busy, setBusy] = useState('')
+  const [fail, setFail] = useState(null)
+  const [offering, setOffering] = useState(false)
+  const [words, setWords] = useState('')
+  const isTarget = m.side === 'target'
+  const other = isTarget ? m.requester_name : m.target_name
+  const kind = m.virtual ? 'a virtual meeting' : 'a meeting'
+  const countered = m.status === 'COUNTERED'
+  const headline = countered
+    ? `${other} offered ${m.when_label} instead — your call.`
+    : `${other} would like ${kind} ${m.when_label}${m.module ? ` — ${m.module}` : ''}.`
+
+  async function answer(action, w = '') {
+    setBusy(action)
+    setFail(null)
+    try {
+      const done = await api.post(`/meets/${m.id}/answer`, { action, words: w })
+      onAnswered?.(
+        action === 'accept'
+          ? `Done — recorded. The meeting is booked for ${done.when_label}. ${other} can see it too.`
+          : action === 'counter'
+            ? `Done — recorded. Your offer of ${done.when_label} has gone back to ${other}. Their answer will come here.`
+            : countered
+              ? 'Done — recorded. That meeting is closed — nothing is booked.'
+              : `Done — recorded. You said no. ${other} will see it in their home.`,
+      )
+    } catch (e) {
+      setFail(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <AskTurn
+      headline={headline}
+      story={
+        <>
+          {m.clash_note && <p className="font-medium text-zt-rose">{m.clash_note}</p>}
+          {countered ? (
+            <p>
+              {isTarget
+                ? `${other} could not take the time you offered, and offered ${m.when_label} instead.`
+                : `${other} could not do ${m.asked_label}, and offered ${m.when_label} instead.`}
+              {m.counter_words ? ` Their words: “${m.counter_words}”.` : ''} If you say yes, the
+              meeting is booked at the new time. If you say no, it closes — nothing is booked.
+            </p>
+          ) : (
+            <p>
+              {other} asked for this in their ZeroTape
+              {m.module ? ` — it is about ${m.module}${m.course_name ? ` (${m.course_name})` : ''}` : ''}.
+              It is a request, not an order: your answer is final. If you say yes, the meeting is
+              booked for you both. Another time lets you offer a different time in your own
+              words. A no goes back to {other} with nothing booked.
+            </p>
+          )}
+          {m.counters_used > 0 && (
+            <p className="text-[13.5px] leading-relaxed text-slate-500">
+              Offers back and forth so far: {m.counters_used} of 2. The booked meeting, when it
+              lands, is kept in the proof chain with its receipt.
+            </p>
+          )}
+        </>
+      }
+    >
+      {offering ? (
+        <div className="cv-fade-quick space-y-2.5 pt-1">
+          <input
+            value={words}
+            onChange={(e) => setWords(e.target.value)}
+            placeholder="The other time, in your words — evening works, tomorrow morning…"
+            aria-label="The other time, in your words"
+            className="w-full max-w-[520px] rounded-xl border border-line bg-panel px-4 py-3 text-[15px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-500 focus:border-zt-teal/60"
+          />
+          <Chips>
+            <Chip tone="go" busy={busy === 'counter'} onClick={() => answer('counter', words)}>
+              Send this time instead
+            </Chip>
+            <Chip busy={!!busy} onClick={() => setOffering(false)}>
+              Keep the first time
+            </Chip>
+          </Chips>
+        </div>
+      ) : countered ? (
+        <Chips>
+          <Chip tone="go" busy={busy === 'accept'} onClick={() => answer('accept')}>
+            Book it at the new time
+          </Chip>
+          <Chip tone="no" busy={busy === 'decline'} onClick={() => answer('decline')}>
+            Say no
+          </Chip>
+        </Chips>
+      ) : (
+        <Chips>
+          <Chip tone="go" busy={busy === 'accept'} onClick={() => answer('accept')}>
+            Yes — book it
+          </Chip>
+          <Chip busy={!!busy} onClick={() => setOffering(true)}>
+            Another time
+          </Chip>
+          <Chip tone="no" busy={busy === 'decline'} onClick={() => answer('decline')}>
+            Say no
+          </Chip>
+        </Chips>
+      )}
+      {fail && <Fail text={fail} />}
+    </AskTurn>
+  )
+}
+
 // Feedback nobody has read yet. Reading it is a real review, recorded.
 export function FeedbackAsk({ item: f, onAnswered }) {
   const [busy, setBusy] = useState(false)

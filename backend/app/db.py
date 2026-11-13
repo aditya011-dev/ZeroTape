@@ -124,6 +124,40 @@ CREATE TABLE IF NOT EXISTS mail_outbox(id TEXT PRIMARY KEY, thread_id TEXT, mess
   created_at TEXT, decided_at TEXT);
 CREATE TABLE IF NOT EXISTS mail_optouts(person_key TEXT PRIMARY KEY, created_at TEXT);
 CREATE TABLE IF NOT EXISTS mail_settings(key TEXT PRIMARY KEY, value TEXT);
+-- Meets pack (v2.0.0-beta.30) — personal-agent meeting booking. A meet
+-- is a real object with two sides: the person who asked and the person
+-- asked, each with their own ZeroTape. The flow is a small state
+-- machine (WAITING -> COUNTERED -> BOOKED / DECLINED / CLOSED), every
+-- move written to the proof chain. Identity keys are "role:<role>" for
+-- staff seats (the demo's homes are role seats, like its task lists)
+-- and "student:<student id>" for students, so a pair's meets are only
+-- ever visible to that pair. Buckets are a day offset from today plus
+-- a part of the day — the owner's own words are kept beside them.
+CREATE TABLE IF NOT EXISTS meet_requests(id TEXT PRIMARY KEY,
+  requester_key TEXT, requester_role TEXT, requester_id TEXT, requester_name TEXT,
+  target_key TEXT, target_role TEXT, target_id TEXT, target_name TEXT,
+  module TEXT, topic TEXT, when_words TEXT,
+  day_offset INTEGER, daypart TEXT, virtual INTEGER NOT NULL DEFAULT 0,
+  status TEXT, counters_used INTEGER NOT NULL DEFAULT 0,
+  nudges_used INTEGER NOT NULL DEFAULT 0,
+  counter_words TEXT, counter_day_offset INTEGER, counter_daypart TEXT,
+  last_counter_by TEXT, answer_words TEXT,
+  final_day_offset INTEGER, final_daypart TEXT,
+  receipt_id TEXT, history TEXT,
+  created_at TEXT, updated_at TEXT, answered_at TEXT);
+-- The job spine (docs/JOB_SPINE.md): the generic envelope every
+-- personal-agent job travels in — given once, owned by one person's
+-- agent, worked against a counterpart, followed up, and called back
+-- with proof. A meet is job-type #1: each meet_requests row is
+-- mirrored here on creation and on every state change (kind
+-- "meet", link_id = the meet's id), status and history in step.
+-- The next kinds (mail by name, staff calls, reply-chasing,
+-- decision-chasing) write the same envelope with their own states.
+CREATE TABLE IF NOT EXISTS agent_jobs(id TEXT PRIMARY KEY, kind TEXT,
+  title TEXT, owner_key TEXT, owner_role TEXT, owner_id TEXT, owner_name TEXT,
+  counterpart_key TEXT, counterpart_role TEXT, counterpart_id TEXT,
+  counterpart_name TEXT, status TEXT, link_id TEXT, history TEXT,
+  created_at TEXT, updated_at TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -182,7 +216,7 @@ def reset_db():
         for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
                   "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives",
                   "departments","classes","people","subject_teachers","department_policy","student_notes",
-                  "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings"]:
+                  "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a

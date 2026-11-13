@@ -15,8 +15,11 @@ import { useNav } from './nav'
 // the buttons use, and narrates the result with its receipt
 // (POST /centre; /ask lives on inside it as the question capability).
 // The thread's turns are kept per role in this browser (localStorage),
-// so a refresh does not wipe the conversation; they never leave the
-// device except as the messages themselves are sent.
+// so a refresh does not wipe the conversation. Since beta.29.2 the
+// recent turns also ride with each new message as its history, so a
+// follow-up ("yes", "booked or no?") is answered with the thread in
+// view instead of statelessly; the seeded home story is display only
+// and is never sent.
 
 export function ZTMark({ size = 30 }) {
   return (
@@ -153,6 +156,8 @@ const INTENT_LABELS = {
   status: 'the short picture',
   draft: 'made in this conversation',
   not_yet: 'an honest limit',
+  follow_up: 'this conversation, checked against the record',
+  meeting_request: 'a meeting ask — carried to the person, agent to agent',
 }
 
 // The record intents (beta.29.1) ship ready-to-read lines with
@@ -285,6 +290,7 @@ const LINK_ROUTES = {
   courses: { route: { name: 'courses' }, label: 'See the courses' },
   setup: { route: { name: 'setup' }, label: 'Open Department setup' },
   tasks: { route: { name: 'tasks' }, label: 'See the tasks' },
+  meets: { route: { name: 'tasks' }, label: 'See your meets' },
   evidence: { route: { name: 'evidence' }, label: 'Open Check work' },
 }
 
@@ -394,7 +400,27 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
   const [sentPop, setSentPop] = useState(false)
   const [busy, setBusy] = useState(false)
   const [chips, setChips] = useState(starters)
-  const [answered, setAnswered] = useState(() => new Set())
+  // Which confirm proposals were already answered — by tap or, since
+  // beta.29.2, by a typed "yes" the backend bound to them. Persisted
+  // with the thread, so a reload cannot resurrect a spent proposal
+  // as still-open when the thread is sent back as history.
+  const answeredStoreKey = `zt-centre-answered-${role}`
+  const [answered, setAnswered] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(answeredStoreKey) || '[]')
+      return new Set(Array.isArray(saved) ? saved : [])
+    } catch {
+      return new Set()
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(answeredStoreKey, JSON.stringify([...answered].slice(-60)))
+    } catch {
+      // A full or blocked store never breaks the conversation.
+    }
+  }, [answered, answeredStoreKey])
   const endRef = useRef(null)
   const firstRender = useRef(true)
   const contextRef = useRef(contextItems)
@@ -423,6 +449,56 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
     return fresh
   }
 
+  // Thread memory (beta.29.2): the person's own recent turns ride
+  // with each message — speaker + words, plus any proposal a
+  // ZeroTape turn carried and whether it is still open — so the
+  // backend can bind a "yes" to the proposal it answers and answer
+  // "booked or no?" from the thread instead of statelessly. The
+  // seeded home story is display, not history, and is never sent.
+  function pendingKey(p) {
+    return `${p.action}:${JSON.stringify(p.slots)}`
+  }
+
+  function buildHistory(list, answeredSet) {
+    const out = []
+    for (const t of list) {
+      if (t.kind === 'user') {
+        out.push({ speaker: 'user', text: t.text })
+      } else if (t.kind === 'centre') {
+        const turn = t.turn || {}
+        const entry = {
+          speaker: 'zerotape',
+          text: turn.say || turn.answer?.summary || '',
+          type: turn.type || null,
+        }
+        if (turn.type === 'confirm' && Array.isArray(turn.actions) && turn.actions.length > 0) {
+          const open = turn.actions.find((p) => !answeredSet.has(pendingKey(p)))
+          entry.pending = open || turn.actions[0]
+          entry.pending_state = open ? 'open' : 'answered'
+        }
+        out.push(entry)
+      }
+    }
+    return out.slice(-10)
+  }
+
+  // The key of the proposal a typed yes would bind to — the newest
+  // confirm turn's first unanswered action.
+  function openPendingKey(list, answeredSet) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const t = list[i]
+      if (t.kind === 'centre' && t.turn?.type === 'confirm' && Array.isArray(t.turn.actions)) {
+        const open = t.turn.actions.find((p) => !answeredSet.has(pendingKey(p)))
+        if (open) return pendingKey(open)
+        return null
+      }
+    }
+    return null
+  }
+
+  const AFFIRM_RE =
+    /^(yes|yeah|yep|ok|okay|sure|go ahead|do it|yes do it|ok do it|okay do it|please do|yes please|send it|yes send it|go for it)[\s!?.]*$/i
+
   async function send(text, resume = null, displayText = null) {
     if (busy) return
     const q = (text ?? draft).trim()
@@ -434,13 +510,24 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
     window.setTimeout(() => setSentPop(false), 320)
     if (q) setTurns((t) => [...t, { kind: 'user', text: q }])
     else if (displayText) setTurns((t) => [...t, { kind: 'user', text: displayText }])
+    // Snapshot the thread as it stood BEFORE this message; the new
+    // words travel as `text` itself.
+    const history = buildHistory(turns, answered)
+    const boundKey = q && AFFIRM_RE.test(q) ? openPendingKey(turns, answered) : null
     try {
       const out = await api.post('/centre', {
         text: q,
         context: contextRef.current || [],
         resume,
+        history,
       })
       const fresh = appendCentre(out)
+      // A typed yes the backend bound and executed: the proposal it
+      // consumed is answered now, so the thread's later history can
+      // never present it as open again.
+      if (boundKey && fresh.some((f) => f.turn.type === 'done')) {
+        setAnswered((s) => new Set(s).add(boundKey))
+      }
       const ans = fresh.find((f) => f.turn.type === 'answer')?.turn?.answer
       if (Array.isArray(ans?.supported_questions) && ans.supported_questions.length > 0) {
         setChips(ans.supported_questions.slice(0, 4))

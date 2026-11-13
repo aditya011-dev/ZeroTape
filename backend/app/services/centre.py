@@ -36,7 +36,9 @@ answered naturally; the record-grounding guard now binds RECORD facts
 only. And the fall-through is a LADDER, never a refusal: answer it ->
 do it through a governed action -> make it in the thread (drafts are
 always allowed) -> ask a person inside the system (an in-system ask;
-real email is v3 and is never fake-claimed) -> honest not-yet, with
+real email itself works since beta.27 — only sending by name from
+this conversation is unbuilt, beta.30, and is never fake-claimed) ->
+honest not-yet, with
 the closest real thing done instead. The governed machinery above the
 ladder — authority, confirms, audit — is untouched.
 """
@@ -59,6 +61,7 @@ from . import directives as directives_service
 from . import negotiation as negotiation_service
 from . import rules as rules_service
 from . import policy_compiler
+from . import meets as meets_service
 
 ROLE_LABELS = {"student": "Student", "teacher": "Teacher", "mentor": "Mentor",
                "assistant": "Dean's Assistant", "dean": "Dean", "developer": "Developer"}
@@ -69,7 +72,8 @@ AGENT_FOR_ROLE = {"dean": "Dean", "student": "Student", "mentor": "Mentor",
 # Actions that change the world enough to need a spoken "yes" first.
 CONFIRM_ACTIONS = {"move_deadline", "create_deadline", "record_warning",
                    "issue_directive", "set_limit", "answer_directive",
-                   "decide_contract", "decide_rule", "ask_person"}
+                   "decide_contract", "decide_rule", "ask_person",
+                   "create_meet", "nudge_meet"}
 
 CATALOGUE_WRITERS = {"dean", "teacher", "mentor", "developer"}
 
@@ -328,6 +332,10 @@ def _authorise(intent: dict, role: str):
     services/endpoints, so this is narration, never the only wall."""
     a = intent["action"]
     tm = {"teacher", "mentor"}
+    if a in ("create_meet", "nudge_meet"):
+        return  # a meet is a request, never an order: anyone may ask
+        # anyone for one, and only the asker may follow their own up
+        # (checked again where it runs)
     if a in ("move_deadline", "create_deadline"):
         if role in tm:
             return
@@ -1103,9 +1111,53 @@ def _prepare(intent, role, student_id, context):
             raise _Clarify("Ask them what? Say it like: \u201cask the dean "
                            "about the coming planner\u201d.")
         s["topic"] = topic
-        s["draft"] = _ask_draft(topic)
+        # A caller may carry its own drafted words; they are the ask's
+        # title, so they survive preparation.
+        s["draft"] = (s.get("draft") or "").strip() or _ask_draft(topic)
         s["target_label"] = ROLE_LABELS.get(s.get("target_role") or "",
                                             s.get("target_role") or "")
+        return a, s
+
+    if a == "create_meet":
+        # The identities are resolved HERE, at the moment of the yes,
+        # from the speaker's own seat and the ask's target — the
+        # stored proposal describes the meet, the seats are live.
+        tident = s.get("target_identity") or {}
+        if not tident.get("key"):
+            tident = meets_service.identity_for(
+                s.get("target_role") or "mentor", None, s.get("module"))
+        s["target_identity"] = tident
+        s["target_label"] = meets_service.short_label(
+            {"target_role": tident["role"], "target_name": tident["name"],
+             "module": s.get("module"),
+             "course_name": s.get("course_name")}, "target")
+        s["requester_identity"] = meets_service.identity_for(
+            role, student_id, s.get("module"))
+        if s["requester_identity"]["key"] == tident["key"]:
+            raise _Refuse("That meeting ask would go to your own seat — "
+                          "a meet needs another person. Name who you "
+                          "want to meet and I will set it up.")
+        return a, s
+
+    if a == "nudge_meet":
+        meet = meets_service.get(s.get("meet_id") or "")
+        if not meet:
+            raise _Refuse("That meeting ask is no longer there — "
+                          "nothing was sent.")
+        ident = meets_service.identity_for(role, student_id)
+        if meet["requester_key"] != ident["key"]:
+            raise _Refuse("Only the person who asked for that meeting "
+                          "can follow it up.")
+        if meet["status"] != "WAITING":
+            raise _Refuse("That meeting ask is not waiting on an "
+                          "answer any more — nothing was sent.")
+        if meet["nudges_used"] >= meets_service.MAX_NUDGES:
+            raise _Refuse("It has already been followed up twice — "
+                          "that is the limit for a gentle chase. A "
+                          "fresh ask is the way from here.")
+        s["meet"] = meet
+        s["identity"] = ident
+        s["target_label"] = meets_service.short_label(meet, "target")
         return a, s
 
     if a == "complete_task":
@@ -1188,10 +1240,28 @@ def _confirm_say(action: str, s: dict) -> str:
                 "line from now on.")
     if action == "ask_person":
         return (f"Put this ask to the {s['target_label']}? It goes on their task "
-                f"list here in ZeroTape: \u201c{s['draft']}\u201d One honest note: "
-                "real email is not part of ZeroTape yet — it joins with the live "
-                "version (version 3). Inside the system, they will see it with "
-                "their work.")
+                f"list here in ZeroTape: \u201c{s['draft']}\u201d Inside the system, "
+                "they will see it with their work.")
+    if action == "create_meet":
+        tident = s.get("target_identity") or {}
+        label = s.get("target_label") or meets_service.short_label(
+            {"target_role": tident.get("role") or s.get("target_role") or "",
+             "target_name": tident.get("name") or "",
+             "module": s.get("module"),
+             "course_name": s.get("course_name")}, "target")
+        when = meets_service.bucket_label(s.get("day_offset"),
+                                          s.get("daypart"))
+        return (f"Send the meeting ask to {label} now? The ask is for "
+                f"{when}. It lands in their own ZeroTape home — they "
+                "can say yes, offer another time, or say no, and their "
+                "answer comes back to your home here.")
+    if action == "nudge_meet":
+        meet = s.get("meet") or {}
+        return (f"Follow up the meeting ask — {s.get('topic') or meet.get('topic') or 'the meeting'}? "
+                f"A gentle second ask lands on "
+                f"{s.get('target_label', 'their')} task list, marked "
+                "as a follow-up. It does not hurry them in any other "
+                "way — the chase happens when you ask.")
     return "Shall I do that?"
 
 
@@ -1409,8 +1479,33 @@ def _exec(action: str, s: dict, role: str, student_id: str | None):
                             x_zt_role=role)
         return (f"Done — your ask is on the {s['target_label']}'s task list "
                 f"here in ZeroTape: \u201c{s['draft']}\u201d They will see it "
-                "with their other work. Nothing was emailed — email joins "
-                "ZeroTape with the live version (version 3).", "tasks")
+                "with their other work.", "tasks")
+
+    if action == "create_meet":
+        # The real booking flow (beta.30): the ask becomes a meet
+        # request object in the other person's own home — WAITING
+        # there for their yes, their other time, or their no.
+        meet = meets_service.create_request(
+            requester=s["requester_identity"],
+            target=s["target_identity"], module=s.get("module"),
+            topic=s["topic"], when_words=s.get("when_words") or "",
+            day_offset=s.get("day_offset"), daypart=s.get("daypart"),
+            virtual=bool(s.get("virtual")))
+        return (f"Done — the meeting ask is with {s['target_label']} "
+                f"now, in their own ZeroTape home. It asks for "
+                f"{meet['asked_label']}. They can say yes, offer "
+                "another time, or say no — and their answer will come "
+                "back to your home here. The ask is in the proof "
+                "chain with its receipt.", "meets")
+
+    if action == "nudge_meet":
+        meet = meets_service.nudge(s["meet"]["id"], s["identity"])
+        return (f"Done — a gentle second ask is on "
+                f"{s['target_label']}'s task list, marked as the "
+                f"follow-up it is. That is follow-up "
+                f"{meet['nudges_used']} of "
+                f"{meets_service.MAX_NUDGES}. If they answer, it comes "
+                "back to your home here.", "meets")
 
     if action == "evidence_state":
         jobs = _server_candidates("evidence_job", role, student_id)
@@ -1522,7 +1617,8 @@ def _question_turns(text: str, role: str, student_id: str | None,
 
 
 def _routed_question_turns(text: str, role: str, student_id: str | None,
-                           utterance: str) -> list[dict]:
+                           utterance: str,
+                           history: list[dict] | None = None) -> list[dict]:
     """A question reaches one of three voices (beta.25, the scoped
     law): a fixed record intent answers deterministically; a
     record-bound question goes to the grounded adviser; anything else
@@ -1535,7 +1631,8 @@ def _routed_question_turns(text: str, role: str, student_id: str | None,
         return [_turn("answer", fixed.get("summary") or "", answer=fixed)]
     if converse.looks_record_bound(text):
         return _question_turns(text, role, student_id, utterance)
-    payload = converse.general_payload(text, role, flavour="question")
+    payload = converse.general_payload(text, role, flavour="question",
+                                       history=history)
     _record(role, utterance, "conversation", "conversation")
     return [_turn("answer", payload["summary"], answer=payload)]
 
@@ -1621,12 +1718,26 @@ def _not_yet(seg: str) -> dict | None:
             "text": seg}
 
 
-_NOT_YET_LANDS = {"email": "the live version (version 3)",
-                  "text": "the texts-and-calls version (version 4)",
+_NOT_YET_LANDS = {"text": "the texts-and-calls version (version 4)",
                   "call": "the calling version (version 4)"}
-_NOT_YET_WORDS = {"email": "Sending real email",
-                  "text": "Sending text messages",
+_NOT_YET_WORDS = {"text": "Sending text messages",
                   "call": "Making phone calls"}
+
+
+def _not_yet_opening(piece: str) -> str:
+    """The honest first sentence for a not-yet piece, in plain words.
+
+    Email is special, and the words must stay precise: ZeroTape DOES
+    send real email — its own mailbox has sent real letters since
+    beta.27. What is not built yet is sending one BY NAME from this
+    conversation (that is beta.30's piece). Text messages and phone
+    calls are still genuinely not built; they land with version 4."""
+    if piece == "email":
+        return ("ZeroTape sends real email from its own mailbox — but "
+                "sending one by name from this conversation is the "
+                "next piece, not built yet.")
+    return (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
+            f"arrives with {_NOT_YET_LANDS[piece]}.")
 
 
 def _not_yet_turns(spec: dict, role: str, student_id: str | None,
@@ -1643,13 +1754,11 @@ def _not_yet_turns(spec: dict, role: str, student_id: str | None,
                    "data_source": "An honest limit, said plainly.",
                    "summary": say}
         return [_turn("answer", say, answer=payload)]
-    lands = _NOT_YET_LANDS[piece]
     target = spec.get("target_role")
     if target == role:
         # "email the dean" FROM the Dean — the self-ask flow, with the
         # honest line said first.
-        say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
-               f"arrives with {lands}.")
+        say = _not_yet_opening(piece)
         payload = {"question": spec["text"], "intent": "not_yet",
                    "results": {}, "sources": [],
                    "data_source": "An honest limit, said plainly.",
@@ -1661,10 +1770,9 @@ def _not_yet_turns(spec: dict, role: str, student_id: str | None,
             intent, role, student_id, utterance, confirm_sink)
     if target:
         label = ROLE_LABELS.get(target, target)
-        say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
-               f"arrives with {lands}. What I can do right now is put the "
-               f"ask to the {label} inside the system, on their task list, "
-               "where they will see it today.")
+        say = (f"{_not_yet_opening(piece)} What I can do right now is "
+               f"put the ask to the {label} inside the system, on their "
+               "task list, where they will see it today.")
         payload = {"question": spec["text"], "intent": "not_yet",
                    "results": {}, "sources": [],
                    "data_source": "An honest limit, said plainly.",
@@ -1678,8 +1786,7 @@ def _not_yet_turns(spec: dict, role: str, student_id: str | None,
             pass
         return turns
     if piece == "email":
-        say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
-               f"arrives with {lands}. I have made the message here "
+        say = (f"{_not_yet_opening(piece)} I have made the message here "
                "instead, ready to use:")
         payload = {"question": spec["text"], "intent": "not_yet",
                    "results": {}, "sources": [],
@@ -1689,14 +1796,689 @@ def _not_yet_turns(spec: dict, role: str, student_id: str | None,
         _record(role, utterance, "conversation", "conversation")
         return [_turn("answer", say, answer=payload),
                 _turn("answer", draft["summary"], answer=draft)]
-    say = (f"{_NOT_YET_WORDS[piece]} is not part of ZeroTape yet — it "
-           f"arrives with {lands}. Tell me who it is for, and I can put "
-           "an ask to them inside the system right now.")
+    say = (f"{_not_yet_opening(piece)} Tell me who it is for, and I "
+           "can put an ask to them inside the system right now.")
     payload = {"question": spec["text"], "intent": "not_yet",
                "results": {}, "sources": [],
                "data_source": "An honest limit, said plainly.",
                "summary": say}
     return [_turn("answer", say, answer=payload)]
+
+
+# ------------------------------------------------------ thread memory
+# beta.29.2 — the owner's live catch, in his words: "look its not
+# keeping memory and all !!" The thread DISPLAY always persisted (the
+# frontend keeps the turns per role), but every turn was handled
+# STATELESSLY: no history reached the router or the provider, so a
+# meeting request got a fake promise from open conversation ("I'll
+# check the DSA mentor's schedule…"), his "yes !" bound to nothing
+# ("Got it."), "booked or no ?" went to general knowledge, and "the
+# dsa meet i asked for" found no record of itself.
+#
+# The fix has three parts, all deterministic-first:
+#   1. The frontend sends the recent thread (the person's own turns —
+#      never the seeded home story, which is display) with each
+#      request; the provider conversation receives it as real history
+#      (converse._with_history), and the deterministic layer below
+#      reads it BEFORE open conversation or general knowledge.
+#   2. Follow-ups bind to thread state: a bare affirmation runs the
+#      confirm path on the most recent OPEN proposal; a status
+#      follow-up is answered from the thread + the record, in plain
+#      words — never from general knowledge.
+#   3. A meeting/schedule request becomes a REAL governed proposal
+#      (an in-system ask to the person) in the first reply, with the
+#      honest limit said plainly — ZeroTape books no calendars and
+#      checks no schedules, because those pieces are not built.
+
+def _clean_history(history) -> list[dict]:
+    """The thread as the deterministic layer may see it: the last ten
+    turns, speaker + words, plus any proposal a ZeroTape turn carried
+    and whether it is still open. Anything malformed is dropped, not
+    guessed at."""
+    out: list[dict] = []
+    for h in (history or [])[-10:]:
+        if not isinstance(h, dict):
+            continue
+        speaker = h.get("speaker")
+        if speaker not in ("user", "zerotape"):
+            continue
+        entry = {"speaker": speaker,
+                 "text": str(h.get("text") or "")[:500],
+                 "type": h.get("type") if isinstance(h.get("type"), str) else None}
+        p = h.get("pending")
+        if isinstance(p, dict) and isinstance(p.get("action"), str):
+            entry["pending"] = {
+                "action": p["action"],
+                "slots": p.get("slots") if isinstance(p.get("slots"), dict) else {},
+                "say": str(p.get("say") or "")[:400],
+                "utterance": str(p.get("utterance") or "")[:300]}
+            entry["pending_state"] = h.get("pending_state") \
+                if h.get("pending_state") in ("open", "answered") else "open"
+        out.append(entry)
+    return out
+
+
+def _thread_payload(question: str, summary: str, data_source: str,
+                    sources: list[str]) -> dict:
+    return {"question": question, "intent": "follow_up", "results": {},
+            "summary": summary, "sources": sources,
+            "data_source": data_source}
+
+
+# ------------------------------------------------ affirmations bind
+
+_AFFIRM = re.compile(
+    r"^(yes|yeah|yep|ok|okay|sure|go ahead|do it|yes do it|ok do it|"
+    r"okay do it|please do|yes please|send it|yes send it|go for it)$")
+
+
+def _is_affirmation(text: str) -> bool:
+    """A bare yes — the whole message is the yes. ("Yes, and also move
+    the deadline" is an order with a greeting shape, not a bare yes;
+    it takes the normal path.)"""
+    s = re.sub(r"[!?.,;:]+", " ", (text or "").lower())
+    return bool(_AFFIRM.match(re.sub(r"\s+", " ", s).strip()))
+
+
+def _done_after(hist: list[dict], i: int) -> bool:
+    return any(e["speaker"] == "zerotape" and e.get("type") == "done"
+               for e in hist[i + 1:])
+
+
+def _cancelled_after(hist: list[dict], i: int) -> bool:
+    return any(e["speaker"] == "zerotape"
+               and "not done" in (e.get("text") or "").lower()
+               for e in hist[i + 1:])
+
+
+def _open_pending(hist: list[dict]) -> dict | None:
+    """The proposal a bare "yes" would mean: the most recent one still
+    open — never answered (by tap or by word) and never followed by a
+    done turn. If the newest proposal was already answered, an older
+    one is stale, not open: the honest answer is that nothing waits."""
+    for i in range(len(hist) - 1, -1, -1):
+        e = hist[i]
+        if e["speaker"] == "zerotape" and e.get("pending"):
+            if e.get("pending_state") == "answered" \
+                    or _done_after(hist, i) or _cancelled_after(hist, i):
+                return None
+            return e["pending"]
+    return None
+
+
+# ------------------------------------------------ status follow-ups
+
+_FOLLOWUP_PATTERNS = (
+    r"\b(booked|scheduled|confirmed|done|sent|sorted|arranged)\b[^.?!]*"
+    r"\bor\s+(no|not|what)\b",
+    r"^(so\s+)?(did|has|have|is|was|were|do)\b[^.?!]*\b(book|booked|"
+    r"sent|send|done|happen|happened|asked|arranged|scheduled|set up)\b",
+    r"\bwhat about\b[^.?!]*\b(meet|meeting|ask|request|it|that|this)\b",
+    r"\bi asked for\b",
+    r"\bmy (meet|meeting|request|ask)\b",
+    r"\bany update on\b",
+    r"\bwhat happened to\b",
+)
+
+
+def _is_status_followup(text: str) -> bool:
+    low = (text or "").lower()
+    return any(re.search(p, low) for p in _FOLLOWUP_PATTERNS)
+
+
+def _thread_requests(hist: list[dict]) -> list[dict]:
+    """The requests this thread holds: every proposal ZeroTape made,
+    with the words that asked for it and where it stands — answered
+    (its receipt follows it in the thread), called off, or still
+    open, waiting for the yes."""
+    reqs = []
+    for i, e in enumerate(hist):
+        if e["speaker"] != "zerotape" or not e.get("pending"):
+            continue
+        user_text = ""
+        for j in range(i - 1, -1, -1):
+            if hist[j]["speaker"] == "user":
+                user_text = hist[j]["text"]
+                break
+        if _cancelled_after(hist, i):
+            state = "cancelled"
+        elif e.get("pending_state") == "answered" or _done_after(hist, i):
+            state = "sent"
+        else:
+            state = "open"
+        reqs.append({"pending": e["pending"], "user_text": user_text,
+                     "state": state})
+    return reqs
+
+
+def _ask_task_status(pending: dict) -> str | None:
+    """The record's own word on an executed ask: the task it created,
+    looked up by the exact drafted words and the person it went to."""
+    s = pending.get("slots") or {}
+    if pending.get("action") != "ask_person" or not s.get("draft"):
+        return None
+    try:
+        with db.conn() as c:
+            r = c.execute("SELECT status FROM tasks WHERE title=? AND "
+                          "owner_role=? ORDER BY created_at DESC LIMIT 1",
+                          (s["draft"], s.get("target_role"))).fetchone()
+    except Exception:
+        return None
+    return r["status"] if r else None
+
+
+def _meet_status_turns(text: str, role: str,
+                       student_id: str | None) -> list[dict] | None:
+    """A status question about a meet reads MEET STATE first
+    (beta.30): the truth from the record — booked and when, waiting
+    on whom, countered with what offer, or declined. While it is
+    still WAITING and the asker is the one who asked, the answer
+    carries the nudge offer as a confirmable proposal — the chase
+    happens when the owner asks, never in the background."""
+    ident = meets_service.identity_for(role, student_id)
+    meet = meets_service.pick_for_status(text, ident)
+    if meet is None:
+        return None
+    say = meets_service.status_sentence(meet, ident)
+    turns = [_turn("answer", say, answer=_thread_payload(
+        text, say, "From this conversation, checked against "
+        "ZeroTape's record.", ["this conversation", "the record"]))]
+    _record(role, text, "follow_up", "answered")
+    if meet["requester_key"] == ident["key"] \
+            and meet["status"] == "WAITING":
+        if meet["nudges_used"] >= meets_service.MAX_NUDGES:
+            turns[0] = _turn("answer", say + " It has already been "
+                             "followed up twice — that is the limit "
+                             "for a gentle chase.", answer=turns[0].get("answer"))
+        else:
+            slots = {"meet_id": meet["id"], "topic": meet["topic"],
+                     "meet": meet,
+                     "target_label": meets_service.short_label(meet, "target")}
+            pending = {"action": "nudge_meet", "slots": slots,
+                       "say": _confirm_say("nudge_meet", slots),
+                       "utterance": text}
+            turns.append(_confirm_turn(pending))
+    return turns
+
+
+_WHEN_VOCAB = {"today", "tomorrow", "tonight", "morning", "afternoon",
+               "evening", "night", "this", "monday", "tuesday",
+               "wednesday", "thursday", "friday", "saturday", "sunday"}
+_BARE_NO = {"no", "no thanks", "not really", "decline", "cannot",
+            "can't", "can not", "not possible", "no i cannot"}
+
+
+def _looks_like_counter(text: str) -> bool:
+    """A typed counter-offer: a time in the words, and either the
+    words are PURELY a time ("tomorrow morning") or they carry a
+    willingness word ("evening works"). Anything else is a new
+    message, not an answer."""
+    low = (text or "").strip().lower().rstrip(".!")
+    if not low or "?" in low or "meet" in low or "deadline" in low:
+        return False
+    parsed = meets_service.parse_when(low)
+    if parsed["day_offset"] is None and parsed["daypart"] is None:
+        return False
+    words = low.split()
+    if len(words) > 7:
+        return False
+    if all(w in _WHEN_VOCAB for w in words):
+        return True
+    return bool(re.search(r"\b(works|work|fine|better|instead|suits|"
+                          r"sounds good|okay|ok)\b", low))
+
+
+def _bind_incoming_meet(text: str, role: str,
+                        student_id: str | None) -> list[dict] | None:
+    """The OTHER side of a meet (beta.30): when an ask is waiting on
+    THIS person, their plain typed replies bind to it — a bare yes
+    accepts the newest incoming ask, a bare no declines it, and a
+    short time-offer counters it. This runs only when the person has
+    no open proposal of their own in the thread (that yes is theirs
+    first). The home's tap answers remain the primary path."""
+    ident = meets_service.identity_for(role, student_id)
+    waiting = meets_service.needs_answer_list(ident)
+    if not waiting:
+        return None
+    meet = waiting[0]
+    requester = meets_service.short_label(meet, "requester")
+    low = (text or "").strip().lower().rstrip(".!")
+    action = None
+    if _is_affirmation(text):
+        action = "accept"
+    elif low in _BARE_NO:
+        action = "decline"
+    elif _looks_like_counter(text):
+        action = "counter"
+    if action is None:
+        return None
+    try:
+        done = meets_service.answer(meet["id"], ident, action,
+                                    text if action == "counter" else "")
+    except meets_service.MeetError as e:
+        return [_turn("answer", e.say, answer=_thread_payload(
+            text, e.say, "Checked against the meeting ask waiting on "
+            "you.", ["the record"]))]
+    if action == "accept":
+        say = (f"Done — you said yes. {meet['topic'][0].upper() + meet['topic'][1:]} "
+               f"is booked for {done['when_label']}. "
+               f"{requester[0].upper() + requester[1:]} will see it in "
+               "their home — and it is on your meets list too, with "
+               "its receipt in the proof chain.")
+    elif action == "decline":
+        say = (f"Done — you said no to {meet['topic']}. "
+               f"{requester[0].upper() + requester[1:]} will see that "
+               "in their home. Nothing is booked.")
+    else:
+        say = (f"Done — I have carried your offer back: "
+               f"{done['when_label']}. If "
+               f"{requester} says yes, it is booked at that time; "
+               "their answer comes back to your home here.")
+    _record(role, text, "meet_answer", "executed")
+    return [_turn("done", say)]
+
+
+def _followup_turns(text: str, role: str, hist: list[dict]) -> list[dict]:
+    """Answer a status follow-up from the thread and the record —
+    the TRUE state of the thing asked for, in plain words. Never
+    general knowledge, never a guess."""
+    reqs = _thread_requests(hist)
+    if not reqs:
+        say = ("I checked this conversation, and there is no request "
+               "from you in it — nothing was proposed, sent or left "
+               "waiting here. Tell me the job and I will set it up "
+               "properly, so its state is here to read.")
+        _record(role, text, "follow_up", "answered")
+        return [_turn("answer", say, answer=_thread_payload(
+            text, say, "Checked against this conversation.",
+            ["this conversation"]))]
+    words = set(re.findall(r"[a-z]{3,}", (text or "").lower()))
+
+    def score(r: dict) -> int:
+        s = r["pending"].get("slots") or {}
+        blob = " ".join([r["user_text"], str(s.get("topic") or ""),
+                         str(s.get("draft") or "")]).lower()
+        return len(words & set(re.findall(r"[a-z]{3,}", blob)))
+
+    req = max(enumerate(reqs), key=lambda t: (score(t[1]), t[0]))[1]
+    pending = req["pending"]
+    s = pending.get("slots") or {}
+    label = s.get("topic") or (f"the ask — \u201c{s['draft']}\u201d"
+                               if s.get("draft") else "that request")
+    target = s.get("target_label") or ROLE_LABELS.get(
+        s.get("target_role") or "", "the person")
+    lines = []
+    if req["state"] == "cancelled":
+        lines.append("You called that one off in this thread, so "
+                     "nothing was sent anywhere.")
+    elif req["state"] == "open":
+        lines.append("It has not gone anywhere yet. The proposal is "
+                     "still open in this thread, waiting for your yes — "
+                     "nothing has been sent, and nothing will be until "
+                     "you say the word.")
+    elif pending.get("action") == "ask_person":
+        status = _ask_task_status(pending)
+        if status is None:
+            lines.append(f"You said yes to it, and it was put to the "
+                         f"{target} inside ZeroTape — though the record "
+                         "no longer shows the task it made, so I will "
+                         "not dress its state up beyond that.")
+        elif status in ("Resolved",):
+            lines.append(f"What is real: your ask is on the {target}'s "
+                         "task list in ZeroTape, and it stands as "
+                         "finished there — they dealt with it in the "
+                         "system.")
+        elif status in ("Cancelled",):
+            lines.append(f"What is real: your ask went to the "
+                         f"{target}'s task list in ZeroTape, and it "
+                         "stands as called off there.")
+        else:
+            lines.append(f"What is real: your ask is on the {target}'s "
+                         f"task list in ZeroTape — \u201c{s.get('draft')}"
+                         "\u201d — and it is sitting there waiting for "
+                         "them. Nobody has answered it in the system yet.")
+    elif pending.get("action") == "create_meet":
+        lines.append("That meeting ask went out from here — I read "
+                     "its live state from the record when you ask, "
+                     "and any answer comes back to your home.")
+    else:
+        lines.append("That one was done — its receipt is in this "
+                     "thread, above.")
+    say = " ".join(lines)
+    _record(role, text, "follow_up", "answered")
+    return [_turn("answer", say, answer=_thread_payload(
+        text, say, "From this conversation, checked against "
+        "ZeroTape's record.", ["this conversation", "the record"]))]
+
+
+def _bind_follow_up(text: str, role: str, student_id: str | None,
+                    hist: list[dict]) -> list[dict] | None:
+    """The deterministic layer reads the thread FIRST (beta.29.2):
+    a bare yes binds to the open proposal; a status follow-up is
+    answered from thread state. Anything else returns None and the
+    message takes the normal pipeline. Beta.30 adds the other side
+    of a meet: a person with an ask waiting on THEM and no proposal
+    of their own open binds a typed yes / no / time-offer to the
+    incoming ask, and meet status questions read meet state before
+    anything else."""
+    if _open_pending(hist) is None:
+        bound = _bind_incoming_meet(text, role, student_id)
+        if bound is not None:
+            return bound
+    if _is_affirmation(text):
+        pending = _open_pending(hist)
+        if pending is not None:
+            out = confirm(pending, role, student_id)
+            return out["turns"]
+        say = ("There is nothing waiting on your yes — no proposal is "
+               "open in this conversation, and nothing was left "
+               "half-done. Tell me the job and I will set it up here, "
+               "properly.")
+        _record(role, text, "follow_up", "nothing_waiting")
+        return [_turn("answer", say, answer=_thread_payload(
+            text, say, "Checked against this conversation — nothing "
+            "is open in it.", ["this conversation"]))]
+    if _is_status_followup(text):
+        meet_turns = _meet_status_turns(text, role, student_id)
+        if meet_turns is not None:
+            return meet_turns
+        return _followup_turns(text, role, hist)
+    return None
+
+
+# ------------------------------------------------ meeting requests
+# A request to meet a person is capability-shaped, and since beta.30
+# the capability is REAL: ZeroTape books meetings agent to agent,
+# inside the system (services/meets.py). It still holds no outside
+# calendar and checks nobody's schedule, and it never promises what
+# no action backs — the request becomes a governed proposal in the
+# first reply, and on the yes a meet request object is created in
+# the other person's own home, in the proof chain.
+
+_MEET_WORD = re.compile(r"\b(meet|meeting|meetings|meetup|meet-up)\b")
+_MEET_ARRANGE = re.compile(
+    r"\b(schedule|arrange|organise|organize|set up|book)\b[^.]{0,40}"
+    r"\b(meet|meeting|call)\b")
+_MEET_ROLE = re.compile(
+    r"\b(dean's assistant|assistant|dean|mentor|teacher)\b", re.I)
+_HINT_STOP = {"with", "the", "a", "an", "my", "our", "to", "for", "and",
+              "today", "tomorrow", "please", "can", "could", "we", "i",
+              "you", "want", "need", "virtual", "video", "online",
+              "meet", "meeting", "arrange", "schedule", "set", "up",
+              "this", "that", "of"}
+
+
+def _module_rows() -> list[dict]:
+    try:
+        with db.conn() as c:
+            return [dict(r) for r in
+                    c.execute("SELECT * FROM modules ORDER BY id").fetchall()]
+    except Exception:
+        return []
+
+
+def _course_for_hint(seg: str, window: str) -> dict | None:
+    """Resolve a subject hint to a course on the record: a code, a
+    name word ("data structures"), or the shorthand students actually
+    use — the initials of the course's name, possibly with a word
+    added ("DSA" for Data Structures)."""
+    code = _course(seg)
+    mods = _module_rows()
+    if code:
+        hit = next((m for m in mods if m["id"] == code), None)
+        if hit:
+            return hit
+    low = " " + seg.lower() + " "
+    for m in mods:
+        name_words = [w for w in re.findall(r"[a-z]+", (m["name"] or "").lower())
+                      if len(w) >= 4]
+        if any(re.search(rf"\b{w}\b", low) for w in name_words):
+            return m
+    tokens = [t.upper() for t in re.findall(r"[A-Za-z]{2,6}", window or "")]
+    for m in mods:
+        words = (m["name"] or "").split()
+        if len(words) < 2:
+            continue
+        initials = "".join(w[0] for w in words).upper()
+        for t in tokens:
+            if t == initials or t.startswith(initials) \
+                    or (len(t) >= 3 and initials.startswith(t)):
+                return m
+    return None
+
+
+def _hint_token(seg: str, window: str) -> str | None:
+    """A leftover subject-shaped word near the person's role — the
+    hint that resolved to nothing (a "physics mentor")."""
+    for tok in re.findall(r"[A-Za-z]{3,}", window or ""):
+        if tok.lower() not in _HINT_STOP:
+            return tok
+    return None
+
+
+_WHEN_PATTERNS = (
+    r"\b(today|tomorrow|tonight)\s+(morning|afternoon|evening|night)\b",
+    r"\bthis\s+(morning|afternoon|evening)\b",
+    r"\b(today|tomorrow|tonight)\b",
+    r"\bon\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+    r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+"
+    r"(morning|afternoon|evening)\b",
+)
+
+
+def _when_words(seg: str) -> str:
+    low = (seg or "").lower()
+    for pat in _WHEN_PATTERNS:
+        m = re.search(pat, low)
+        if m:
+            return " ".join(m.groups())
+    return ""
+
+
+def _meeting_request(seg: str, role: str) -> dict | None:
+    """Is this segment a request to meet (or be reminded about) a
+    person? Returns the resolution spec, or None. Guarded: "meet the
+    deadline" is a deadline idiom, and "when is the meeting" asks
+    about a schedule — neither is a request to make one."""
+    low = " " + (seg or "").lower() + " "
+    if "deadline" in low:
+        return None
+    if re.search(r"\bwhen (is|was|does)\b", low):
+        return None
+    if re.search(r"\b(draft|write|compose|prepare|summarise|summarize|"
+                 r"summary|agenda|minutes)\b", low):
+        return None  # words ABOUT a meeting are the draft path's
+    meet_at = None
+    m = _MEET_WORD.search(low) or _MEET_ARRANGE.search(low)
+    if m:
+        meet_at = m.start()
+    elif re.search(r"\bremind\b", low) and _MEET_ROLE.search(seg or ""):
+        meet_at = low.find("remind")
+    if meet_at is None:
+        return None
+    roles = list(_MEET_ROLE.finditer(seg or ""))
+    course = _course_for_hint(seg, seg)
+    if not roles and not course:
+        return None
+    rm = None
+    if roles:
+        rm = min(roles, key=lambda r: abs(r.start() - meet_at))
+    window = ""
+    if rm:
+        before = (seg or "")[:rm.start()].split()
+        window = " ".join(before[-4:])
+    target = None
+    if rm:
+        t = rm.group(1).lower()
+        target = "assistant" if t in ("dean's assistant", "assistant") else t
+    if target == role and not course:
+        return None  # asking to meet yourself is the self-ask flow's
+    unknown = None
+    if target in ("mentor", "teacher") and not course:
+        unknown = _hint_token(seg, window)
+    spec = {"target_role": target,
+            "module": course["id"] if course else None,
+            "course_name": course["name"] if course else None,
+            "unknown_hint": unknown,
+            "when": _when_words(seg),
+            "virtual": bool(re.search(
+                r"\b(virtual|video|online|zoom|teams)\b", low)),
+            "text": seg}
+    named = _named_meet_target(seg)
+    if named:
+        # A person named outright ("meet Student C", a person's full
+        # name) is the target — courses and roles step aside.
+        if named.get("target_student_id") and not course:
+            spec.update(named)
+            spec["direct"] = True
+            spec["unknown_hint"] = None
+        elif named.get("target_person_id") and not course and not roles:
+            spec.update(named)
+            spec["direct"] = True
+            spec["unknown_hint"] = None
+    return spec
+
+
+def _named_meet_target(seg: str) -> dict | None:
+    """A meeting target named as a PERSON: a student by their name
+    on the record or their id, or a staff person by their full name
+    as it stands in the department."""
+    low = " " + (seg or "").lower() + " "
+    try:
+        with db.conn() as c:
+            rows = c.execute("SELECT id, alias FROM students").fetchall()
+        for r in rows:
+            if r["alias"].lower() in low or f" {r['id'].lower()} " in low:
+                return {"target_student_id": r["id"],
+                        "target_role": "student",
+                        "target_name": r["alias"]}
+    except Exception:
+        pass
+    try:
+        with db.conn() as c:
+            rows = c.execute("SELECT id, name, role FROM people").fetchall()
+        for r in rows:
+            if len(r["name"]) >= 4 and r["name"].lower() in low:
+                return {"target_person_id": r["id"],
+                        "target_role": r["role"],
+                        "target_name": r["name"]}
+    except Exception:
+        pass
+    return None
+
+
+def _meeting_turns(spec: dict, role: str, utterance: str,
+                   confirm_sink: list[dict] | None = None) -> list[dict]:
+    """The meeting flow (beta.30): the ask becomes a real meet
+    request in the other person's own ZeroTape home — a governed
+    proposal here first, awaiting only the yes. No outside calendar
+    exists in this world and none is pretended at: the booking is
+    person to person, agent to agent, inside the system."""
+    target = spec.get("target_role")
+    module = spec.get("module")
+    if spec.get("unknown_hint"):
+        names = ", ".join(f"{m['id']} ({m['name']})"
+                          for m in _module_rows())
+        say = (f"I can't find a course matching \u201c"
+               f"{spec['unknown_hint']}\u201d in the record, so I don't "
+               f"know which {target} you mean. The courses on the "
+               f"record are: {names}. Name the course and the ask is "
+               "set up here at once.")
+        _record(role, utterance, "meeting_request", "no_match")
+        payload = {"question": spec.get("text") or utterance,
+                   "intent": "meeting_request", "results": {},
+                   "summary": say, "sources": ["the record"],
+                   "data_source": "Checked against ZeroTape's record."}
+        return [_turn("answer", say, answer=payload)]
+    if target in ("mentor", "teacher") and not module \
+            and not spec.get("direct"):
+        options = []
+        for m in _module_rows():
+            options.append({
+                "label": f"The {m['id']} ({m['name']}) {target}",
+                "resume": {"action": "request_meeting",
+                           "slots": {**spec, "module": m["id"],
+                                     "course_name": m["name"],
+                                     "target_role": target},
+                           "utterance": utterance}})
+        if options:
+            _record(role, utterance, "meeting_request", "clarified")
+            return [_turn("clarify",
+                          f"Which {target} do you mean? There is one "
+                          "for each course — pick the course and I "
+                          "will set the ask up.", options=options)]
+    if not target:
+        # A course was named but no person: the course's mentor is
+        # the person a meeting about a subject goes to.
+        target = "mentor"
+    # Resolve the person the ask goes to: a named student, a named
+    # person, or the seat the course / role points at.
+    if spec.get("target_student_id"):
+        tident = meets_service.identity_for_student(
+            spec["target_student_id"])
+    elif spec.get("target_person_id"):
+        tident = meets_service.identity_for_person(
+            spec["target_person_id"])
+    else:
+        tident = meets_service.identity_for(target, None, module)
+    if not tident:
+        tident = {"key": f"role:{target}", "role": target, "id": None,
+                  "name": ROLE_LABELS.get(target, target)}
+    parsed = meets_service.parse_when(spec.get("when") or utterance)
+    if parsed["day_offset"] is None and parsed["daypart"] is None:
+        parsed = meets_service.parse_when(utterance)
+    when_label = meets_service.bucket_label(parsed["day_offset"],
+                                            parsed["daypart"])
+    if module:
+        person_label = f"the {module} ({spec.get('course_name')}) {target}"
+        named = tident.get("name")
+        who = (f"{named} — {person_label}" if named
+               and named != ROLE_LABELS.get(target) else person_label)
+    elif tident["role"] == "student":
+        person_label = tident["name"]
+        who = person_label
+    else:
+        person_label = f"the {ROLE_LABELS.get(target, target)}"
+        who = person_label
+    kind = "a virtual meeting" if spec.get("virtual") else "a meeting"
+    if parsed["day_offset"] is None and parsed["daypart"] is None:
+        meet_words = f"{kind} at a time that suits you both"
+    else:
+        meet_words = f"{kind} {when_label}"
+    # The topic names the meet and the person; the WHEN lives in the
+    # bucket beside it, so sentences that add the time ("Booked —
+    # <topic>, today afternoon") never say it twice.
+    topic = f"{kind} with {person_label}"
+    say = ("Yes — this is a real thing here: ZeroTape books meetings "
+           "between the people inside it, agent to agent. The ask "
+           f"goes to {who} in their own ZeroTape home, asking for "
+           f"{meet_words}. They can say yes, offer another time, or "
+           "say no — and their answer comes back to your home here. "
+           "No outside calendar is touched and nobody's schedule is "
+           "guessed at. The ask is ready below — say yes and it goes.")
+    _record(role, utterance, "meeting_request", "proposed")
+    _record(role, utterance, "create_meet", "awaiting_confirmation")
+    payload = {"question": spec.get("text") or utterance,
+               "intent": "meeting_request", "results": {},
+               "summary": say, "sources": [],
+               "data_source": "A real booking flow — on your yes the "
+               "ask becomes a record both sides can see."}
+    turns = [_turn("answer", say, answer=payload)]
+    slots = {"target_role": target, "target_identity": tident,
+             "target_label": person_label, "module": module,
+             "course_name": spec.get("course_name"), "topic": topic,
+             "meeting": True, "when_words": spec.get("when") or "",
+             "day_offset": parsed["day_offset"],
+             "daypart": parsed["daypart"],
+             "virtual": bool(spec.get("virtual"))}
+    pending = {"action": "create_meet", "slots": slots,
+               "say": _confirm_say("create_meet", slots),
+               "utterance": utterance}
+    if confirm_sink is not None:
+        confirm_sink.append(_confirm_turn(pending))
+    else:
+        turns.append(_confirm_turn(pending))
+    return turns
 
 
 _LEADING_GREETING = re.compile(
@@ -1720,7 +2502,8 @@ def _leading_social(text: str) -> str | None:
 
 
 def handle(text: str, role: str, student_id: str | None = None,
-           context: list[dict] | None = None, resume: dict | None = None) -> dict:
+           context: list[dict] | None = None, resume: dict | None = None,
+           history: list[dict] | None = None) -> dict:
     """One message in, a list of conversation turns out."""
     role = (role or "developer").lower()
     text = (text or "").strip()
@@ -1731,9 +2514,24 @@ def handle(text: str, role: str, student_id: str | None = None,
         intent = {"action": resume.get("action"), "slots": resume.get("slots") or {},
                   "segment": text, "utterance": resume.get("utterance") or text,
                   "interpreted": bool(resume.get("interpreted"))}
+        if intent["action"] == "request_meeting":
+            # A tapped clarify option on the meeting flow (beta.29.2):
+            # the course is pinned now — build the proposal.
+            turns.extend(_meeting_turns(intent["slots"], role, text))
+            return {"turns": turns, "command_id": command_id}
         if intent["action"]:
             turns.extend(_process(intent, role, student_id, context))
             return {"turns": turns, "command_id": command_id}
+
+    # Thread memory (beta.29.2): the deterministic layer reads the
+    # thread before anything else speaks. A bare yes binds to the
+    # open proposal — running the real confirm path — and a status
+    # follow-up is answered from the thread and the record. Neither
+    # may fall through to open conversation or general knowledge.
+    hist = _clean_history(history)
+    bound = _bind_follow_up(text, role, student_id, hist)
+    if bound is not None:
+        return {"turns": bound, "command_id": command_id}
 
     # Segment, with one beta.25 addition: a leading social clause
     # ("hey, also move the deadline…") is split off first, so the
@@ -1756,12 +2554,20 @@ def handle(text: str, role: str, student_id: str | None = None,
     statuses: list[str] = []
     drafts: list[str] = []
     notyets: list[dict] = []
+    meetings: list[dict] = []
     leftovers: list[str] = []
     for seg in segments:
         intent = _match_segment(seg, role)
         if intent:
             intent["utterance"] = text
             intents.append(intent)
+            continue
+        # Meeting requests (beta.29.2): capability-shaped, so they
+        # are claimed deterministically here — before small talk,
+        # before open conversation could promise a schedule check.
+        meet = _meeting_request(seg, role)
+        if meet:
+            meetings.append(meet)
             continue
         kind = converse.casual_kind(seg)
         if kind:
@@ -1794,7 +2600,7 @@ def handle(text: str, role: str, student_id: str | None = None,
     # The open-intent step (the ladder's second rung): a leftover that
     # reads as an order may still be interpreted — advisory only, the
     # proposal walks the same governed path as a grammar match.
-    if leftovers and not intents and not questions:
+    if leftovers and not intents and not questions and not meetings:
         guess = _interpret_llm(text, role, context)
         if guess:
             guess["utterance"] = text
@@ -1813,10 +2619,12 @@ def handle(text: str, role: str, student_id: str | None = None,
         turns.append(_turn("answer", payload["summary"], answer=payload))
     if questions:
         turns.extend(_routed_question_turns(" ".join(questions), role,
-                                            student_id, text))
+                                            student_id, text, hist))
     for spec in notyets:
         turns.extend(_not_yet_turns(spec, role, student_id, text,
                                     confirm_turns))
+    for spec in meetings:
+        turns.extend(_meeting_turns(spec, role, text, confirm_turns))
     for seg in drafts:
         payload = converse.draft_payload(seg, role)
         _record(role, text, "conversation", "conversation")
@@ -1850,7 +2658,8 @@ def handle(text: str, role: str, student_id: str | None = None,
                                answer=fixed))
         else:
             payload = converse.general_payload(joined, role,
-                                               flavour="statement")
+                                               flavour="statement",
+                                               history=hist)
             _record(role, text, "conversation", "conversation")
             turns.append(_turn("answer", payload["summary"], answer=payload))
 

@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **247 pytest tests, all passing · 93 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.29.1** — the official frontend lives in `frontend/`:
+- **308 pytest tests, all passing · 97 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.30** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -128,6 +128,86 @@ decision takes minutes, and can be proved later.
   dock zone while scrolled up. 266 pytest green in both trees;
   frontend build green in both trees. NOT pushed — the push word
   is the owner's, separately.
+- **beta.29.2 (2026-11-13) — the Centre gets a memory.** The owner
+  live-tested beta.29.1 and the conversation had none: a meeting
+  request ("with dsa mentor today afternoon virtual meet") got a
+  fake promise from open conversation ("I'll check the DSA mentor's
+  schedule…"), his "yes !" bound to nothing ("Got it."), "booked or
+  no ?" went to general knowledge, and "the dsa meet i asked for"
+  found no record of itself. The thread display always persisted;
+  the handling was stateless. Now the frontend sends the person's
+  own recent turns (never the seeded home story) with each message:
+  the provider conversation receives them as real history, and a
+  deterministic layer reads the thread FIRST — a bare yes runs the
+  real confirm path on the open proposal (a yes with nothing open
+  gets the honest "nothing waiting on your yes"), and a status
+  follow-up is answered from the thread plus the record, in plain
+  words, never from general knowledge. Meeting and schedule
+  requests become real in the first reply: the honest limit said
+  plainly (ZeroTape books no calendars and checks no schedules —
+  those pieces are not built) plus a ready governed proposal — an
+  in-system ask to the person (the "DSA mentor" resolves to the
+  mentor of CS201, Data Structures), confirmed by the yes, landing
+  on their task list in the proof chain. Promise discipline joins
+  the identity law: the conversation prompt may never commit to a
+  future act no governed path performs, and a runtime net replaces
+  a provider answer that does ("I'll check…", "I'll let you
+  know…") on capability-shaped requests. 288 pytest green in both
+  trees (15 new, replaying the owner's exact four turns offline and
+  against a promising provider double); frontend build green in
+  both trees. NOT pushed alone — on the owner's word it ships
+  together with beta.30, below.
+- **beta.30 (2026-11-13) — Meets: your ZeroTape books the meeting.**
+  The first proof of the owner's end-to-end ownership standard: a
+  person gives a job once and their own ZeroTape owns it — agent to
+  agent — until it is done or honestly blocked, then reports back
+  with the result. A meeting request in the Centre ("virtual meet
+  with the DSA mentor today afternoon", any person — by course, by
+  role, or by name) no longer parks an ask on a task list: on the
+  yes it becomes a real meet request, a record of its own
+  (`meet_requests`), standing WAITING in the OTHER person's own
+  home. Their ZeroTape shows it as a needs-you ask — who wants to
+  meet, what about, when (the owner's words kept beside a day
+  bucket: a day plus a part of the day) — with tap answers: Yes,
+  Another time, or No, and a clash note from their own world when
+  the slot collides (a meet already booked in that bucket, or work
+  due that day in a course they teach or mentor — advice only, the
+  answer stays theirs). "Another time" carries their own words
+  back as a counter-offer; the asker can book it at the new time or
+  close it; at most two offers travel in total, then the flow says
+  plainly it needs a fresh ask. The meet is job-type #1 on the
+  generic job spine (`docs/JOB_SPINE.md`): every meet is mirrored
+  in an `agent_jobs` envelope (owner, counterpart, status,
+  history), because any instruction — a mail, a call, chasing a
+  reply, getting a decision — is a job on the same spine, not a
+  new feature. Typed replies bind too: a bare yes
+  or no in the target's thread answers the waiting ask, a short
+  time-offer ("evening works") counters it. Booked meets live on
+  both people's Jobs list — one list on the Tasks page for every
+  job kind, grouped Needs you / Waiting / Done (no new tab, no
+  new page: capability grows, interface shrinks) — with the
+  receipt in the proof chain; every move
+  (created, answered, countered, booked, declined, closed, nudged)
+  is written to the hash chain. The callback is the standard made
+  visible: when the other side answers, the asker's home hears it
+  in a new story turn ("Booked — …", "… offered evening instead —
+  your call.", "… said no"), once per state change. Status
+  questions ("booked or no?", "the DSA meet I asked for") read meet
+  state first and answer the truth; while a meet is still waiting,
+  the answer offers a gentle nudge as a confirmable proposal — a
+  follow-up lands on the target's task list, at most twice, and the
+  chase happens when the owner asks: there is no background loop
+  and nobody pretends there is. A meet is a request, never an
+  order — the target's answer is final; any person in the record
+  can be asked, students included (in-system only); a pair's meets
+  are visible to that pair alone. Mentor and Teacher behave
+  identically on both sides. The beta.29.2 thread-memory tests
+  that pinned the old ask-stand-in were updated to the real flow
+  (same spirit: no fake promises, a yes binds to something real);
+  17 new lifecycle tests in `tests/test_meets.py`; 308 pytest
+  green in both trees, frontend build green in both trees. This
+  push carries beta.29.2 and beta.30 together, on the owner's
+  sequencing word.
 - **Console (beta.21): the conversation console.** The panel dashboards
   are replaced: every role's home is now a conversation with ZeroTape,
   in the same Ink & Signal finish as the front door. A hero opens each
