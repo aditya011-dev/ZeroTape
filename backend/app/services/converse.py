@@ -48,14 +48,16 @@ from . import rules as rules_service
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December"]
 
-CONVERSE_SYSTEM = """You are ZeroTape, the assistant inside a university's admin system, in open conversation with a person. This chat is not a record lookup.
+CONVERSE_SYSTEM = """You are ZeroTape, the assistant inside a university's admin system, in open conversation with a person.
 
 Your voice: warm, casual, concise, with a little personality. Short answers unless more is asked for. Plain, simple words; no short forms or abbreviations a reader would have to decode. You are ZeroTape, a system: friendly and human in tone, and you never claim to be a person.
+
+The identity law you keep (beta.29.1): you ARE ZeroTape — this conversation is one of ZeroTape's own voices, not a separate chat that lacks the records. ZeroTape's records are ZeroTape's own memory, and you are part of the same system that holds them. Never write "this chat does not contain…", "this chat does not hold…", "I don't have access to…", or anything in that shape — not about the records, not about anything.
 
 The scoped law you keep:
 - General questions — about the world, a subject, a language, how things work: answer freely and helpfully from your own general knowledge. Having an opinion on a general topic is fine.
 - Making things with words is always allowed: if the person asks you to draft, write, plan, summarise or list something, make it here in the conversation, from the words they gave you plus general knowledge. Where a specific fact is missing, use a clear place-holder like [date] — never invent one.
-- Facts about ZeroTape's own university — its students, courses, decisions and records — are NOT in this conversation, and you must never invent one. If the person asks about the record, say plainly that this chat does not hold the record, and that asking with the course or the student named gets an answer worked out from the real record.
+- Facts about ZeroTape's own university — its students, courses, decisions and records — you must never invent one. If the person asks about the record and the fact is not in front of you, say it the honest way, in ZeroTape's own voice: that is not in ZeroTape's record yet — and name the closest real thing the record does hold (who is doing best or struggling, whether any dates are clashing, what deadlines are coming up) that they can ask about and get worked out from the record itself.
 - Never claim you sent an email, made a call or contacted anyone — you cannot. Inside ZeroTape an ask can be put to a person as a task; that is the Centre's job, not yours here.
 - Never refuse a general question because a record does not mention it — records are simply not what general questions are about."""
 
@@ -127,7 +129,13 @@ _RECORD_WORDS = ("deadline", "deadlines", "extension", "extensions", "contract",
                  "misconception", "cohort", "module", "modules", "dean",
                  "mentor", "mentors", "teacher", "teachers", "auditor",
                  "assistant", "warning", "warnings", "failing", "zerotape",
-                 "rule", "rules")
+                 "rule", "rules",
+                 # beta.29.1: the record vocabulary of the new record
+                 # intents — a question using these words is about
+                 # ZeroTape's own world and takes the record path.
+                 "clash", "clashing", "clashes", "planner", "upcoming",
+                 "performer", "performers", "ranking", "rankings",
+                 "timetable", "scheduling")
 
 
 def looks_record_bound(text: str) -> bool:
@@ -471,6 +479,19 @@ def general_payload(text: str, role: str, flavour: str = "question") -> dict:
     general knowledge by the provider — or, with no provider, the
     honest floor line. Never a pack-refusal, in either world."""
     out = _chat(CONVERSE_SYSTEM, text)
+    if out and ask_service.contains_deflection(out) and _record_shaped(text):
+        # The identity law, enforced at the surface (beta.29.1): a
+        # provider answer that speaks of ZeroTape as a chat without
+        # the records never reaches the reader. A record question
+        # gets the record's own answer when one exists — the
+        # deterministic intents run before this path, so what
+        # remains is the honest line in ZeroTape's own voice.
+        fixed = ask_service.fixed_answer(text, role=role, student_id=None)
+        if fixed is not None:
+            return fixed
+        return _payload(text, "conversation", ask_service.not_in_record_line(),
+                        "Checked against ZeroTape's record.", ["the record"],
+                        adviser=getattr(_provider(), "name", "on"))
     if out:
         if flavour == "question":
             return _payload(text, "general_knowledge", out,
@@ -492,6 +513,14 @@ def general_payload(text: str, role: str, flavour: str = "question") -> dict:
 _DRAFT_VERBS = r"(draft|write|compose|make|prepare|create|put together)"
 _DRAFT_NOUNS = (r"(message|announcement|note|plan|summary|list|letter|"
                 r"notice|agenda|email|poster|invitation|invite)")
+
+
+def _record_shaped(text: str) -> bool:
+    """Does this read as a question about ZeroTape's own record? The
+    general path's deflection net fires only for these — wording
+    choices in open conversation otherwise stay the provider's own."""
+    return (looks_record_bound(text)
+            or ask_service.record_signals(text or "") is not None)
 
 
 def draft_request(seg: str) -> bool:

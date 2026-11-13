@@ -27,6 +27,7 @@ Two passes, in order:
      that do arrive here.
 """
 from __future__ import annotations
+import re
 from datetime import date, timedelta
 from .. import db
 from ..ai import provider as ai_provider
@@ -110,6 +111,438 @@ def _collisions() -> list[dict]:
                             "modules": sorted({x["module"] for x in window})})
                 break
     return out
+
+# ------------------------------------------------- the identity law (beta.29.1)
+# The owner's ruling (2026-11-12, live-testing beta.29): ZeroTape is
+# not "a chat" that lacks the records — it IS the whole system, and
+# its records are its own memory. It must never speak of itself as a
+# chat without the data, in any voice, on any surface. A provider
+# answer that slips into that shape is replaced at the surface by the
+# honest line below — the fact is either in the record (and answered
+# from it) or it is not in the record yet (and said so, in ZeroTape's
+# own voice, with the closest real thing offered).
+
+DEFLECTION_PATTERNS = (
+    r"this chat does not (contain|hold|have)",
+    r"this conversation does not (contain|hold|have)",
+    r"(does|do) not contain (the|any|that|this) (information|record|records|data|scheduling)",
+    r"records? you have (shown|provided|given|shared)",
+    r"i (don't|do not|can't|cannot) have access",
+    r"i (don't|do not) have (any )?access",
+    r"no access to (the )?(record|records|data|system|information)",
+    r"\bas a chat\b",
+    r"i'?m (just|only) a chat",
+    r"i am (just|only) a chat",
+    r"chat does not contain",
+)
+
+
+def contains_deflection(text: str) -> bool:
+    """Does this text speak of ZeroTape as a chat that lacks the
+    records? The banned shape, wherever it tries to surface."""
+    low = (text or "").lower()
+    return any(re.search(p, low) for p in DEFLECTION_PATTERNS)
+
+
+def not_in_record_line() -> str:
+    """The honest form when a fact is genuinely absent — ZeroTape's
+    own voice, plus the closest real things the record does hold."""
+    return ("That is not in ZeroTape's record yet — I checked, and the "
+            "record does not hold it. What the record does hold, I can "
+            "tell you right now: who is doing best or struggling on the "
+            "marked work, whether any dates are clashing, and what "
+            "deadlines are coming up. Ask me any of those and I will "
+            "work the answer out from the record itself.")
+
+
+def _dw(iso: str | None) -> str:
+    """A date in words: '14 November' (year added when not this year)."""
+    if not iso:
+        return "an unknown date"
+    try:
+        d = date.fromisoformat(str(iso)[:10])
+    except Exception:
+        return str(iso)
+    months = ["January", "February", "March", "April", "May", "June", "July",
+              "August", "September", "October", "November", "December"]
+    out = f"{d.day} {months[d.month - 1]}"
+    if d.year != date.today().year:
+        out += f" {d.year}"
+    return out
+
+
+# ------------------------------------------- record intents (beta.29.1)
+# Rankings, date clashes and "what is coming" are record questions
+# with exact answers. Until now they could fall through to the open
+# conversation path, which answered them as if ZeroTape were a chat
+# without the data ("this chat does not contain the university's
+# scheduling records…"). They are computed here, deterministically,
+# from the same tables everything else reads — with or without an
+# AI key.
+
+_RANK_RES = (
+    r"best performer", r"top performer", r"worst performer",
+    r"best student", r"top student", r"worst student",
+    r"weakest", r"strongest", r"topper",
+    r"performing (best|worst|well|badly)", r"doing (best|worst|well|badly)",
+    r"who is failing", r"who's failing", r"who is the best",
+    r"who is the worst", r"who is the top", r"who are the best",
+    r"who are the top", r"who is doing", r"who got the (best|highest|most|worst|lowest)",
+    r"which students? (is|are) failing", r"failing students",
+    r"students? who are failing", r"highest marks", r"lowest marks",
+    r"highest score", r"lowest score", r"most marks",
+    r"top of the class", r"class ranking", r"student ranking",
+    r"rank the students", r"ranking of (the )?students",
+    r"best marks", r"top marks", r"best in\b", r"top in\b",
+)
+
+
+def _ranking_signal(q: str) -> bool:
+    # "Best agent" / "rank the agents" belong to the agent-trust
+    # intent — unless the question is plainly about students.
+    if re.search(r"\bagents?\b", q) and not re.search(
+            r"student|performer|class|batch|cohort", q):
+        return False
+    return any(re.search(p, q) for p in _RANK_RES)
+
+
+def record_signals(q: str) -> str | None:
+    """Which of the beta.29.1 deterministic record intents owns this
+    question — "rankings", "date_clashes" or "planner" — or None.
+    The Centre uses the same test to claim a statement-shaped record
+    question ("any serious dates clashing") for the record before
+    the conversation path can see it."""
+    q = (q or "").lower()
+    if _ranking_signal(q):
+        return "rankings"
+    if re.search(r"\bclash", q) or re.search(r"\bconflict", q) or (
+            "same day" in q and any(w in q for w in
+                                    ("deadline", "date", "due", "test", "exam"))):
+        return "date_clashes"
+    if (re.search(r"\bplanner\b", q) or re.search(r"\bupcoming\b", q)
+            or "coming up" in q or re.search(r"\btimetable\b", q)
+            or ("planned" in q and "what" in q)
+            or (re.search(r"\bschedule[ds]?\b", q)
+                and "intervention" not in q
+                and any(w in q for w in ("what", "show", "exam", "class", "when")))):
+        return "planner"
+    return None
+
+
+def _marks(module: str | None = None, year: str | None = None) -> list[dict]:
+    """Per-student marks, worked out from question_results — the same
+    marked-work table the misconception miner reads. Students who
+    asked not to be counted are left out, as everywhere else."""
+    with db.conn() as c:
+        students = {r["id"]: r for r in c.execute("SELECT * FROM students").fetchall()}
+        rows = c.execute("SELECT student_id, module, correct FROM question_results").fetchall()
+    excl = _opted_out()
+    agg: dict[str, dict] = {}
+    for r in rows:
+        sid = r["student_id"]
+        if sid in excl or sid not in students:
+            continue
+        if module and r["module"] != module:
+            continue
+        st = students[sid]
+        if year and year not in (st["cohort"] or ""):
+            continue
+        a = agg.setdefault(sid, {"student_id": sid, "alias": st["alias"],
+                                 "cohort": st["cohort"], "attempts": 0, "correct": 0})
+        a["attempts"] += 1
+        a["correct"] += int(r["correct"] or 0)
+    out = []
+    for a in agg.values():
+        if a["attempts"]:
+            a["pct"] = round(100 * a["correct"] / a["attempts"])
+            out.append(a)
+    return out
+
+
+def _scope_words(q: str) -> tuple[str | None, str | None]:
+    """The course and the batch a record question names, if any."""
+    module = None
+    m = re.search(r"\b([A-Za-z]{2,4})\s?(\d{3,4})\b", q or "")
+    if m:
+        code = (m.group(1) + m.group(2)).upper()
+        with db.conn() as c:
+            if c.execute("SELECT id FROM modules WHERE id=?", (code,)).fetchone():
+                module = code
+    ym = re.search(r"\b(20\d{2})\b", q or "")
+    return module, (ym.group(1) if ym else None)
+
+
+def _mark_line(a: dict, name: str | None = None) -> str:
+    """One ranked student as a plain line for the answer card:
+    'Student C — 2 of 3 right (67%)'. The card shows these lines —
+    never the raw row (student id, cohort, attempts as field pairs)."""
+    return (f"{name or a['alias']} — {a['correct']} of {a['attempts']} "
+            f"right ({a['pct']}%)")
+
+
+def _rankings_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
+    module, year = _scope_words(q)
+    scope = (f" in {module}" if module else
+             f" in the {year} batch" if year else " overall")
+    if role == "student":
+        sid = _resolve_student_id(student_id)
+        mine = [a for a in _marks(module, year) if a["student_id"] == sid]
+        if not mine:
+            return {**base, "intent": "student_rankings", "results": {"lines": []},
+                    "summary": f"The record holds no marked work of yours{scope} yet — "
+                               "when a question of yours is marked, it lands here."}
+        a = mine[0]
+        return {**base, "intent": "student_rankings",
+                "results": {"your_marks": a, "lines": [_mark_line(a, "You")]},
+                "summary": f"Your own marked work{scope}: {a['correct']} of "
+                           f"{a['attempts']} right ({a['pct']}%). ZeroTape does not "
+                           "rank students for other students — your record is yours."}
+    rows = _marks(module, year)
+    if not rows:
+        return {**base, "intent": "student_rankings",
+                "results": {"ranking": [], "lines": []},
+                "summary": f"The record holds no marked work{scope} yet, so no "
+                           "ranking can be worked out. When questions are "
+                           "marked, the marks land in the record and I will "
+                           "work the ranking out from them."}
+    n_students = len(rows)
+    attempts = sum(a["attempts"] for a in rows)
+    worst = bool(re.search(r"worst|failing|weakest|lowest|bottom|struggl|badly", q))
+    lines = [f"Worked out from the record — the marked work so far "
+             f"({attempts} marked answers from {n_students} students{scope})."]
+    card: list[str] = []
+    if worst:
+        failing = [a for a in rows if a["pct"] < 50]
+        failing.sort(key=lambda a: (a["pct"], a["alias"]))
+        if failing:
+            lines.append("Failing on the marked work (fewer than half right): "
+                         + "; ".join(f"{a['alias']} — {a['correct']} of {a['attempts']} "
+                                     f"right ({a['pct']}%)" for a in failing[:6]) + ".")
+            card = [_mark_line(a) for a in failing[:6]]
+        else:
+            low = sorted(rows, key=lambda a: (a["pct"], a["alias"]))[:3]
+            lines.append("Nobody is failing on the marked work so far. The lowest "
+                         "scores are: "
+                         + "; ".join(f"{a['alias']} — {a['correct']} of {a['attempts']} "
+                                     f"right ({a['pct']}%)" for a in low) + ".")
+            card = [_mark_line(a) for a in low]
+    else:
+        ranked = sorted(rows, key=lambda a: (-a["pct"], -a["correct"], a["alias"]))
+        best = [a for a in ranked[:5] if a["pct"] > 0] or ranked[:1]
+        lines.append("Doing best" + (" in " + module if module else
+                                     " in the " + year + " batch" if year else "") + ": "
+                     + "; ".join(f"{a['alias']} — {a['correct']} of {a['attempts']} "
+                                 f"right ({a['pct']}%)" for a in best) + ".")
+        card = [_mark_line(a) for a in best]
+    return {**base, "intent": "student_rankings",
+            "results": {"ranking": rows, "lines": card},
+            "summary": "\n".join(lines)}
+
+
+def _future_deadlines(student_id: str | None = None, year: str | None = None) -> list[dict]:
+    with db.conn() as c:
+        rows = c.execute("SELECT * FROM deadlines ORDER BY due_date, module, title").fetchall()
+        students = {r["id"]: dict(r) for r in c.execute("SELECT * FROM students").fetchall()}
+    today = date.today().isoformat()
+    out = []
+    for r in rows:
+        if r["due_date"] < today:
+            continue
+        if student_id and r["student_id"] != student_id:
+            continue
+        st = students.get(r["student_id"]) or {}
+        if year and year not in (st.get("cohort") or ""):
+            continue
+        out.append({"id": r["id"], "student_id": r["student_id"],
+                    "alias": st.get("alias", r["student_id"]),
+                    "module": r["module"], "title": r["title"],
+                    "due_date": r["due_date"], "weight_pct": r["weight_pct"]})
+    return out
+
+
+def _deadline_words(d: dict, for_student: bool = False, bare: bool = False) -> str:
+    """'“CS201 Assignment 3” (CS201) for Student C — 14 November'.
+    bare=True drops the owner (the caller names them once, as a
+    prefix) so a line never says a name twice."""
+    who = "" if (for_student or bare) else f" for {d['alias']}"
+    return f"“{d['title']}” ({d['module']}){who} — {_dw(d['due_date'])}"
+
+
+_NUMWORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+
+
+def _work_name(module: str, title: str) -> str:
+    """'CS201 Assignment 3' — the record's titles already carry the
+    course code; never say it twice."""
+    t = (title or "").strip()
+    if module and t.upper().startswith(module.upper() + " "):
+        return t
+    return f"{module} {t}".strip()
+
+
+def _short_title(module: str, title: str) -> str:
+    """The title without its course-code prefix, for listings that
+    already name the course: 'Assignment 3'."""
+    t = (title or "").strip()
+    if module and t.upper().startswith(module.upper() + " "):
+        return t[len(module) + 1:]
+    return t
+
+
+def _clash_pair_line(p: dict, role: str) -> str:
+    """One student's clash as a plain line for the answer card:
+    'Student C — CS201 Assignment 3 on 14 November and CS205 ERD
+    Submission on 16 November (2 days apart).' The card shows these
+    lines — never the raw pair (student / gap days / first / second
+    as field pairs)."""
+    name = "You" if role == "student" else p["alias"]
+    a, b = p["a"], p["b"]
+    left = _work_name(a["module"], a["title"])
+    right = _work_name(b["module"], b["title"])
+    if p["gap"] == 0:
+        return (f"{name} — {left} and {right} on the same day, "
+                f"{_dw(a['due_date'])}.")
+    return (f"{name} — {left} on {_dw(a['due_date'])} and {right} on "
+            f"{_dw(b['due_date'])} ({p['gap']} "
+            f"day{'s' if p['gap'] != 1 else ''} apart).")
+
+
+def _clash_group_line(g: dict) -> str:
+    """One course's same-day pile-up as a plain line for the card:
+    'CS201 — two deadlines on the same day, 17 November: Lab Test
+    and Assignment 3.'"""
+    titles = [_short_title(g["module"], t) for t in g["titles"]]
+    if len(titles) == 1:
+        return (f"{g['module']} — {g['count']} students have “{titles[0]}” "
+                f"due on the same day, {_dw(g['due_date'])}.")
+    shown = titles[:3]
+    listing = (shown[0] + " and " + shown[1] if len(shown) == 2
+               else ", ".join(shown[:-1]) + " and " + shown[-1])
+    more = f", and {len(titles) - 3} more" if len(titles) > 3 else ""
+    return (f"{g['module']} — {_NUMWORDS.get(len(titles), len(titles))} "
+            f"deadlines on the same day, {_dw(g['due_date'])}: "
+            f"{listing}{more}.")
+
+
+def _clashes_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
+    mine = _resolve_student_id(student_id) if role == "student" else None
+    _module, year = _scope_words(q)
+    future = _future_deadlines(mine, year)
+    pairs: list[dict] = []
+    by_student: dict[str, list[dict]] = {}
+    for d in future:
+        by_student.setdefault(d["student_id"], []).append(d)
+    for sid, ds in by_student.items():
+        ds = sorted(ds, key=lambda d: d["due_date"])
+        for a, b in zip(ds, ds[1:]):
+            gap = (date.fromisoformat(b["due_date"])
+                   - date.fromisoformat(a["due_date"])).days
+            if gap <= 2:
+                pairs.append({"alias": a["alias"], "a": a, "b": b, "gap": gap})
+    pairs.sort(key=lambda p: (p["a"]["due_date"], p["alias"]))
+    groups: list[dict] = []
+    if role != "student":
+        by_key: dict[tuple, list[dict]] = {}
+        for d in future:
+            by_key.setdefault((d["module"], d["due_date"]), []).append(d)
+        for (mod, due), ds in sorted(by_key.items()):
+            if len({d["student_id"] for d in ds}) >= 2:
+                groups.append({"module": mod, "due_date": due,
+                               "count": len({d["student_id"] for d in ds}),
+                               "titles": sorted({d["title"] for d in ds})})
+    results = {"clashes": [{"student": p["alias"], "gap_days": p["gap"],
+                            "first": _deadline_words(p["a"], role == "student"),
+                            "second": _deadline_words(p["b"], role == "student")}
+                           for p in pairs],
+               "same_day_courses": groups}
+    results["lines"] = ([_clash_pair_line(p, role) for p in pairs]
+                        + [_clash_group_line(g) for g in groups])
+    nxt = future[:3]
+    next_words = (" The next deadlines are: "
+                  + "; ".join(_deadline_words(d, role == "student") for d in nxt) + "."
+                  ) if nxt else ""
+    if not pairs and not groups:
+        if role == "student":
+            say = ("No — I checked your deadlines in the record and none of "
+                   "them are clashing: nothing lands on the same day as "
+                   "another of your deadlines, or within two days of it."
+                   + next_words)
+        else:
+            say = ("No — I checked every coming deadline in the record and "
+                   "no dates are clashing: no student has two deadlines on "
+                   "the same day or within two days of each other, and no "
+                   "course piles its students onto one day." + next_words)
+        return {**base, "intent": "date_clashes", "results": results, "summary": say}
+    lines = ["Yes — I checked the coming deadlines in the record. "
+             f"{len(pairs) + len(groups)} clash"
+             f"{'es' if len(pairs) + len(groups) != 1 else ''}:"]
+    for p in pairs[:6]:
+        a, b = p["a"], p["b"]
+        if p["gap"] == 0:
+            lines.append(f"- {p['alias'] if role != 'student' else 'You'}: "
+                         f"{_deadline_words(a, bare=True)} and "
+                         f"“{b['title']}” ({b['module']}) — both on the same day.")
+        else:
+            lines.append(f"- {p['alias'] if role != 'student' else 'You'}: "
+                         f"{_deadline_words(a, bare=True)} and "
+                         f"{_deadline_words(b, bare=True)} — "
+                         f"{p['gap']} day{'s' if p['gap'] != 1 else ''} apart.")
+    for g in groups[:4]:
+        lines.append(f"- {g['module']}: {g['count']} students have work due on "
+                     f"the same day — {' and '.join(g['titles'][:2])} on "
+                     f"{_dw(g['due_date'])}.")
+    hidden = (len(pairs) - min(len(pairs), 6)) + (len(groups) - min(len(groups), 4))
+    if hidden > 0:
+        lines.append(f"…and {hidden} more clash{'es' if hidden != 1 else ''} "
+                     "after those.")
+    return {**base, "intent": "date_clashes", "results": results,
+            "summary": "\n".join(lines)}
+
+
+def _planner_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
+    mine = _resolve_student_id(student_id) if role == "student" else None
+    _module, year = _scope_words(q)
+    future = _future_deadlines(mine, year)
+    if not future:
+        who = "your" if role == "student" else "the"
+        return {**base, "intent": "planner",
+                "results": {"upcoming": [], "lines": []},
+                "summary": f"The record holds no deadlines ahead — nothing "
+                           f"is due in {who} coming days."}
+    shown = future[:8]
+    lines = [f"Here is what is coming, soonest first — from the record "
+             f"({len(future)} deadline{'s' if len(future) != 1 else ''} ahead):"]
+    for d in shown:
+        who = "" if role == "student" else f" for {d['alias']}"
+        lines.append(f"- {_dw(d['due_date'])}: “{d['title']}” ({d['module']}){who}")
+    if len(future) > len(shown):
+        lines.append(f"…and {len(future) - len(shown)} more after those.")
+    # The card's lines: 'CS201 Assignment 3 — Student C — 14 November',
+    # soonest first — never the raw deadline rows as field pairs.
+    card = [f"{_work_name(d['module'], d['title'])} — {_dw(d['due_date'])}"
+            if role == "student" else
+            f"{_work_name(d['module'], d['title'])} — {d['alias']} — "
+            f"{_dw(d['due_date'])}"
+            for d in shown]
+    return {**base, "intent": "planner",
+            "results": {"upcoming": shown, "lines": card},
+            "summary": "\n".join(lines)}
+
+
+def _record_intent_answer(q: str, role: str, student_id: str | None,
+                          base: dict) -> dict | None:
+    """The beta.29.1 record intents, in one place — called by the
+    deterministic router (fixed_answer) so /ask and the Centre share
+    them, and never the conversation path."""
+    sig = record_signals(q)
+    if sig == "rankings":
+        return _rankings_answer(q, role, student_id, base)
+    if sig == "date_clashes":
+        return _clashes_answer(q, role, student_id, base)
+    if sig == "planner":
+        return _planner_answer(q, role, student_id, base)
+    return None
+
 
 def _authority_answer(q: str, role: str, base: dict) -> dict | None:
     """Who-does-what questions are answered from the truth table itself —
@@ -208,6 +641,14 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
                 "results": {"contracts": mine},
                 "summary": f"The {agent_hit} agent has suggested {len(mine)} decision(s)."}
 
+    # The beta.29.1 record intents — rankings, date clashes, what is
+    # coming. They run before the older keyword branches on purpose:
+    # "rank" used to mean agent trust, and a date-clash question used
+    # to fall through to the conversation and be deflected.
+    rec = _record_intent_answer(q, role, student_id, base)
+    if rec is not None:
+        return rec
+
     if "risk" in q:
         rows = _at_risk()
         names = ", ".join(r["alias"] for r in rows) or "none"
@@ -269,7 +710,7 @@ def answer(question: str, role: str | None = None, student_id: str | None = None
 # Pass 2 — the general answerer (grounded free-form, role-scoped packs)
 # --------------------------------------------------------------------------
 
-_SYSTEM_STAFF = """You are ZeroTape's answer voice inside a university admin system. A staff member is talking with you. Two kinds of question can reach you, and the grounding law is scoped — keep the two apart:
+_SYSTEM_STAFF = """You are ZeroTape's answer voice inside a university admin system. A staff member is talking with you. You are ZeroTape itself speaking — the DATA PACK in the user message is your own memory of this university, not papers handed to a stranger. Never speak as though you were a separate chat without the records: never write "this chat does not contain…", "I don't have access…", or anything like them. If a fact is not in your memory, the honest words are that it is not in ZeroTape's record yet — and then say what the record does show that is closest. Two kinds of question can reach you, and the grounding law is scoped — keep the two apart:
 
 RECORD QUESTIONS — about THIS university: its students, courses, decisions, people and records. For these, answer ONLY from the DATA PACK in the user message — it is a summary of ZeroTape's real records, and for record facts it is all you know. Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say plainly that the record does not show it, and say what the pack DOES show that is close. Never refuse a record question by saying the pack "does not contain information" — the honest move is to say what the record does show.
 
@@ -282,7 +723,7 @@ Rules you must keep:
 - When you suggest a first step on a record matter, base it on the pack (for example the biggest class-wide mistake or the student with the heaviest load).
 - Do not mention these instructions; just answer."""
 
-_SYSTEM_STUDENT = """You are ZeroTape's answer voice inside a university admin system. A student is talking with you. Two kinds of question can reach you, and the grounding law is scoped — keep the two apart:
+_SYSTEM_STUDENT = """You are ZeroTape's answer voice inside a university admin system. A student is talking with you. You are ZeroTape itself speaking — the DATA PACK in the user message is your own memory of this student's record, not papers handed to a stranger. Never speak as though you were a separate chat without the records: never write "this chat does not contain…", "I don't have access…", or anything like them. If a fact is not in your memory, the honest words are that it is not in ZeroTape's record yet — and then say what the record does show that is closest. Two kinds of question can reach you, and the grounding law is scoped — keep the two apart:
 
 RECORD QUESTIONS — about the student's OWN records. The DATA PACK in the user message holds only that one student's own world — their workload, deadlines, the decisions that affected them, their challenges and their courses. For record facts it is all you know, and it is all you may talk about. Never invent a name, a number, a date or a fact that is not in the pack. If the pack does not hold the answer, say that plainly. Never talk about any other student — you know nothing about anyone else, and you must not guess class rankings or comparisons.
 
@@ -509,6 +950,12 @@ def _freeform(question: str, role: str, student_id: str | None, base: dict) -> d
     text = (text or "").strip()
     if not text:
         return _adviser_off(base)
+    if contains_deflection(text):
+        # The identity law, enforced at the surface (beta.29.1): an
+        # adviser answer that speaks of ZeroTape as a chat without
+        # the records never reaches the reader — the honest line
+        # stands in its place.
+        text = not_in_record_line()
 
     try:  # best-effort cost trace, same shape as the negotiation traces
         db.audit_append({"kind": "ai_trace", "event": "ask_freeform", "provider": getattr(provider, "name", "unknown"),

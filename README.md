@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **247 pytest tests, all passing · 93 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.29** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.29.1** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -107,6 +107,27 @@ decision takes minutes, and can be proved later.
   lifted tile shadows, a word diet across every console view, and
   richer iOS motion — still beta.29, pre-push. Detail:
   `docs/decisions.md`.
+- **beta.29.1 (2026-11-12) — the hotfix from the owner's live test
+  of beta.29.** Three defects, all fixed. (1) The Centre deflected
+  record questions ("any serious dates clashing" was answered as if
+  ZeroTape were a chat without the records): rankings, date clashes
+  and the coming planner are now deterministic record intents,
+  computed from the real marks and deadlines with or without an AI
+  key, and every voice carries the identity law — ZeroTape never
+  speaks of itself as a chat that lacks its own record; a provider
+  answer in that shape is replaced at the surface. (2) Raw provider
+  failures (HTTP codes, error bodies, organisation ids) flooded the
+  home story: user roles now receive a shaped story — at most one
+  plain line per day ("The outside AI service was busy earlier —
+  the built-in rules carried on as usual"), no repeats; the
+  Developer surface keeps the raw events untouched. (3) The
+  floating dock overlapped thread content: the scroll region now
+  reserves the dock's measured height (chips wrapping grows it),
+  and the dock gains the owner's scroll-state backdrop — plain
+  glass at the bottom, a translucent frosted blur behind the whole
+  dock zone while scrolled up. 266 pytest green in both trees;
+  frontend build green in both trees. NOT pushed — the push word
+  is the owner's, separately.
 - **Console (beta.21): the conversation console.** The panel dashboards
   are replaced: every role's home is now a conversation with ZeroTape,
   in the same Ink & Signal finish as the front door. A hero opens each

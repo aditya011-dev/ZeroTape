@@ -134,6 +134,44 @@ function ConsoleApp({ onHome }) {
     if (el) el.scrollTop = savedScroll.current[routeKey] ?? 0
   }, [routeKey])
 
+  // beta.29.1 — dock geometry and the owner's scroll-state chrome.
+  // (1) The scroll region reserves the dock's MEASURED height: the
+  // floating chrome (chips + composer + footnote + tab pill) is
+  // observed, and the bottom padding follows it — chips wrapping to
+  // two lines grows the dock and the padding grows with it, so the
+  // last turn and the footer always rest fully ABOVE the glass.
+  // (2) Scroll-state: kept scrolled to the bottom, the dock is
+  // exactly its plain glass self; scrolled up into history, a
+  // translucent blur backdrop fades in behind the whole dock zone
+  // (the owner's words: "keep it as is while kept scrolled to
+  // bottom and then while we scroll up it makes a translucent
+  // blurry background"), and fades out again at the bottom.
+  const chromeRef = useRef(null)
+  const [dockPad, setDockPad] = useState(232)
+  const [awayFromBottom, setAwayFromBottom] = useState(false)
+  useEffect(() => {
+    const el = chromeRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const measure = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height) + 16
+      setDockPad((prev) => (Math.abs(prev - h) > 1 ? h : prev))
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    measure()
+    return () => ro.disconnect()
+  }, [])
+  const noteScroll = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight
+    setAwayFromBottom(dist > 24)
+  }, [])
+  useEffect(() => {
+    const t = requestAnimationFrame(noteScroll)
+    return () => cancelAnimationFrame(t)
+  }, [routeKey, noteScroll])
+
   // View changes crossfade (motion language: fades): the stage fades
   // the old view out, the swap happens, and the new view fades in on
   // its cv-page class. Under reduced motion the swap is immediate.
@@ -348,7 +386,9 @@ function ConsoleApp({ onHome }) {
 
         <main
           ref={scrollRef}
-          className={`w-full flex-1 overflow-y-auto px-4 sm:px-6 ${effective.name === 'home' ? 'pb-[232px] pt-4' : 'pb-[104px] pt-4'}`}
+          onScroll={noteScroll}
+          style={{ paddingBottom: dockPad }}
+          className="w-full flex-1 overflow-y-auto px-4 pt-4 sm:px-6"
         >
           {/* key={role} forces every view to refetch under the new role;
               the stage fades the old view out before a swap, and the
@@ -388,16 +428,29 @@ function ConsoleApp({ onHome }) {
             and the tab bar float over the scroll region, iOS 26
             style — the tab bar is a Liquid Glass pill, and content
             glides beneath both. The wrapper lets pointer events pass
-            through everywhere except on the chrome itself; the
-            scroll region carries the matching bottom padding. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
+            through everywhere except on the chrome itself. beta.29.1:
+            the scroll region's bottom padding is this wrapper's
+            measured height (see chromeRef above), and the frosted
+            backdrop behind the dock appears only while scrolled up. */}
+        <div ref={chromeRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
+          {/* The scroll-up backdrop (beta.29.1): present only while
+              the reader is up in history — content passing beneath
+              the dock reads as soft frosted blur, never as sharp
+              doubled text. At the bottom it fades away completely
+              and the dock is its plain glass self. The tint is the
+              panel token, so light and dark each get their own. */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 z-0 border-t border-line/50 bg-panel/55 backdrop-blur-2xl backdrop-saturate-150 transition-opacity duration-200"
+            style={{ opacity: awayFromBottom ? 1 : 0 }}
+          />
           {effective.name === 'home' && (
             <div
               ref={setDockEl}
-              className="pointer-events-auto mx-auto w-full max-w-[788px] px-4 sm:px-6"
+              className="pointer-events-auto relative z-10 mx-auto w-full max-w-[788px] px-4 sm:px-6"
             />
           )}
-          <div className="relative mt-1 h-[76px]">
+          <div className="relative z-10 mt-1 h-[76px]">
             <div className="pointer-events-auto absolute inset-0">
               <Glass
                 dark={dark}

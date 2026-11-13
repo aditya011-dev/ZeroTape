@@ -2,7 +2,7 @@
 telemetry table (for GET /telemetry/recent and restart-safe history) and kept in
 a small in-memory ring for the WebSocket poller."""
 from __future__ import annotations
-import uuid, json
+import uuid, json, re
 from collections import deque
 from . import db
 
@@ -29,3 +29,56 @@ def recent(limit: int = 100) -> list[dict]:
                  "text": r["text"], "data": db.jload(r["data"], {})} for r in reversed(rows)]
     except Exception:
         return list(_recent)[-limit:]
+
+
+# ------------------------------------------- what a user may see (beta.29.1)
+# Provider-failure narration is machinery: "AI provider groq failed
+# in chat (groq: HTTP 429: {...organisation id...}); fell back to
+# local deterministic provider". In beta.29 those events flowed
+# verbatim into the Dean's home story, repeated once per failure.
+# The owner's ruling: user roles never see them — no HTTP codes, no
+# error bodies, no organisation ids. The Developer surface keeps the
+# raw events untouched; for everyone else the failures collapse to
+# at most ONE plain line per day, and an identical story line is
+# never repeated.
+
+_NOISE_TEXT = re.compile(
+    r"AI provider .* failed|fell back to (the )?local|HTTP \d{3}", re.I)
+
+PROVIDER_BUSY_LINE = ("The outside AI service was busy earlier — the "
+                      "built-in rules carried on as usual.")
+
+
+def is_provider_noise(evt: dict) -> bool:
+    if (evt or {}).get("kind") == "fallback":
+        return True
+    return bool(_NOISE_TEXT.search((evt or {}).get("text") or ""))
+
+
+def user_view(events: list[dict]) -> list[dict]:
+    """The story list for a non-developer role: provider noise
+    removed (one plain busy line per day stands in for all of it,
+    sitting where the day's latest failure sat), exact duplicates
+    removed. Order is preserved — recent() is chronological."""
+    out: list[dict] = []
+    seen: set = set()
+    markers: dict[str, dict] = {}
+    for evt in events or []:
+        if is_provider_noise(evt):
+            day = (evt.get("ts") or "")[:10]
+            if not day:
+                continue
+            if day in markers:
+                out.remove(markers[day])
+            marker = {"ts": evt.get("ts"), "agent": "ZeroTape",
+                      "kind": "provider_busy", "text": PROVIDER_BUSY_LINE,
+                      "contract_id": None, "data": {}}
+            markers[day] = marker
+            out.append(marker)
+            continue
+        key = (evt.get("kind"), evt.get("text"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(evt)
+    return out

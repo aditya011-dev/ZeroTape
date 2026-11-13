@@ -130,6 +130,48 @@ export function kindWord(kind) {
   return KINDS[kind] || capitalize(humanize(kind))
 }
 
+// ------------------------------------------------------- the home story
+// beta.29.1: provider-failure narration is machinery, never story.
+// "AI provider groq failed in chat (groq: HTTP 429: {…org id…}); fell
+// back to local deterministic provider" must never render for a user
+// role — no HTTP codes, no error bodies, no organisation ids. The
+// backend already shapes /telemetry/recent for user roles; this is
+// the same rule at the glass, so no feed can leak it: noise is
+// dropped, at most ONE plain line stands in for a day of it, and an
+// identical story line is never repeated.
+const PROVIDER_NOISE = /AI provider .* failed|fell back to (the )?local|HTTP \d{3}/i
+export const PROVIDER_BUSY_LINE =
+  'The outside AI service was busy earlier — the built-in rules carried on as usual.'
+
+export function isProviderNoise(item) {
+  if (!item) return false
+  if (item.kind === 'fallback') return true
+  return PROVIDER_NOISE.test(String(item.text || ''))
+}
+
+// Input: telemetry as served (chronological). Output: the story
+// lines the home may show, chronological, noise-free, de-duplicated,
+// with at most one provider_busy line standing in for the noise.
+export function storyEvents(telemetry) {
+  const list = Array.isArray(telemetry) ? telemetry : []
+  const seen = new Set()
+  const out = []
+  let busy = null
+  for (const item of list) {
+    if (item.kind === 'provider_busy') { busy = item; continue }
+    if (isProviderNoise(item)) {
+      busy = busy || { kind: 'provider_busy', text: PROVIDER_BUSY_LINE }
+      continue
+    }
+    const key = `${item.kind}::${item.text}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  if (busy) out.push(busy)
+  return out
+}
+
 // A policy citation (string key or { key } / { rule } object), as a plain label.
 export function plainPolicy(citation) {
   const key = typeof citation === 'string' ? citation : citation?.key || citation?.rule || ''

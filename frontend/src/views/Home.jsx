@@ -23,7 +23,7 @@ import {
   moduleAlertSentence,
   taskDidItem,
 } from '../convo/sentences'
-import { kindWord, plainAction, plainOutcome } from '../plain'
+import { kindWord, plainAction, plainOutcome, storyEvents } from '../plain'
 import {
   DecisionsAboutYouSection,
   LoadSection,
@@ -212,12 +212,17 @@ function storyTurns({ modules, telemetry, contracts, go }) {
       </ZTTurn>,
     )
   }
-  const events = Array.isArray(telemetry) ? [...telemetry].reverse().slice(0, 5) : []
+  // beta.29.1: the story is shaped by plain.storyEvents — provider
+  // failures never render (one plain provider_busy line stands in
+  // for a day of them, with no "stepped in" prefix), no line repeats.
+  const events = [...storyEvents(telemetry)].reverse().slice(0, 5)
   if (events.length > 0) {
     turns.push(
       <ZTTurn key="events">
         <p className="text-slate-300">The latest from the record:</p>
-        {events.map((item, i) => (
+        {events.map((item, i) => item.kind === 'provider_busy' ? (
+          <p key={item.id || i} className="text-[15.5px] text-slate-300">{item.text}</p>
+        ) : (
           <p key={item.id || i} className="text-[15.5px] text-slate-300">
             <span className="font-medium text-slate-100">{kindWord(item.kind)}.</span> {item.text}
           </p>

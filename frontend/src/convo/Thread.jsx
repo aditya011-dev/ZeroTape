@@ -155,10 +155,28 @@ const INTENT_LABELS = {
   not_yet: 'an honest limit',
 }
 
+// The record intents (beta.29.1) ship ready-to-read lines with
+// their payloads; their card shows those sentences. The generic
+// field-pair dumper below must never see them — it printed machine
+// formatting ("gap days: 2 · first: …") on a user surface.
+const RECORD_INTENTS = new Set(['student_rankings', 'date_clashes', 'planner'])
+
+function RecordLines({ lines }) {
+  return (
+    <ul className="space-y-1.5 text-[13.5px] leading-relaxed text-slate-200">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
+  )
+}
+
 // An Ask answer, rendered in the thread: the summary in ZeroTape's
 // voice, the honest adviser-off note when it applies, and the sources
 // it worked from — the same facts the old Ask panel showed.
 export function AnswerBody({ answer }) {
+  const recordLines =
+    answer.results && Array.isArray(answer.results.lines) ? answer.results.lines : []
   return (
     <>
       <p className="whitespace-pre-line">{answer.summary}</p>
@@ -168,11 +186,19 @@ export function AnswerBody({ answer }) {
           Gemini key on the backend). The fixed questions still work.
         </p>
       )}
-      {answer.results && Object.keys(answer.results).length > 0 && (
-        <div className="rounded-[12px] border border-line bg-panel px-4 py-3">
-          <AskResults results={answer.results} />
-        </div>
-      )}
+      {answer.results &&
+        Object.keys(answer.results).length > 0 &&
+        (RECORD_INTENTS.has(answer.intent) ? (
+          recordLines.length > 0 ? (
+            <div className="rounded-[12px] border border-line bg-panel px-4 py-3">
+              <RecordLines lines={recordLines} />
+            </div>
+          ) : null
+        ) : (
+          <div className="rounded-[12px] border border-line bg-panel px-4 py-3">
+            <AskResults results={answer.results} />
+          </div>
+        ))}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-slate-500">
         <span>About: {INTENT_LABELS[answer.intent] || humanize(answer.intent)}</span>
         <span className="inline-flex items-center gap-1">

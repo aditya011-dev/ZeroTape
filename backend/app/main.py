@@ -1415,7 +1415,14 @@ def digital_twin(body: TwinIn, x_zt_role: str | None = Header(default=None)):
 @app.get("/telemetry/recent")
 def telemetry_recent(limit: int = 100, x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "telemetry")
-    return telemetry.recent(limit)
+    events = telemetry.recent(limit)
+    if (x_zt_role or "").lower() != "developer":
+        # beta.29.1: user roles never receive raw provider-failure
+        # narration (HTTP codes, error bodies, organisation ids) —
+        # the story they read is shaped here, at the surface. The
+        # Developer role keeps the raw machinery untouched.
+        return telemetry.user_view(events)
+    return events
 
 @app.websocket("/ws/telemetry")
 async def ws_telemetry(ws: WebSocket):

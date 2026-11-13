@@ -1777,6 +1777,15 @@ def handle(text: str, role: str, student_id: str | None = None,
         if spec:
             notyets.append(spec)
             continue
+        # beta.29.1: a record question in statement clothing ("any
+        # serious dates clashing") belongs to the record, not to open
+        # conversation — the routed-question path answers it from the
+        # record deterministically, with or without an AI key. It runs
+        # after the not-yet specs on purpose: "email the assistant
+        # about the coming planner" is an email request first.
+        if ask_service.record_signals(seg) is not None:
+            questions.append(seg)
+            continue
         if _QUESTION_START.match(seg) or seg.rstrip().endswith("?"):
             questions.append(seg)
         else:
