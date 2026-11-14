@@ -2573,6 +2573,18 @@ def handle(text: str, role: str, student_id: str | None = None,
         if kind:
             casuals.append(kind)
             continue
+        # The brain-reference intents (2026-11-14): "what needs me"
+        # is a triage question and "is everything okay" asks for a
+        # real check — both are deterministic record answers, claimed
+        # here before the short status summary can take them (its
+        # patterns overlap theirs on purpose). A segment naming a
+        # student or a course is a record question as before, not a
+        # triage or a check.
+        if ask_service.brain_signals(seg) is not None \
+                and not re.search(r"\bs-\d{3}\b", seg.lower()) \
+                and not re.search(r"\b[a-z]{2,4}\s?\d{3,4}\b", seg.lower()):
+            questions.append(seg)
+            continue
         if converse.is_status(seg):
             statuses.append(seg)
             continue

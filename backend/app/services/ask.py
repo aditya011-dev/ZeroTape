@@ -229,6 +229,43 @@ def record_signals(q: str) -> str | None:
     return None
 
 
+# ------------------------------------------------- the brain reference (2026-11-14)
+# Trained from the owner's reels reference (docs/AGENT_REFERENCE.md):
+# "what needs me?" is a TRIAGE judgement — the few things waiting on
+# this person, counts first — and "is everything okay?" runs a real
+# CHECK of the caller's world, problems first. Both are deterministic
+# record answers (the builders live in services/briefing.py); both
+# are claimed here, before every older branch, because their phrases
+# overlap the short status summary on purpose — triage and check are
+# the fuller answers those phrases deserve.
+
+_TRIAGE_RES = (
+    r"what needs me\b", r"needs my attention", r"need my attention",
+    r"what'?s waiting\b", r"what is waiting\b", r"who'?s waiting\b",
+    r"who is waiting\b", r"\binbox\b", r"what have you got for me",
+    r"anything waiting\b", r"anything for me\b",
+)
+
+_CHECK_RES = (
+    r"is everything (ok|okay|fine|all right|alright|ready)\b",
+    r"is anything wrong\b", r"anything wrong\b", r"check everything\b",
+    r"is it all (ok|okay|fine|ready)\b",
+)
+
+
+def brain_signals(q: str) -> str | None:
+    """Which of the brain-reference intents owns this question —
+    "triage" or "check" — or None. The Centre uses the same test to
+    claim these questions for the record before the conversation
+    path (and its shorter status summary) can take them."""
+    q = (q or "").lower()
+    if any(re.search(p, q) for p in _TRIAGE_RES):
+        return "triage"
+    if any(re.search(p, q) for p in _CHECK_RES):
+        return "check"
+    return None
+
+
 def _marks(module: str | None = None, year: str | None = None) -> list[dict]:
     """Per-student marks, worked out from question_results — the same
     marked-work table the misconception miner reads. Students who
@@ -624,6 +661,17 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
     role = (role or "developer").lower()
     q = (question or "").lower()
     base = {"question": question, "data_source": "Worked out from ZeroTape's real decisions, records and student data — nothing is made up."}
+
+    # The brain-reference intents (2026-11-14) run first: triage and
+    # check are the deterministic answers to "what needs me?" and
+    # "is everything okay?" — claimed before the older keyword
+    # branches, whose shorter summaries their phrases overlap.
+    brain = brain_signals(q)
+    if brain is not None:
+        from . import briefing as briefing_service
+        if brain == "triage":
+            return briefing_service.triage_answer(q, role, student_id, base)
+        return briefing_service.check_answer(q, role, student_id, base)
 
     if "veto" in q or "block" in q:
         vetoed = [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],

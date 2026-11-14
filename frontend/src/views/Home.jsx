@@ -237,6 +237,45 @@ function useMeetNoticeTurns(meetsQ, role) {
     ))
 }
 
+// The while-you-were-away briefing (the brain reference,
+// 2026-11-14): what moved in the record since this home last showed
+// it, in numbers, with at most one recommendation line under it.
+// The once-only memory is the meet notices' own shape: the newest
+// point shown is kept locally and sent back as `since`; the
+// briefing itself is composed on the server from recorded state
+// changes alone, so it can never claim work the record does not
+// show. Nothing changed means no turn at all.
+function useBriefingTurns(role, active = true) {
+  const [since] = useState(() => {
+    try {
+      return localStorage.getItem(`zt-briefing-seen-${role}`) || ''
+    } catch {
+      return ''
+    }
+  })
+  const briefingQ = useApi(
+    active ? `/briefing${since ? `?since=${encodeURIComponent(since)}` : ''}` : null,
+  )
+  const data = briefingQ.data
+  useEffect(() => {
+    if (!data?.newest) return
+    try {
+      localStorage.setItem(`zt-briefing-seen-${role}`, data.newest)
+    } catch {
+      /* storage unavailable — the briefing simply shows again */
+    }
+  }, [data, role])
+  if (!data || !(data.events || []).length) return []
+  return [
+    <ZTTurn key="briefing" arrive>
+      {(data.lines || []).map((line, i) => (
+        <p key={i}>{line}</p>
+      ))}
+      {data.recommendation && <p className="font-medium">{data.recommendation}</p>}
+    </ZTTurn>,
+  ]
+}
+
 function MeetAsks({ asks, answered, mark, refresh }) {
   // An answered meet ask leaves the needs list at once (it is no
   // longer waiting) — but the house rule stands: the ask stays in
@@ -413,6 +452,7 @@ function StaffHome({ role }) {
   const escalated = contracts.filter((c) => c.status === 'ESCALATED')
   const meetAsks = meetAsksOf(meetsQ.data)
   const noticeTurns = useMeetNoticeTurns(meetsQ, role)
+  const briefingTurns = useBriefingTurns(role)
   const needs =
     directives.filter((d) => !answered[`dir-${d.id}`]).length +
     waiting.filter((p) => !answered[`rule-${p.id}`]).length +
@@ -515,7 +555,7 @@ function StaffHome({ role }) {
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
         <Thread
-          seedTurns={[...noticeTurns, ...seeds]}
+          seedTurns={[...briefingTurns, ...noticeTurns, ...seeds]}
           contextItems={centreContext}
           starters={
             isDean
@@ -568,6 +608,7 @@ function TeacherHome({ role }) {
 
   const meetAsks = meetAsksOf(meetsQ.data)
   const noticeTurns = useMeetNoticeTurns(meetsQ, role)
+  const briefingTurns = useBriefingTurns(role)
   const needs =
     directives.filter((d) => !answered[`dir-${d.id}`]).length +
     draftLessons.filter((l) => !answered[`lesson-${l.id}`]).length +
@@ -702,7 +743,7 @@ function TeacherHome({ role }) {
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
         <Thread
-          seedTurns={[...noticeTurns, ...seeds]}
+          seedTurns={[...briefingTurns, ...noticeTurns, ...seeds]}
           contextItems={centreContext}
           starters={[
             'Which students need a look?',
@@ -788,6 +829,7 @@ function StudentHome() {
   const overdue = (t?.deadlines || []).filter((d) => daysLeft(d.due_date) < 0)
   const meetAsks = meetAsksOf(meetsQ.data)
   const noticeTurns = useMeetNoticeTurns(meetsQ, 'student')
+  const briefingTurns = useBriefingTurns('student', Boolean(sid))
   const needs =
     myCollisions.length +
     soon.length +
@@ -957,7 +999,7 @@ function StudentHome() {
         {t && <ClosingTurn needs={anyNeeds ? needs : 0} />}
 
         <Thread
-          seedTurns={[...noticeTurns, ...seeds]}
+          seedTurns={[...briefingTurns, ...noticeTurns, ...seeds]}
           contextItems={[
             ...(t?.deadlines || [])
               .filter((d) => d.id)

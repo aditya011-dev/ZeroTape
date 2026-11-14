@@ -137,3 +137,17 @@ page is a design failure — it must arrive as conversation turns
 and one more row in the same three groups, or it does not ship.
 Job machinery — envelopes, histories, traces, payloads — belongs
 to the Developer view only.
+
+## The brain reference (2026-11-14)
+
+The spine's jobs are worked by agents held to the behaviour
+standard in `docs/AGENT_REFERENCE.md` — the owner's reels
+reference, distilled. The parts of that standard that read the
+spine live here in one place: the home **briefing** reports the
+spine's recorded state changes in numbers (job-envelope history
+is its first source) and may end with one grounded recommendation
+line; **triage** ("what needs me") and **check** ("is everything
+okay") are deterministic Centre answers over the same record
+(`services/briefing.py`). New job kinds inherit all three for
+free the moment their transitions land in the envelope — one more
+reason the envelope, not the kind, is the product.

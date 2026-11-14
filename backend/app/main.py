@@ -34,6 +34,7 @@ from .services import departments as departments_service, deadlines as deadlines
 from .services import reportcard as reportcard_service, shield as shield_service, learning as learning_service
 from .services import centre as centre_service
 from .services import meets as meets_service
+from .services import briefing as briefing_service
 from .services import mail as mail_service
 from .services.twin import simulate as twin_simulate
 
@@ -1216,6 +1217,25 @@ def jobs_list(x_zt_role: str | None = Header(default=None),
     ident = meets_service.identity_for(role, x_zt_student_id)
     return {"identity": {"role": ident["role"], "name": ident["name"]},
             "jobs": meets_service.jobs_for(ident)}
+
+
+@app.get("/briefing")
+def briefing_home(since: str | None = None,
+                  x_zt_role: str | None = Header(default=None),
+                  x_zt_student_id: str | None = Header(default=None)):
+    """The while-you-were-away briefing (the brain reference,
+    2026-11-14): the recorded state changes in the caller's own
+    world since the last point their home showed — composed in
+    numbers, plus at most one recommendation line. The surface
+    keeps the newest timestamp it has shown and sends it back as
+    `since` (the same local once-only memory the meet callbacks
+    use); with no `since`, the window is the last seven days. An
+    empty event list means silence — the home shows nothing."""
+    role = require(x_zt_role, ALL, "see the briefing")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    return briefing_service.for_home(ident, role=role,
+                                     student_id=x_zt_student_id,
+                                     since=since)
 
 
 @app.post("/centre")

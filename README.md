@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **308 pytest tests, all passing · 97 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.30** — the official frontend lives in `frontend/`:
+- **324 pytest tests, all passing · 98 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.31** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,37 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.31 (2026-11-15) — Brain training: the reels reference,
+  trained into the brain.** The owner sent four reference reels of
+  agent behaviour and ordered the complete reference extracted and
+  the brain further trained on it (`docs/AGENT_REFERENCE.md` —
+  four reels, eleven behaviours). The brain gains: **the
+  while-you-were-away briefing** — a deterministic turn in the
+  home story, composed only from recorded state changes since
+  the home's last-seen point, numbers first, silent when nothing
+  changed, never claiming work the record does not show
+  (`GET /briefing`, `services/briefing.py`); **one recommendation
+  line** — the briefing, and only the briefing, may end with at
+  most one "What I would do next: …" line, chosen by a fixed
+  priority from the record, advisory words only, never executed;
+  **the triage intent** — "what needs me / what's waiting / what
+  is in my inbox / what have you got for me" answered in the
+  shared Ask router, counts first, only what needs this caller,
+  role-scoped, and never claiming to read the person's email
+  inbox (it is ZeroTape's own needs-you world); **the check
+  intent** — "is everything okay / anything wrong / check
+  everything" runs a real sweep of the caller's visible world
+  (courses against their failing lines, deadline clashes,
+  meeting asks waiting, work due within three days), problems
+  first, the all-clear naming what was checked and the next
+  thing coming; and **the conversation voice rules** — report
+  work numbers-first, show the actual thing rather than
+  describing it, keep it brief and human (the identity law,
+  promise discipline, grounding and deflection nets untouched).
+  No timers, no watcher auto-actions, no voice, no new pages or
+  tabs. 16 new tests (`tests/test_brain_reference.py`); 324
+  pytest green in both trees, frontend build green in both
+  trees.
 - **beta.30 (2026-11-13) — Meets: your ZeroTape books the meeting.**
   The first proof of the owner's end-to-end ownership standard: a
   person gives a job once and their own ZeroTape owns it — agent to

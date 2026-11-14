@@ -158,13 +158,15 @@ const INTENT_LABELS = {
   not_yet: 'an honest limit',
   follow_up: 'this conversation, checked against the record',
   meeting_request: 'a meeting ask — carried to the person, agent to agent',
+  triage: 'what needs you — from the record',
+  check: 'a full check — from the record',
 }
 
 // The record intents (beta.29.1) ship ready-to-read lines with
 // their payloads; their card shows those sentences. The generic
 // field-pair dumper below must never see them — it printed machine
 // formatting ("gap days: 2 · first: …") on a user surface.
-const RECORD_INTENTS = new Set(['student_rankings', 'date_clashes', 'planner'])
+const RECORD_INTENTS = new Set(['student_rankings', 'date_clashes', 'planner', 'triage', 'check'])
 
 function RecordLines({ lines }) {
   return (
