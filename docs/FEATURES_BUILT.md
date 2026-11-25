@@ -215,3 +215,54 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
 - **Code:** `app/services/learning.py`. **Tested:** zeros on a genuinely
   empty DB, RBAC, and a full flow (appeal overturn + feedback) reflected
   exactly in the digest.
+
+### 19. RL Brain Lab — the learned policy (shadow only)
+- **What:** a small RL policy with its own learned weights (tabular
+  Q-learning, stdlib only), trained ONLY inside the digital twin on
+  synthetic episodes. It learns follow-up judgement on open spine
+  work: WAIT / NUDGE / SUGGEST / ESCALATE, action-masked by the
+  authority table and the spine's laws. State = 8 aggregate,
+  fairness-safe bucketed features (no names, no per-student content,
+  no banned traits — pinned by test). It proposes; the deterministic
+  core disposes. In this build it has NO path to a live decision:
+  twin training/evaluation + SHADOW mode (observes the live record's
+  aggregate situation, records its would-be action beside the rules
+  baseline's, never acts, never trains on live data). Promotion is
+  the owner's call on the Report Card — never automatic. Full
+  design: `docs/BRAIN_LAB.md`.
+- **Endpoints:** `GET /brain-lab/report-card`, `GET /brain-lab/shadow`,
+  `POST /brain-lab/shadow/run` (developer only; all other roles 403).
+  Developer console: the Brain Lab panel (card + slices + shadow
+  records). CLI: `backend/run_brain_lab.py`. Notebooks:
+  `notebooks/brain_lab/01_training.ipynb`, `02_report_card.ipynb`
+  (executed, outputs saved).
+- **Code:** `app/brain/` (env, policy, train, evaluate, shadow);
+  artifacts in `app/brain/artifacts/`; shadow records in the
+  `brain_shadow` table. **Tested:** `tests/test_brain_lab.py` —
+  fairness-safe state, mask unselectability over the full state
+  space, per-seed determinism, shipped card recomputed (policy
+  resolved ≥ baseline), shadow writes records and changes nothing,
+  developer-only RBAC.
+- **Runs:** #1 (seed-university shape): policy resolved 17.77 vs
+  baseline 17.08 per episode, escalations 4.29 vs 9.55. #2 (demo
+  class shape, the shipped artifacts): 17.24 vs 17.08, escalations
+  2.60 vs 9.55. Components always reported separately.
+
+### 20. Demo class dataset (owner-specified)
+- **What:** the owner's York-batch Semester 1 class as generated
+  demo data, planted instead of the classic seed when
+  `ZT_DATASET=demo-class` is set at seed time (default seed and the
+  whole test suite untouched). 30 students — 28 generated classmates
+  plus Aditya Sharma (s-001, roll 2610994033, the primary student
+  seat) and Pranjay Gurung — across SCM / EVS / PY / DCA / PHY, with
+  marks through the existing question-results machinery in a
+  6 strong / 16 middle / 8 struggling spread; fail rates computed
+  from the marks (SCM past its line). Seats land on the named
+  people: Dean Harpreet Kaur, Dr Preeti Sharma (SCM), Dr Priya
+  Sadana (Python + class mentor), generated teachers for EVS /
+  Maths (DCA) / Physics, Anjali Mehta (Dean's Assistant). 1–2
+  assessments per subject within three weeks, one shared clash day.
+- **Code:** `app/demo_seed.py`; CLI `backend/run_demo_class.py`;
+  students carry an additive `roll_no` column, shown on the
+  student's own seat chip. **Tested:** `tests/test_demo_class.py` —
+  roster, rolls, seats, computed fail rates, bands, clash day.

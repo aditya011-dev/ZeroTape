@@ -135,11 +135,11 @@ const STATUS_WORDS = {
   SHADOW: 'Test only',
 }
 
-export function StatusChip({ status }) {
+export function StatusChip({ status, word }) {
   const cls = STATUS_STYLES[status] || 'bg-panel2 text-slate-200'
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide ${cls}`}>
-      {STATUS_WORDS[status] || status}
+      {word || STATUS_WORDS[status] || status}
     </span>
   )
 }
@@ -149,7 +149,7 @@ const VOTE_WORDS = {
   reject: 'no',
   object: 'objected',
   abstain: 'sat this one out',
-  veto: 'blocked it',
+  veto: 'stopped it',
 }
 
 export function VoteChip({ agent, vote }) {

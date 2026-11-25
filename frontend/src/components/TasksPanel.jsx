@@ -151,9 +151,16 @@ function TaskRow({ t, onChanged }) {
           <span>
             owner: <span className="text-slate-300">{OWNER_LABELS[t.owner_role] || t.owner_role}</span>
           </span>
-          <span className="font-mono">{t.id}</span>
         </span>
       </div>
+      {t.type === 'assignment' && t.data?.assigned_by_name && (
+        <p className="mt-1 text-[12.5px] leading-relaxed text-slate-500">
+          Assigned by {t.data.assigned_by_name}
+          {t.data.module ? ` · for ${t.data.module}` : ''}
+          {t.data.due_words ? ` · due ${t.data.due_words}` : ''} — when it is done, they hear it
+          from their own ZeroTape.
+        </p>
+      )}
       {next.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {next.map((to) => (

@@ -46,9 +46,17 @@ function DecisionRow({ contract: c, tone, onOpenReceipt }) {
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="min-w-0 flex-1 text-left text-[14.5px] leading-[1.55] text-slate-400 transition hover:text-slate-200"
+          className="min-w-0 flex-1 text-left transition hover:text-slate-200"
         >
-          <span className="font-medium text-slate-100">{plainAction(c)}</span> — {plainOutcome(c)}.
+          {/* Two lines, one language (fixing pass): line 1 the case
+              and its outcome, line 2 what happens next — composed on
+              the backend so every surface agrees. */}
+          <span className="block text-[14.5px] font-medium leading-[1.5] text-slate-100">
+            {c.plain?.line1 || `${plainAction(c)} — ${plainOutcome(c)}`}
+          </span>
+          <span className="block text-[13px] leading-[1.5] text-slate-400">
+            {c.plain?.line2 || ''}
+          </span>
         </button>
         <QuietLink onClick={() => onOpenReceipt(c.contract_id)}>Receipt</QuietLink>
         <button
@@ -120,7 +128,7 @@ export default function DecisionsPage() {
                   <DecisionRow
                     key={c.contract_id}
                     contract={c}
-                    tone={c.status === 'COMMITTED' ? 'lime' : 'rose'}
+                    tone={c.plain?.fixing ? 'amber' : c.status === 'COMMITTED' ? 'lime' : 'rose'}
                     onOpenReceipt={setReceiptFor}
                   />
                 ))}

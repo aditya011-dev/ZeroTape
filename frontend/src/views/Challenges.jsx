@@ -99,7 +99,7 @@ export default function Challenges() {
 }
 
 function QuestionArticle({ appeal, contract }) {
-  const headline = contract ? contractHeadline(contract) : `Decision ${appeal.contract_id}`
+  const headline = contract ? contractHeadline(contract) : 'A decision that was questioned'
   const outcome = appeal.outcome || appeal.status
   const overturned = outcome === 'overturned'
   return (
@@ -178,7 +178,7 @@ function DirectionArticle({ directive: d, followed, onChanged }) {
 
   const caseHeadline = d.case
     ? contractHeadline({ action: d.case.action, params: d.case.params, status: d.previous_status })
-    : `Decision ${d.contract_id}`
+    : 'A paused case'
 
   return (
     <article className="rounded-[12px] bg-panel2 p-4">
@@ -217,7 +217,7 @@ function DirectionArticle({ directive: d, followed, onChanged }) {
               ·{' '}
               {f.case
                 ? contractHeadline({ action: f.case.action, params: f.case.params, status: f.previous_status })
-                : `Decision ${f.contract_id}`}{' '}
+                : 'A piece of feedback'}{' '}
               — {directiveStatusWords(f)}
             </li>
           ))}

@@ -39,33 +39,34 @@ export function moduleAlertSentence(m) {
 }
 
 // One finished piece of work, for the "What ZeroTape did" section.
-// Built only from the contract's own action, params and status.
+// Built from the backend's plain block (fixing pass): the case line
+// already speaks in aliases, and a fairness-caught case is told as
+// ZeroTape fixing it — never as a cold "turned down / checker
+// blocked it" verdict, and never with a raw student id.
+const DID_VERBS = {
+  request_extension: 'I gave',
+  request_tas: 'I arranged',
+  book_mentor: 'I booked',
+  schedule_intervention: 'I set up',
+  create_cohort_channel: 'I opened',
+}
+
 export function didItem(c) {
-  const p = c.params || {}
   const done = c.status === 'COMMITTED'
   const vetoed = (c.objections || []).some((o) => o.hard_veto)
-  let text
-  if (c.action === 'request_extension') {
-    const what = `${p.days ? `${p.days} more days` : 'more time'}${p.student ? ` for ${p.student}` : ''}${p.module ? ` in ${p.module}` : ''}`
-    text = done ? `I gave ${what}.` : `I turned down the ask for ${what}.`
-  } else if (c.action === 'request_tas') {
-    const n = p.tas ?? p.count
-    const what = `${n !== undefined ? `${n} ` : ''}teaching assistant${n === 1 ? '' : 's'}${p.module ? ` for ${p.module}` : ''}${p.weeks ? `, for ${p.weeks} week${p.weeks === 1 ? '' : 's'}` : ''}`
-    text = done ? `I arranged ${what}.` : `I turned down the ask for ${what}.`
-  } else if (c.action === 'book_mentor') {
-    const what = `a mentor meeting${p.student ? ` for ${p.student}` : ''}${p.module ? ` in ${p.module}` : ''}`
-    text = done ? `I booked ${what}.` : `I turned down the ask for ${what}.`
-  } else if (c.action === 'schedule_intervention') {
-    const what = `extra help${p.student ? ` for ${p.student}` : ''}${p.module ? ` in ${p.module}` : ''}`
-    text = done ? `I set up ${what}.` : `I turned down the ask for ${what}.`
-  } else if (c.action === 'create_cohort_channel') {
-    const what = `a class help channel${p.module ? ` for ${p.module}` : ''}`
-    text = done ? `I opened ${what}.` : `I turned down the ask for ${what}.`
-  } else {
-    const asked = `the ask to ${c.action ? c.action.replace(/_/g, ' ') : 'act'}${p.module ? ` for ${p.module}` : ''}${p.student ? ` for ${p.student}` : ''}`
-    text = done ? `I carried out ${asked}.` : `I turned down ${asked}.`
+  if (c.plain?.fixing) {
+    return { key: c.contract_id, text: c.plain.fixing.say, tone: 'amber', contractId: c.contract_id }
   }
-  if (!done && vetoed) text += ' The fairness checker blocked it.'
+  if (c.plain?.case) {
+    const what = c.plain.case.charAt(0).toLowerCase() + c.plain.case.slice(1)
+    const verb = DID_VERBS[c.action] || 'I carried out'
+    const text = done ? `${verb} ${what}.` : `I turned down the ask for ${what}.`
+    return { key: c.contract_id, text, tone: done ? 'lime' : 'rose', contractId: c.contract_id }
+  }
+  const p = c.params || {}
+  const what = `${p.days ? `${p.days} more days` : 'more time'}${p.module ? ` in ${p.module}` : ''}`
+  let text = done ? `I gave ${what}.` : `I turned down the ask for ${what}.`
+  if (!done && vetoed) text += ' It was caught by the fairness rules and is being fixed.'
   return { key: c.contract_id, text, tone: done ? 'lime' : 'rose', contractId: c.contract_id }
 }
 

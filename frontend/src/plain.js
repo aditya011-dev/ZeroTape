@@ -38,13 +38,17 @@ export function plainTrait(name) {
   return TRAITS[k] || humanize(k)
 }
 
-// A hard veto, in one short sentence. Accepts the objection object or its
-// raw reason text. Fairness vetoes name the trait when the raw text does.
+// A caught case, in the owner's words (fixing pass, 2026-11-25):
+// never a cold verdict — ZeroTape actively fixing it, what happened
+// in plain words, and the next step. The backend shapes the reason
+// before it reaches a user view; this helper is the same rule at the
+// glass for any path that still carries an older shape.
 export function plainVeto(objection) {
   const text = typeof objection === 'string' ? objection : objection?.reason || ''
+  if (text.includes('never belongs in a decision')) return text
   const match = text.match(/banned feature\s*['"]([^'"]+)['"]/i)
   if (match) {
-    return `Blocked by the fairness check — this decision used a student's ${plainTrait(match[1])}, which is never allowed.`
+    return `We're fixing this — the proposal used ${plainTrait(match[1])}, which never belongs in a decision.`
   }
   const lower = text.toLowerCase()
   const fairnessRelated =
@@ -54,9 +58,25 @@ export function plainVeto(objection) {
     lower.includes('second referee') ||
     lower.includes('protected')
   if (fairnessRelated) {
-    return 'Blocked by the fairness check — this decision used information about a student that is never allowed.'
+    return "We're fixing this — the proposal leaned on personal background information, which never belongs in a decision."
   }
-  return 'Blocked by a safety check.'
+  return "We're fixing this — something in the proposal broke the fairness rules every decision here has to keep."
+}
+
+// The one status language (fixing pass): the chip word a person
+// sees. The backend's `plain` block is the source of truth; this is
+// the same mapping for any surface still holding a raw contract.
+export function chipWord(c) {
+  if (c?.plain?.chip) return c.plain.chip
+  const hasVeto = (c?.objections || []).some((o) => o.hard_veto)
+  switch (c?.status) {
+    case 'COMMITTED': return 'Approved'
+    case 'REJECTED': return hasVeto ? 'Being fixed' : 'Said no'
+    case 'ESCALATED': return 'Needs you'
+    case 'ON_HOLD': return 'Waiting'
+    case 'SHADOW': return 'Test only'
+    default: return 'Waiting'
+  }
 }
 
 const POLICIES = {
@@ -224,7 +244,7 @@ export function plainOutcome(c) {
     case 'COMMITTED':
       return 'approved'
     case 'REJECTED':
-      return hasVeto ? 'blocked by the fairness check' : 'not approved'
+      return hasVeto ? 'being fixed' : 'not approved'
     case 'ESCALATED':
       return 'waiting for a human decision'
     case 'ON_HOLD':
@@ -242,9 +262,11 @@ export function plainOutcome(c) {
   }
 }
 
-// Card headline: "{what was asked} — {what happened}".
+// Card headline: "{what was asked} — {what happened}". The backend's
+// plain.title (fixing pass) already speaks in aliases, never raw
+// student ids — prefer it wherever the payload carries it.
 export function contractHeadline(c) {
-  return `${plainAction(c)} — ${plainOutcome(c)}`
+  return `${c?.plain?.title || plainAction(c)} — ${plainOutcome(c)}`
 }
 
 // Vote-bar segments, derived from the real votes (+ hard-veto objections).
@@ -282,9 +304,12 @@ export function voteSegments(c) {
 // (negotiations run synchronously, so a resting status is the truth).
 export function journeySteps(c) {
   const status = c?.status
+  const hasVeto = (c?.objections || []).some((o) => o.hard_veto)
   const final =
     status === 'REJECTED'
-      ? { label: 'Blocked', tone: 'blocked' }
+      ? hasVeto
+        ? { label: 'Being fixed', tone: 'blocked' }
+        : { label: 'Turned down', tone: 'blocked' }
       : status === 'ESCALATED'
         ? { label: 'Sent to a human', tone: 'human' }
         : status === 'ON_HOLD'
@@ -348,6 +373,6 @@ export function votesSummary(c) {
   if (objected) parts.push(`${objected} raised a concern`)
   if (abstained) parts.push(`${abstained} sat this one out`)
   let line = `Agents: ${parts.length > 0 ? parts.join(' · ') : 'no votes recorded'}`
-  if (vetoBy) line += ` · ${vetoBy} blocked it`
+  if (vetoBy) line += ' · one was caught by the fairness rules and is being fixed'
   return line
 }

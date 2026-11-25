@@ -78,7 +78,7 @@ export default function ReceiptBlock({ contractId, compact = false }) {
             {data.chain_ok ? <ShieldCheck size={14} /> : <TriangleAlert size={14} />}
             {data.chain_ok
               ? 'Record chain intact'
-              : `Record chain broken at record ${data.chain_first_broken_seq}`}
+              : 'Record chain broken — do not trust this receipt'}
           </span>
         )}
       </div>
@@ -96,14 +96,17 @@ export default function ReceiptBlock({ contractId, compact = false }) {
           )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusChip status={data.status} />
-              {shortHash && (
-                <span className="font-mono text-xs text-slate-400">
-                  check code <span className="text-slate-200">{shortHash}</span>
-                  {data.audit_seq !== undefined && <> · record #{data.audit_seq}</>}
+              <StatusChip status={data.status} word={data.plain_status} />
+              {data.audit_hash && (
+                <span className="text-xs text-slate-400">
+                  Check code{' '}
+                  <span className="break-all font-mono text-slate-200">{data.audit_hash}</span>
                 </span>
               )}
             </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              Recorded in the proof chain — check it any time on the receipt checker page.
+            </p>
             {data.what && (
               <p className={`mt-2 font-medium leading-snug text-slate-100 ${compact ? 'text-sm' : 'text-base'}`}>
                 {data.what}
@@ -129,9 +132,9 @@ export default function ReceiptBlock({ contractId, compact = false }) {
                     ))}
                   </div>
                 )}
-                {data.verify_url && (
-                  <p className="mt-3 break-all font-mono text-[11px] leading-relaxed text-slate-500">
-                    Check it yourself: {data.verify_url}
+                {data.verify_with && (
+                  <p className="mt-3 text-[12px] leading-relaxed text-slate-500">
+                    {data.verify_with}
                   </p>
                 )}
                 {data.receipt_text && (

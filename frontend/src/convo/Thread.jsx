@@ -386,7 +386,7 @@ function CentreTurn({ turn, busy, answered, onConfirm, onCancel, onClarify }) {
 // the tab bar. `extraChips` are action chips a home adds beside the
 // question chips (the teacher's "Give feedback", which opens a form
 // instead of sending words to the Centre).
-export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, contextItems = [], extraChips = [] }) {
+export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, contextItems = [], extraChips = [], sendRef = null }) {
   const { dockEl, dark } = useNav()
   const role = getRole()
   const storeKey = `zt-centre-turns-${role}`
@@ -500,6 +500,14 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
 
   const AFFIRM_RE =
     /^(yes|yeah|yep|ok|okay|sure|go ahead|do it|yes do it|ok do it|okay do it|please do|yes please|send it|yes send it|go for it)[\s!?.]*$/i
+
+  // A home may hand the thread's send out (fixing pass): a check-in
+  // turn's "Set it up" chip sends its exact proposal sentence through
+  // this same path, so it lands in the Centre's confirm flow like
+  // anything the person typed themselves.
+  useEffect(() => {
+    if (sendRef) sendRef.current = send
+  })
 
   async function send(text, resume = null, displayText = null) {
     if (busy) return

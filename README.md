@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **324 pytest tests, all passing · 98 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.31** — the official frontend lives in `frontend/`:
+- **366 pytest tests, all passing · 105 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.32** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,29 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.32 (2026-11-25) — The fixing pass, the Brain Lab, and
+  the demo class.** Three builds in one: **the fixing pass** —
+  machinery gibberish swept from every user view behind a
+  permanent guard test; a caught case reads "We're fixing this",
+  backed by a real rework that re-runs the negotiation; one plain
+  status language everywhere (Needs you / Waiting / Done); a
+  routine profile computed from the person's own record (a thin
+  record claims nothing); and the assignment loop — ZeroTape
+  proposes the work, the authority confirms, the job rides the
+  spine, the assigner gets the callback. **The RL Brain Lab**
+  (`docs/BRAIN_LAB.md`) — a small learned policy with its own
+  weights, trained only in the digital twin on synthetic
+  episodes, proposing in shadow and never acting: on the shipped
+  Report Card it resolves 17.24 jobs per episode against the
+  rules baseline's 17.08, with a quarter of the escalations and
+  fairness slices even by course and by role; promotion is gated
+  on the owner's review, never automatic. **The demo class** —
+  the owner's York-batch Semester 1 as generated demo data
+  (`ZT_DATASET=demo-class`): 30 students, five subjects, his own
+  seat first under his own name and roll number, Dean Harpreet
+  Kaur's department, the twin reshaped to the class and
+  retrained. 366 pytest green in both trees, frontend build
+  green in both trees.
 - **beta.31 (2026-11-15) — Brain training: the reels reference,
   trained into the brain.** The owner sent four reference reels of
   agent behaviour and ordered the complete reference extracted and

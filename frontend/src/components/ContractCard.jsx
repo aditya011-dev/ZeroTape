@@ -3,7 +3,8 @@ import { AlertOctagon, ChevronDown, ChevronUp, FileCheck2, PauseCircle, X } from
 import { StatusChip, VoteChip, fmtTs } from './ui'
 import ReceiptBlock from './ReceiptBlock'
 import ChallengeBox from './ChallengeBox'
-import { contractHeadline, journeySteps, plainPolicy, plainVeto, statusWord, voteSegments, votesSummary } from '../plain'
+import { chipWord, contractHeadline, journeySteps, plainPolicy, plainVeto, statusWord, voteSegments, votesSummary } from '../plain'
+import { api, getRole } from '../api'
 
 const APPROVER_LABELS = { mentor: 'mentor', teacher: 'teacher', assistant: "Dean's Assistant" }
 
@@ -157,6 +158,58 @@ function subjectOf(c) {
   return bits.join(' · ')
 }
 
+// The prepared fresh version of a caught proposal (fixing pass):
+// a REAL object the backend prepared with the personal information
+// left out. Only the proposer's own seat (or the Dean) may send it;
+// sending runs the full usual negotiation again. After the send the
+// box says what actually happened to the fresh proposal.
+const PROPOSER_ROLES = {
+  Dean: ['dean'], Mentor: ['teacher', 'mentor'], Student: ['student'],
+  Assistant: ['assistant'], Developer: ['developer'],
+}
+function ReworkBox({ contract: c }) {
+  const role = getRole()
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(null)
+  const [error, setError] = useState(null)
+  const maySend = role === 'dean' || (PROPOSER_ROLES[c.proposer] || []).includes(role)
+  if (!maySend) return null
+  if (done) {
+    return <p className="mt-2 text-sm font-medium leading-relaxed text-zt-teal">{done}</p>
+  }
+  async function send() {
+    setBusy(true)
+    setError(null)
+    try {
+      const out = await api.post(`/contracts/${c.contract_id}/rework`, {})
+      setDone(
+        out?.plain?.chip === 'Approved'
+          ? 'Sent — and the fresh proposal was approved. It rests in the Decisions list with its own receipt.'
+          : `Sent — the fresh proposal is now a case of its own: ${out?.plain?.line1 || 'see the Decisions list'}.`,
+      )
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-2.5">
+      <button
+        onClick={send}
+        disabled={busy}
+        className="inline-flex items-center gap-1.5 rounded-md bg-zt-teal px-3 py-2 text-[13px] font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
+      >
+        {busy ? 'Sending…' : 'Send the fixed proposal'}
+      </button>
+      <span className="ml-2.5 text-xs leading-relaxed text-slate-400">
+        {c.plain.rework.note}
+      </span>
+      {error && <p className="mt-1.5 text-xs font-medium text-zt-rose">{error}</p>}
+    </div>
+  )
+}
+
 // Shared contract card, plain-language first (v2.0.0-beta.2): the top of the
 // card says what was asked and what happened, in a few simple words. All the
 // raw negotiation detail — contract id, raw action, individual votes and
@@ -179,8 +232,7 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
     <article className="rounded-[14px] border border-line bg-panel p-5 ios-shadow sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 text-[17px] font-semibold leading-snug text-slate-50">{contractHeadline(c)}</h3>
-        <StatusChip status={c.status} />
-        <span className="ml-auto shrink-0 text-[11px] text-slate-500">round {c.round} / 3</span>
+        <StatusChip status={c.status} word={chipWord(c)} />
       </div>
       <p className="mt-0.5 text-xs text-slate-500">
         asked by <span className="text-slate-300">{c.proposer}</span>
@@ -190,15 +242,26 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
 
       <DirectiveBanner contract={c} />
 
-      {vetoes.map((o, i) => (
-        <p
-          key={i}
-          className="mt-2 flex items-start gap-2 rounded-[10px] bg-zt-rose/10 px-2.5 py-1.5 text-xs font-medium leading-relaxed text-zt-rose"
-        >
-          <AlertOctagon size={14} className="mt-0.5 shrink-0 text-zt-rose" />
-          <span>{plainVeto(o)}</span>
-        </p>
-      ))}
+      {vetoes.length > 0 && (
+        <div className="mt-3 rounded-[10px] border border-zt-yellow/40 bg-zt-yellow/5 px-3.5 py-3">
+          {c.plain?.fixing ? (
+            <>
+              <p className="text-sm font-semibold leading-relaxed text-slate-100">
+                {c.plain.fixing.headline}
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                {c.plain.fixing.happened}
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                {c.plain.fixing.next}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm leading-relaxed text-slate-200">{plainVeto(vetoes[0])}</p>
+          )}
+          {c.plain?.rework && <ReworkBox contract={c} />}
+        </div>
+      )}
 
       {c.rationale && (
         <p className="mt-2 text-sm leading-relaxed text-slate-300">
@@ -259,11 +322,10 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
 
       {detailsOpen && (
         <div className="cv-fade-quick mt-3 space-y-3 border-t border-line/60 pt-3">
-          <p className="break-all font-mono text-[11px] leading-relaxed text-slate-500">
-            contract {c.contract_id} · action {c.action}
-            {subject && <> · {subject}</>}
+          <p className="text-[12px] leading-relaxed text-slate-500">
+            {subject && <>{subject} · </>}
             {Array.isArray(c.affected_agents) && c.affected_agents.length > 0 && (
-              <> · reviewed by {c.affected_agents.join(', ')}</>
+              <>looked at by {c.affected_agents.join(', ')}</>
             )}
           </p>
 
@@ -274,19 +336,12 @@ export function ContractCard({ contract: c, onOpenReceipt, footer = null, challe
                   key={i}
                   className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs leading-relaxed ${
                     o.hard_veto
-                      ? 'border-zt-rose/60 bg-zt-rose/10 text-zt-rose'
+                      ? 'border-zt-yellow/40 bg-zt-yellow/5 text-slate-200'
                       : 'border-orange-400/30 bg-orange-400/5 text-slate-300'
                   }`}
                 >
-                  {o.hard_veto && <AlertOctagon size={14} className="mt-0.5 shrink-0 text-zt-rose" />}
                   <span>
-                    <span className="font-semibold">{o.by}</span>
-                    {o.hard_veto && (
-                      <span className="ml-1.5 rounded bg-zt-rose/20 px-1 py-px font-mono text-[10px] font-bold text-zt-rose">
-                        BLOCKED IT
-                      </span>
-                    )}
-                    {o.severity && <span className="ml-1.5 text-slate-500">({o.severity})</span>}: {o.reason}
+                    <span className="font-semibold">{o.by}</span>: {o.reason}
                   </span>
                 </li>
               ))}
@@ -355,7 +410,7 @@ export function ReceiptModal({ contractId, onClose }) {
           <div>
             <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-zt-teal">Receipt</p>
             <h2 className="mt-0.5 text-lg font-semibold leading-tight text-slate-50">
-              Proof of decision · <span className="font-mono text-base text-zt-cyan">{contractId}</span>
+              Proof of this decision
             </h2>
           </div>
           <button

@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { Check } from 'lucide-react'
-import { getRole, getStudentId } from '../api'
+import { api, getRole, getStudentId } from '../api'
 import { useApi } from '../hooks'
 
 // Jobs (beta.30): the one list of everything a person's ZeroTape is
@@ -29,7 +30,7 @@ function plainTitle(m, j) {
 }
 
 function statusLine(m, j) {
-  if (!m) return j.status.charAt(0) + j.status.slice(1).toLowerCase()
+  if (!m) return j.plain_status || 'Waiting'
   const other = otherOf(m)
   if (m.status === 'BOOKED') return `With ${other} · Booked — ${m.when_label}`
   if (m.status === 'WAITING')
@@ -49,18 +50,46 @@ function groupOf(m, j) {
     if (m.needs_my_answer) return 'needs'
     return OPEN.includes(m.status) ? 'waiting' : 'done'
   }
-  return ['BOOKED', 'DECLINED', 'CLOSED'].includes(j.status) ? 'done' : 'waiting'
+  // Non-meet jobs carry the shared status language from the backend,
+  // already relative to this viewer (fixing pass).
+  if (j.plain_status === 'Needs you') return 'needs'
+  if (['Done', 'Said no', 'Closed'].includes(j.plain_status)) return 'done'
+  if (['BOOKED', 'DECLINED', 'CLOSED', 'DONE'].includes(j.status)) return 'done'
+  return 'waiting'
 }
 
-function JobRow({ m, j, first }) {
+function JobRow({ m, j, first, myKey, refresh }) {
   const group = groupOf(m, j)
   const booked = m ? m.status === 'BOOKED' : j.status === 'BOOKED'
+  const [flagOpen, setFlagOpen] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  // Assigned work (fixing pass): the person it was given to can finish
+  // it or flag a problem right here — both write the callback the
+  // assigner's home hears.
+  const myAssignment =
+    !m && j.kind === 'task' && j.counterpart_key === myKey && j.status === 'WAITING'
+  async function act(kind) {
+    setBusy(true)
+    setError(null)
+    try {
+      if (kind === 'done') await api.post(`/jobs/${j.id}/done`, {})
+      else await api.post(`/jobs/${j.id}/problem`, { note })
+      setFlagOpen(false)
+      refresh?.()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div
-      className={`flex items-center gap-3 px-[14px] py-[11px] ${first ? '' : 'border-t border-line'}`}
+      className={`flex items-start gap-3 px-[14px] py-[11px] ${first ? '' : 'border-t border-line'}`}
     >
       <span
-        className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${
+        className={`mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${
           booked ? 'bg-zt-teal' : group === 'needs' ? 'bg-zt-rose' : 'bg-slate-500'
         }`}
         aria-hidden="true"
@@ -76,6 +105,51 @@ function JobRow({ m, j, first }) {
       <div className="min-w-0 flex-1">
         <p className="text-[14.5px] leading-[1.45] text-slate-200">{plainTitle(m, j)}</p>
         <p className="text-[13px] leading-[1.4] text-slate-400">{statusLine(m, j)}</p>
+        {!m && j.next_line && (
+          <p className="mt-0.5 text-[13px] leading-[1.45] text-slate-500">{j.next_line}</p>
+        )}
+        {myAssignment && !flagOpen && (
+          <p className="mt-2 flex gap-2">
+            <button
+              onClick={() => act('done')}
+              disabled={busy}
+              className="rounded-md bg-zt-teal px-2.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
+            >
+              Mark it done
+            </button>
+            <button
+              onClick={() => setFlagOpen(true)}
+              disabled={busy}
+              className="rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:text-white disabled:opacity-60"
+            >
+              Flag a problem
+            </button>
+          </p>
+        )}
+        {myAssignment && flagOpen && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="What is blocking it? Your words go to the person who assigned it."
+              className="min-w-[220px] flex-1 rounded-md border border-line bg-ink px-2.5 py-1.5 text-[13px] text-slate-100 outline-none"
+            />
+            <button
+              onClick={() => act('problem')}
+              disabled={busy}
+              className="rounded-md bg-zt-yellow px-2.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
+            >
+              Send the flag
+            </button>
+            <button
+              onClick={() => setFlagOpen(false)}
+              className="text-xs font-medium text-slate-400 transition hover:text-slate-200"
+            >
+              Never mind
+            </button>
+          </div>
+        )}
+        {error && <p className="mt-1.5 text-xs font-medium text-zt-rose">{error}</p>}
       </div>
     </div>
   )
@@ -85,7 +159,9 @@ export default function JobsPanel() {
   const role = getRole()
   const path = role === 'student' ? `/meets?student=${getStudentId() || ''}` : '/meets'
   const q = useApi(path)
-  const jobs = q.data?.jobs || []
+  const jobsQ = useApi(role === 'student' ? `/jobs?student=${getStudentId() || ''}` : '/jobs')
+  const jobs = jobsQ.data?.jobs || q.data?.jobs || []
+  const myKey = jobsQ.data?.identity?.key
   const meetsById = new Map((q.data?.all || []).map((m) => [m.id, m]))
   const rows = jobs.map((j) => ({ j, m: meetsById.get(j.link_id) || null }))
   const groups = [
@@ -114,7 +190,7 @@ export default function JobsPanel() {
             </h3>
             <div className="ios-shadow overflow-hidden rounded-[14px] border border-line bg-panel">
               {g.rows.map((r, i) => (
-                <JobRow key={r.j.id} j={r.j} m={r.m} first={i === 0} />
+                <JobRow key={r.j.id} j={r.j} m={r.m} first={i === 0} myKey={myKey} refresh={jobsQ.refresh} />
               ))}
             </div>
           </div>

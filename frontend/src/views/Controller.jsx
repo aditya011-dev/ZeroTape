@@ -44,7 +44,208 @@ export default function Controller({ health, healthError, refreshHealth }) {
       </div>
       <RehearsalsPanel />
       <SpendingGuardPanel health={health} />
+      <RoutinePanel />
+      <BrainLabPanel />
     </div>
+  )
+}
+
+// Routine profiles (fixing pass): the computation behind the
+// routine-aware talking, shown in full — samples, the pattern found
+// (or the honest thin-record line), each person's own modules and
+// their heavy days. Machinery, so it lives here and only here; user
+// homes feel the effects and never see the profile itself.
+function RoutinePanel() {
+  const q = useApi('/routine?all=1')
+  const profiles = q.data?.profiles || []
+  return (
+    <Panel
+      kicker="Routine profiles"
+      title="What each person's ZeroTape knows about their day"
+      sub="Computed from the record — their own moves on the job spine, their meeting answers, and the deadline rhythm of their own courses. No pattern is claimed on a thin record."
+    >
+      <PanelState loading={q.loading} error={q.error} empty={!q.loading && !q.error && profiles.length === 0} onRetry={q.refresh} />
+      <div className="space-y-3">
+        {profiles.map((p) => (
+          <div key={p.person_key} className="rounded-lg border border-line bg-ink px-3.5 py-3">
+            <p className="text-sm font-semibold text-slate-100">
+              {p.name} <span className="font-normal text-slate-500">· {p.role} · {p.person_key}</span>
+            </p>
+            <p className="mt-1 text-[13px] leading-relaxed text-slate-300">{p.pattern_words}</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
+              Samples: {p.samples}
+              {p.usual_answer_hours != null && <> · usually answers in about {p.usual_answer_hours} hours</>}
+              {' '}· own courses: {p.own_modules ? p.own_modules.join(', ') : 'the whole department'}
+              {p.heavy_days?.length > 0 && (
+                <> · heavy days: {p.heavy_days.map((d) => `${d.weekday} ${d.date} (${d.count})`).join(' · ')}</>
+              )}
+            </p>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
+// RL Brain Lab (2026-11-25): the learned policy's report card and
+// its shadow record. Developer-only machinery — the policy trains in
+// the digital twin, proposes in shadow, and never acts on live work;
+// promotion is the owner's call on this card, never automatic. The
+// reward components stay separate (house style: no blended score).
+const BRAIN_COMPONENTS = [
+  ['jobs_resolved', 'Jobs resolved'],
+  ['misses_avoided', 'Misses avoided'],
+  ['notification_fatigue', 'Extra nudges (fatigue)'],
+  ['escalations', 'Escalations'],
+  ['missed_deadlines', 'Missed deadlines'],
+]
+
+function BrainLabPanel() {
+  const cardQ = useApi('/brain-lab/report-card')
+  const shadowQ = useApi('/brain-lab/shadow')
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState(null)
+  const card = cardQ.data
+  const shadow = shadowQ.data
+  const current = shadow?.current
+
+  async function runShadow() {
+    setBusy(true)
+    setFeedback(null)
+    try {
+      await api.post('/brain-lab/shadow/run')
+      setFeedback({ ok: true, text: 'Shadow observation recorded — nothing was acted on.' })
+      shadowQ.refresh()
+    } catch (e) {
+      setFeedback({ ok: false, text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Panel
+      kicker="RL Brain Lab"
+      title="The learned policy — report card and shadow"
+      sub="A small policy with its own learned weights, trained only inside the digital twin on synthetic episodes. It proposes; the deterministic rules keep deciding. Shadow mode records what it would have done beside what the rules did — it never acts, and it never trains on what it sees."
+      right={
+        <ActionButton busy={busy} onClick={runShadow}>
+          Run a shadow observation
+        </ActionButton>
+      }
+    >
+      <PanelState loading={cardQ.loading} error={cardQ.error} onRetry={cardQ.refresh} />
+      {feedback && (
+        <p className={`mb-3 text-[13px] ${feedback.ok ? 'text-zt-teal' : 'text-zt-rose'}`}>{feedback.text}</p>
+      )}
+      {card && card.ran === false && <p className="text-sm text-slate-400">{card.note}</p>}
+      {card && card.ran !== false && (
+        <div className="space-y-5">
+          <div>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Report card — {card.episodes} held-out twin episodes · per episode · twin shaped by{' '}
+              {(card.profile_modules || []).join(', ')}
+            </p>
+            <div className="overflow-hidden rounded-lg border border-line">
+              <table className="w-full text-left text-[13px]">
+                <thead>
+                  <tr className="bg-ink text-slate-400">
+                    <th className="px-3.5 py-2 font-medium">Component</th>
+                    <th className="px-3.5 py-2 font-medium">Rules baseline</th>
+                    <th className="px-3.5 py-2 font-medium">Learned policy (shadow)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {BRAIN_COMPONENTS.map(([key, label]) => (
+                    <tr key={key} className="border-t border-line">
+                      <td className="px-3.5 py-2 text-slate-300">{label}</td>
+                      <td className="px-3.5 py-2 font-mono text-slate-400">
+                        {Number(card.baseline?.per_episode?.[key] ?? 0).toFixed(2)}
+                      </td>
+                      <td className="px-3.5 py-2 font-mono text-slate-100">
+                        {Number(card.policy?.per_episode?.[key] ?? 0).toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-[12px] leading-relaxed text-slate-500">
+              The policy agrees with the rules baseline {Math.round((card.agreement_with_baseline || 0) * 100)}% of
+              the time. {card.promotion}
+            </p>
+          </div>
+
+          {card.policy?.by_course && (
+            <div className="grid gap-5 md:grid-cols-2">
+              {[
+                ['Fairness slice — by course', card.policy.by_course, card.baseline?.by_course],
+                ['Fairness slice — by role', card.policy.by_role, card.baseline?.by_role],
+              ].map(([title, polSlices, baseSlices]) => (
+                <div key={title}>
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{title}</p>
+                  <div className="space-y-1.5">
+                    {Object.entries(polSlices || {}).map(([k, v]) => (
+                      <p key={k} className="text-[12.5px] leading-relaxed text-slate-400">
+                        <span className="font-semibold text-slate-200">{k}</span> — resolved{' '}
+                        {Math.round((v.resolved_rate || 0) * 100)}% · missed {Math.round((v.missed_rate || 0) * 100)}%
+                        {baseSlices?.[k] && (
+                          <span className="text-slate-500">
+                            {' '}
+                            (baseline {Math.round((baseSlices[k].resolved_rate || 0) * 100)}% /{' '}
+                            {Math.round((baseSlices[k].missed_rate || 0) * 100)}%)
+                          </span>
+                        )}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              Shadow — what it would do now, and what it recorded
+            </p>
+            <PanelState loading={shadowQ.loading} error={shadowQ.error} onRetry={shadowQ.refresh} />
+            {current && (
+              <div className="rounded-lg border border-line bg-ink px-3.5 py-3">
+                <p className="text-[13px] leading-relaxed text-slate-300">{current.situation?.words}</p>
+                <p className="mt-1 text-[12.5px] text-slate-400">
+                  Rules baseline: <span className="font-semibold text-slate-100">{current.baseline_action}</span>
+                  {' · '}Policy would: <span className="font-semibold text-slate-100">{current.policy_action || '—'}</span>
+                  {current.agree !== null && current.agree !== undefined && (
+                    <span className={current.agree ? ' text-zt-teal' : ' text-zt-yellow'}>
+                      {' '}
+                      · {current.agree ? 'agree' : 'differ'}
+                    </span>
+                  )}
+                </p>
+              </div>
+            )}
+            <div className="mt-3 space-y-2">
+              {(shadow?.records || []).slice(0, 8).map((r) => (
+                <div key={r.id} className="rounded-lg border border-line px-3.5 py-2.5">
+                  <p className="text-[12.5px] leading-relaxed text-slate-400">{r.situation?.words}</p>
+                  <p className="mt-0.5 text-[12px] text-slate-500">
+                    {fmtTs(r.ts)} · baseline {r.baseline_action} · policy {r.policy_action || '—'} ·{' '}
+                    <span className={r.agree ? 'text-zt-teal' : 'text-zt-yellow'}>
+                      {r.agree ? 'agree' : 'differ'}
+                    </span>
+                  </p>
+                </div>
+              ))}
+              {shadow && (shadow.records || []).length === 0 && (
+                <p className="text-[12.5px] text-slate-500">
+                  No shadow observations recorded yet — run one above. It only ever records; nothing is acted on.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </Panel>
   )
 }
 

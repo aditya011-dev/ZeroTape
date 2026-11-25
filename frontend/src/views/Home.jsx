@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Wrench, X } from 'lucide-react'
 import { getRole, getStudentId, setStudentId } from '../api'
 import { useApi } from '../hooks'
 import { ReceiptModal } from '../components/ContractCard'
@@ -80,10 +80,14 @@ function DidList({ items, onReceipt }) {
                 style={{ '--d': `${0.05 + i * 0.06}s` }}
               >
                 <span
-                  className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-white ${it.tone === 'rose' ? 'bg-zt-rose' : 'bg-zt-teal'}`}
+                  className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-white ${it.tone === 'rose' ? 'bg-zt-rose' : it.tone === 'amber' ? 'bg-amber-500' : 'bg-zt-teal'}`}
                   aria-hidden="true"
                 >
-                  <Check size={12} strokeWidth={3.2} />
+                  {it.tone === 'amber' ? (
+                    <Wrench size={11} strokeWidth={2.6} />
+                  ) : (
+                    <Check size={12} strokeWidth={3.2} />
+                  )}
                 </span>
                 <p className="min-w-0 max-w-[620px] flex-1 text-[14.5px] leading-[1.45] text-slate-200">
                   {text.charAt(0).toUpperCase() + text.slice(1)}
@@ -131,15 +135,52 @@ function GreetingTurn({ children }) {
   )
 }
 
-// The closing line of the needs-you run.
-function ClosingTurn({ needs }) {
+// The closing line of the needs-you run. When nothing needs the
+// person, it says the WHOLE picture in one line (fixing pass,
+// Scope C) — needs / waiting / done, counts from the real record
+// (the briefing's picture), never a bare "all quiet".
+function ClosingTurn({ needs, picture }) {
+  let text
+  if (needs > 0) {
+    text = 'Everything else is being looked after.'
+  } else if (picture) {
+    const w = picture.waiting || 0
+    const d = picture.done_today || 0
+    text =
+      `Nothing needs you. ${w} thing${w === 1 ? ' is' : 's are'} waiting on other people. ` +
+      `${d} finished today.`
+  } else {
+    text = 'That is all for now — I will write when something needs you.'
+  }
   return (
     <ZTTurn>
-      <p className="text-[15.5px] leading-[1.55] text-slate-300">
-        {needs > 0
-          ? 'Everything else is being looked after.'
-          : 'That is all for now — I will write when something needs you.'}
-      </p>
+      <p className="text-[15.5px] leading-[1.55] text-slate-300">{text}</p>
+    </ZTTurn>
+  )
+}
+
+// A spontaneous check-in (fixing pass): ZeroTape opens the
+// conversation itself when the person's routine + the record say a
+// moment matters. It always pairs the moment with ZeroTape's move;
+// a proposal that gives work to a person carries a chip that sends
+// the exact sentence into the thread, where the Centre's confirm
+// flow takes it — nothing is assigned before the yes.
+function CheckinTurn({ checkin, sendRef }) {
+  return (
+    <ZTTurn arrive>
+      <p>{checkin.say}</p>
+      {checkin.move && <p className="mt-1">{checkin.move}</p>}
+      {checkin.send && (
+        <p className="mt-2.5">
+          <button
+            type="button"
+            onClick={() => sendRef?.current?.(checkin.send)}
+            className="rounded-full bg-zt-teal px-3.5 py-1.5 text-[13px] font-semibold text-white transition hover:brightness-110"
+          >
+            Set it up
+          </button>
+        </p>
+      )}
     </ZTTurn>
   )
 }
@@ -153,7 +194,7 @@ function ClosingTurn({ needs }) {
 function contractCtx(c) {
   const p = c?.params || {}
   return {
-    kind: 'contract', id: c.contract_id, label: plainAction(c),
+    kind: 'contract', id: c.contract_id, label: c.plain?.title || plainAction(c),
     student: p.student || null, module: p.module || null,
     days: p.days ?? null, status: c.status, action: c.action,
   }
@@ -245,7 +286,7 @@ function useMeetNoticeTurns(meetsQ, role) {
 // briefing itself is composed on the server from recorded state
 // changes alone, so it can never claim work the record does not
 // show. Nothing changed means no turn at all.
-function useBriefingTurns(role, active = true) {
+function useBriefingTurns(role, active = true, sendRef = null) {
   const [since] = useState(() => {
     try {
       return localStorage.getItem(`zt-briefing-seen-${role}`) || ''
@@ -253,9 +294,20 @@ function useBriefingTurns(role, active = true) {
       return ''
     }
   })
-  const briefingQ = useApi(
-    active ? `/briefing${since ? `?since=${encodeURIComponent(since)}` : ''}` : null,
-  )
+  // Check-ins are once per occasion: the keys this home has already
+  // shown ride with the request, and the server leaves them out.
+  const [seenCheckins] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`zt-checkin-seen-${role}`) || '[]')
+    } catch {
+      return []
+    }
+  })
+  const params = new URLSearchParams()
+  if (since) params.set('since', since)
+  if (seenCheckins.length) params.set('seen', seenCheckins.join(','))
+  const qs = params.toString()
+  const briefingQ = useApi(active ? `/briefing${qs ? `?${qs}` : ''}` : null)
   const data = briefingQ.data
   useEffect(() => {
     if (!data?.newest) return
@@ -265,15 +317,39 @@ function useBriefingTurns(role, active = true) {
       /* storage unavailable — the briefing simply shows again */
     }
   }, [data, role])
-  if (!data || !(data.events || []).length) return []
-  return [
-    <ZTTurn key="briefing" arrive>
-      {(data.lines || []).map((line, i) => (
-        <p key={i}>{line}</p>
-      ))}
-      {data.recommendation && <p className="font-medium">{data.recommendation}</p>}
-    </ZTTurn>,
-  ]
+  useEffect(() => {
+    const keys = (data?.checkins || []).map((c) => c.key)
+    if (!keys.length) return
+    try {
+      const prev = JSON.parse(localStorage.getItem(`zt-checkin-seen-${role}`) || '[]')
+      localStorage.setItem(
+        `zt-checkin-seen-${role}`,
+        JSON.stringify([...new Set([...prev, ...keys])].slice(-60)),
+      )
+    } catch {
+      /* storage unavailable — check-ins simply show again */
+    }
+  }, [data, role])
+  const checkinTurns = (data?.checkins || []).map((c) => (
+    <CheckinTurn key={`checkin-${c.key}`} checkin={c} sendRef={sendRef} />
+  ))
+  if (!data || !(data.events || []).length) {
+    return { turns: [], checkins: checkinTurns, picture: data?.picture || null,
+             ownModules: data?.own_modules || null }
+  }
+  return {
+    turns: [
+      <ZTTurn key="briefing" arrive>
+        {(data.lines || []).map((line, i) => (
+          <p key={i}>{line}</p>
+        ))}
+        {data.recommendation && <p className="font-medium">{data.recommendation}</p>}
+      </ZTTurn>,
+    ],
+    checkins: checkinTurns,
+    picture: data?.picture || null,
+    ownModules: data?.own_modules || null,
+  }
 }
 
 function MeetAsks({ asks, answered, mark, refresh }) {
@@ -322,12 +398,24 @@ function storyTurns({ modules, telemetry, contracts, go }) {
   if (alerts.length > 0) {
     turns.push(
       <ZTTurn key="alerts">
-        {alerts.map((m) => (
-          <p key={m.id}>
-            {moduleAlertSentence(m)} I am watching it closely, and help is being arranged.{' '}
-            <QuietLink onClick={() => go({ name: 'course', id: m.id })}>See the course</QuietLink>
-          </p>
-        ))}
+        {alerts.map((m) => {
+          // ZeroTape's move, from the record (problem-solver rule):
+          // the latest case for this course and where it stands —
+          // or, when no case is open, exactly where one starts.
+          const mine = (contracts || [])
+            .filter((c) => c.params?.module === m.id)
+            .slice(-1)[0]
+          const move = mine
+            ? ` My move: the case for this course — ${(() => { const t = mine.plain?.title || plainAction(mine); return t.charAt(0).toLowerCase() + t.slice(1) })()} — is ${plainOutcome(mine)}, and it is on the Decisions page.`
+            : ' My move: I am watching it, and the course page holds the students and the help that can be set in motion.'
+          return (
+            <p key={m.id}>
+              {moduleAlertSentence(m)}
+              {move}{' '}
+              <QuietLink onClick={() => go({ name: 'course', id: m.id })}>See the course</QuietLink>
+            </p>
+          )
+        })}
       </ZTTurn>,
     )
   }
@@ -355,8 +443,12 @@ function storyTurns({ modules, telemetry, contracts, go }) {
       <ZTTurn key="inflight">
         {inFlight.slice(0, 4).map((c) => (
           <p key={c.contract_id}>
-            Still being worked on: {plainAction(c).charAt(0).toLowerCase() + plainAction(c).slice(1)} —{' '}
-            {plainOutcome(c)}.
+            Still being worked on:{' '}
+            {(() => {
+              const t = c.plain?.title || plainAction(c)
+              return t.charAt(0).toLowerCase() + t.slice(1)
+            })()}{' '}
+            — {plainOutcome(c)}.
           </p>
         ))}
       </ZTTurn>,
@@ -367,8 +459,11 @@ function storyTurns({ modules, telemetry, contracts, go }) {
 
 // The greeting line, composed from the real record: never a calm
 // "everything is on track" before the record has actually been read,
-// and a system problem is said out loud, in rose.
-function greetingLine({ needs, incidents, loading }) {
+// and a system problem is said out loud, in rose. When nothing needs
+// the person, the calm line must still carry one real fact (fixing
+// pass, Scope B) — the next deadline in their world — or it is not
+// said at all.
+function greetingLine({ needs, incidents, loading, fact }) {
   const open = (incidents || []).filter((i) => i.status !== 'resolved')
   const greet = greeting()
   if (loading) return `${greet}. Let me look at everything.`
@@ -386,7 +481,25 @@ function greetingLine({ needs, incidents, loading }) {
   if (needs > 0) {
     return `${greet}. ${capWord(needs)} thing${needs === 1 ? ' needs' : 's need'} you.`
   }
+  if (fact) return `${greet}. Everything is on track — ${fact}.`
   return `${greet}. Everything is on track.`
+}
+
+// "the next deadline is X in CS201, due Friday" — from the real
+// deadline list, scoped to the person's own courses when the record
+// names them (their briefing's own_modules).
+function nextDeadlineFact(deadlines, ownModules) {
+  const today = new Date().toLocaleDateString('en-CA')
+  const list = (Array.isArray(deadlines) ? deadlines : [])
+    .filter((d) => d.due_date >= today)
+    .filter((d) => !ownModules || ownModules.includes(d.module))
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+  const d = list[0]
+  if (!d) return null
+  const when = new Date(`${d.due_date}T12:00:00`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+  })
+  return `the next deadline is “${d.title}” in ${d.module}, due ${when}`
 }
 
 function settledDid(contracts, tasks, lessons) {
@@ -452,7 +565,8 @@ function StaffHome({ role }) {
   const escalated = contracts.filter((c) => c.status === 'ESCALATED')
   const meetAsks = meetAsksOf(meetsQ.data)
   const noticeTurns = useMeetNoticeTurns(meetsQ, role)
-  const briefingTurns = useBriefingTurns(role)
+  const sendRef = useRef(null)
+  const briefing = useBriefingTurns(role, true, sendRef)
   const needs =
     directives.filter((d) => !answered[`dir-${d.id}`]).length +
     waiting.filter((p) => !answered[`rule-${p.id}`]).length +
@@ -462,7 +576,10 @@ function StaffHome({ role }) {
     (contractsQ.loading && !contractsQ.data) ||
     (directivesQ.loading && !directivesQ.data) ||
     (isDean && proposalsQ.loading && !proposalsQ.data)
-  const greet = greetingLine({ needs, incidents: incidentsQ.data, loading: stillLoading })
+  const greet = greetingLine({
+    needs, incidents: incidentsQ.data, loading: stillLoading,
+    fact: nextDeadlineFact(deadlinesQ.data, briefing.ownModules),
+  })
   const did = useMemo(
     () => settledDid(contracts, tasksQ.data, []),
     [contracts, tasksQ.data],
@@ -511,9 +628,7 @@ function StaffHome({ role }) {
 
   return (
     <div>
-      <DidList items={did} onReceipt={setReceiptFor} />
-
-      <div className="zt-stagger mt-9 space-y-9">
+      <div className="zt-stagger space-y-9">
         <GreetingTurn>{greet}</GreetingTurn>
 
         {directives.map((d) =>
@@ -552,15 +667,16 @@ function StaffHome({ role }) {
         )}
         {escalated.length > 0 && <EscalationAsk count={escalated.length} />}
 
-        {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
+        {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} picture={briefing.picture} />}
 
         <Thread
-          seedTurns={[...briefingTurns, ...noticeTurns, ...seeds]}
+          sendRef={sendRef}
+          seedTurns={[...briefing.checkins, ...briefing.turns, ...noticeTurns, ...seeds]}
           contextItems={centreContext}
           starters={
             isDean
               ? [
-                  'What happened in CS201?',
+                  'How is each course doing?',
                   'Which students are falling behind?',
                   'Set up my department',
                 ]
@@ -571,6 +687,12 @@ function StaffHome({ role }) {
                 ]
           }
         />
+      </div>
+
+      {/* Done comes last (fixing pass, Scope C): needs-you first,
+          then what changed, then what is finished. */}
+      <div className="mt-10">
+        <DidList items={did} onReceipt={setReceiptFor} />
       </div>
       {receiptFor && <ReceiptModal contractId={receiptFor} onClose={() => setReceiptFor(null)} />}
     </div>
@@ -608,7 +730,8 @@ function TeacherHome({ role }) {
 
   const meetAsks = meetAsksOf(meetsQ.data)
   const noticeTurns = useMeetNoticeTurns(meetsQ, role)
-  const briefingTurns = useBriefingTurns(role)
+  const sendRef = useRef(null)
+  const briefing = useBriefingTurns(role, true, sendRef)
   const needs =
     directives.filter((d) => !answered[`dir-${d.id}`]).length +
     draftLessons.filter((l) => !answered[`lesson-${l.id}`]).length +
@@ -620,17 +743,28 @@ function TeacherHome({ role }) {
     (lessonsQ.loading && !lessonsQ.data) ||
     (feedbackQ.loading && !feedbackQ.data) ||
     (jobsQ.loading && !jobsQ.data)
-  const greet = greetingLine({ needs, incidents: incidentsQ.data, loading: stillLoading })
+  const greet = greetingLine({
+    needs, incidents: incidentsQ.data, loading: stillLoading,
+    fact: nextDeadlineFact(deadlinesQ.data, briefing.ownModules),
+  })
   const did = useMemo(
     () => settledDid(contracts, [], lessons),
     [contracts, lessons],
   )
 
+  // Personal Jarvis law: a teacher's or mentor's home speaks about
+  // THEIR courses — the status cell and the story turns are scoped
+  // to their own world, never the department's worst course.
+  const ownModuleRows = useMemo(() => {
+    const all = Array.isArray(modulesQ.data) ? modulesQ.data : []
+    return briefing.ownModules ? all.filter((m) => briefing.ownModules.includes(m.id)) : all
+  }, [modulesQ.data, briefing.ownModules])
+
   useEffect(() => {
     reportNeeds(needs)
   }, [needs, reportNeeds])
   useEffect(() => {
-    const cell = worstModuleCell(modulesQ.data)
+    const cell = worstModuleCell(ownModuleRows)
     if (cell) {
       setStatusCells([
         cell,
@@ -638,11 +772,11 @@ function TeacherHome({ role }) {
         { value: doneTodayCount(did), caption: 'Done today', tone: 'lime' },
       ])
     }
-  }, [modulesQ.data, needs, did, setStatusCells])
+  }, [ownModuleRows, needs, did, setStatusCells])
   useEffect(() => () => setStatusCells(null), [setStatusCells])
 
   const seeds = useMemo(() => {
-    const base = storyTurns({ modules: modulesQ.data, telemetry: telemetryQ.data, contracts, go })
+    const base = storyTurns({ modules: ownModuleRows, telemetry: telemetryQ.data, contracts, go })
     const clusters = miscQ.data?.clusters || []
     if (clusters.length > 0) {
       const c = clusters[0]
@@ -656,7 +790,7 @@ function TeacherHome({ role }) {
       )
     }
     return base
-  }, [modulesQ.data, telemetryQ.data, contracts, miscQ.data, go])
+  }, [ownModuleRows, telemetryQ.data, contracts, miscQ.data, go])
 
   const centreContext = useMemo(
     () => [
@@ -678,9 +812,7 @@ function TeacherHome({ role }) {
 
   return (
     <div>
-      <DidList items={did} onReceipt={setReceiptFor} />
-
-      <div className="zt-stagger mt-9 space-y-9">
+      <div className="zt-stagger space-y-9">
         <GreetingTurn>{greet}</GreetingTurn>
 
         {/* The week's digest, as the first card of the conversation
@@ -740,10 +872,11 @@ function TeacherHome({ role }) {
           <EvidenceAsk key={j.job_id} job={j} />
         ))}
 
-        {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} />}
+        {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} picture={briefing.picture} />}
 
         <Thread
-          seedTurns={[...briefingTurns, ...noticeTurns, ...seeds]}
+          sendRef={sendRef}
+          seedTurns={[...briefing.checkins, ...briefing.turns, ...noticeTurns, ...seeds]}
           contextItems={centreContext}
           starters={[
             'Which students need a look?',
@@ -752,6 +885,10 @@ function TeacherHome({ role }) {
           ]}
           extraChips={[{ label: 'Give feedback', onClick: () => setShowFeedback(true) }]}
         />
+      </div>
+
+      <div className="mt-10">
+        <DidList items={did} onReceipt={setReceiptFor} />
       </div>
       {showFeedback && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -829,7 +966,8 @@ function StudentHome() {
   const overdue = (t?.deadlines || []).filter((d) => daysLeft(d.due_date) < 0)
   const meetAsks = meetAsksOf(meetsQ.data)
   const noticeTurns = useMeetNoticeTurns(meetsQ, 'student')
-  const briefingTurns = useBriefingTurns('student', Boolean(sid))
+  const sendRef = useRef(null)
+  const briefing = useBriefingTurns('student', Boolean(sid), sendRef)
   const needs =
     myCollisions.length +
     soon.length +
@@ -838,11 +976,14 @@ function StudentHome() {
   const settledMine = (t?.actions_affecting_you || []).filter((a) => SETTLED.includes(a.status))
 
   const greet = greeting()
+  const myFact = nextDeadlineFact(t?.deadlines, null)
   const greetText = !t
     ? `${greet}. Let me look at your record.`
     : needs > 0
       ? `${greet}. ${capWord(needs)} thing${needs === 1 ? ' needs' : 's need'} your eye, below.`
-      : `${greet}. Everything is on track with your work.`
+      : myFact
+        ? `${greet}. Everything is on track with your work — ${myFact}.`
+        : `${greet}. Everything is on track with your work.`
 
   useEffect(() => {
     reportNeeds(needs)
@@ -921,7 +1062,7 @@ function StudentHome() {
           >
             {students.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.alias} ({s.id}) · {s.cohort}
+                {s.alias} ({s.roll_no || s.id}) · {s.cohort}
               </option>
             ))}
           </select>
@@ -929,9 +1070,7 @@ function StudentHome() {
         </div>
       )}
 
-      <DidList items={did} onReceipt={setReceiptFor} />
-
-      <div className="zt-stagger mt-9 space-y-9">
+      <div className="zt-stagger space-y-9">
         <GreetingTurn>{greetText}</GreetingTurn>
 
         {myCollisions.map((w, i) => (
@@ -996,10 +1135,11 @@ function StudentHome() {
           refresh={meetsQ.refresh}
         />
 
-        {t && <ClosingTurn needs={anyNeeds ? needs : 0} />}
+        {t && <ClosingTurn needs={anyNeeds ? needs : 0} picture={briefing.picture} />}
 
         <Thread
-          seedTurns={[...briefingTurns, ...noticeTurns, ...seeds]}
+          sendRef={sendRef}
+          seedTurns={[...briefing.checkins, ...briefing.turns, ...noticeTurns, ...seeds]}
           contextItems={[
             ...(t?.deadlines || [])
               .filter((d) => d.id)
@@ -1021,6 +1161,10 @@ function StudentHome() {
             'What needs my attention this week?',
           ]}
         />
+      </div>
+
+      <div className="mt-10">
+        <DidList items={did} onReceipt={setReceiptFor} />
       </div>
 
       {sid && (

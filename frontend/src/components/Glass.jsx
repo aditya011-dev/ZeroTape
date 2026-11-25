@@ -42,7 +42,16 @@ const GLASS_PROPS = {
   blurAmount: 0.1,
   saturation: 130,
   aberrationIntensity: 1.5,
-  elasticity: 0.2,
+  // Hover bug fixed (fixing pass, 2026-11-25): elasticity is the
+  // library's mouse-follow deformation — with it on, every glass
+  // pill visibly stretched and shifted toward the cursor on hover
+  // (the tab bar, the composer, the top-bar capsule all wobbled).
+  // The glass LOOK (blur, saturation, static refraction) is
+  // unchanged; the surface now sits perfectly still under the
+  // pointer, which is how the material should feel. Verified in the
+  // rig by measuring each pill's box across a hover sweep — the
+  // boxes are pixel-identical before, during and after hover.
+  elasticity: 0,
 }
 
 export default function Glass({
