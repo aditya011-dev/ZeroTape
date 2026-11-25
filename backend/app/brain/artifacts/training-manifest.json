@@ -1,0 +1,64 @@
+{
+ "actions": [
+  "WAIT",
+  "NUDGE",
+  "SUGGEST",
+  "ESCALATE"
+ ],
+ "alpha": 0.1,
+ "definitions_version": "brain-lab-v1",
+ "episodes": 40000,
+ "epsilon_end": 0.05,
+ "epsilon_start": 1.0,
+ "gamma": 0.95,
+ "horizon": 48,
+ "profile_modules": [
+  {
+   "fail_rate": 0.133,
+   "id": "DCA",
+   "threshold": 0.2
+  },
+  {
+   "fail_rate": 0.067,
+   "id": "EVS",
+   "threshold": 0.2
+  },
+  {
+   "fail_rate": 0.1,
+   "id": "PHY",
+   "threshold": 0.2
+  },
+  {
+   "fail_rate": 0.1,
+   "id": "PY",
+   "threshold": 0.2
+  },
+  {
+   "fail_rate": 0.233,
+   "id": "SCM",
+   "threshold": 0.2
+  }
+ ],
+ "profile_source": "database",
+ "provenance": "synthetic twin episodes only \u2014 no real records, no live data, no student or staff content",
+ "reward_weights": {
+  "escalations": -3.0,
+  "jobs_resolved": 10.0,
+  "missed_deadlines": -12.0,
+  "misses_avoided": 4.0,
+  "notification_fatigue": -2.0
+ },
+ "seed": 20261125,
+ "state_features": [
+  "open_jobs",
+  "longest_wait",
+  "deadlines_48h",
+  "courses_past_line",
+  "needs_you",
+  "time_of_day",
+  "focal_nudges",
+  "focal_escalated"
+ ],
+ "states_visited": 1018,
+ "trained_at": "2026-11-25T15:50:09.023100+00:00"
+}

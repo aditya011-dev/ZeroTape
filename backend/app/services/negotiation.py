@@ -11,7 +11,9 @@ import os, time, uuid
 from .. import db, telemetry
 from ..core.contracts import Contract, State
 from ..core.policy import POLICY
-from ..core.plain import action_words, status_word, terms_words, votes_words
+from ..core.plain import (action_words, status_word, terms_words, votes_words,
+                          contract_chip, fixing_block, veto_happened)
+from ..core.policy import find_banned
 from ..agents.agents import build_registry
 from ..ai.provider import get_provider, estimate_cost_usd
 from . import shadow, caps, policy_compiler
@@ -199,6 +201,185 @@ def list_contracts(status: str | None = None) -> list[dict]:
         d["policy_citations"] = policy_compiler.citations_for(d["action"], d["params"])
         out.append(_attach_precedents(d))
     return out
+
+# ------------------------------------------- fixing pass (2026-11-25)
+# User-view shaping + the genuine rework. The stored record keeps its
+# exact developer-grade words forever; what a Dean / teacher / mentor /
+# student / assistant SEES is shaped here, once, so every surface that
+# consumes these payloads agrees. A caught (hard-vetoed) case reads as
+# ZeroTape actively fixing it — and that claim is only made when a
+# real cleaned proposal object has actually been prepared below.
+
+_KEPT_KEYS = ("student", "module", "days", "tas", "weeks", "amount",
+              "topic", "cohort", "deadline_id")
+
+REWORK_RATIONALE = ("A fresh version of the same ask, decided on the work "
+                    "record alone — marks, deadlines and the help already "
+                    "given. No personal background information is used.")
+
+
+def _clean_banned(obj):
+    """A copy of params with every banned-feature key/value removed."""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if find_banned(str(k)):
+                continue
+            if isinstance(v, str) and find_banned(v):
+                continue
+            out[k] = _clean_banned(v)
+        return out
+    if isinstance(obj, list):
+        return [_clean_banned(x) for x in obj
+                if not (isinstance(x, str) and find_banned(x))]
+    return obj
+
+
+def prepare_rework(c: dict) -> dict | None:
+    """The genuine rework behind 'We're fixing this': a fresh proposal
+    for the same ask with the personal information mechanically left
+    out. Returns None when the contamination cannot be removed without
+    changing what the proposal IS (a kept key would be lost) — then the
+    honest words name whose move it is instead. Pure: prepares the
+    object; sending it is a separate, confirmed act."""
+    if (c.get("status") or "") != "REJECTED":
+        return None
+    hard = next((o for o in c.get("objections") or [] if o.get("hard_veto")), None)
+    if not hard:
+        return None
+    params = c.get("params") or {}
+    cleaned = _clean_banned(params)
+    for key in _KEPT_KEYS:
+        if params.get(key) is not None and cleaned.get(key) is None:
+            return None
+    if find_banned({"params": cleaned, "rationale": REWORK_RATIONALE}):
+        return None
+    return {"action": c["action"], "params": cleaned,
+            "rationale": REWORK_RATIONALE,
+            "note": ("Prepared from the stopped proposal with the personal "
+                     "information left out. Sending it runs the usual "
+                     "checks again, like any new proposal.")}
+
+
+def _alias_for(student_id: str | None) -> str | None:
+    if not student_id:
+        return None
+    try:
+        with db.conn() as conn:
+            r = conn.execute("SELECT alias FROM students WHERE id=?",
+                             (student_id,)).fetchone()
+        return r["alias"] if r else None
+    except Exception:
+        return None
+
+
+def _case_line(c: dict) -> str:
+    """'7 extra days for Student C in CS201' — the case in plain words."""
+    p = c.get("params") or {}
+    sid = p.get("student")
+    alias = _alias_for(sid)
+    if c.get("action") == "request_extension" and p.get("days") and \
+            (alias or sid) and p.get("module"):
+        d = p["days"]
+        return (f"{d} extra day{'s' if d != 1 else ''} for "
+                f"{alias or sid} in {p['module']}")
+    words = terms_words(c.get("action"), p)
+    if sid and alias:
+        words = words.replace(f"student {sid}", alias)
+    return words or action_words(c.get("action"))
+
+
+def shape_for_user(d: dict, role: str | None) -> dict:
+    """Shape one contract payload for a user role. Developer keeps the
+    raw record untouched. Adds the `plain` block every surface renders:
+    chip word, decisions line 1 + line 2, the fixing block and the
+    prepared rework when a case was caught."""
+    if not d or role == "developer":
+        return d
+    out = dict(d)
+    out.pop("ai", None)
+    objections = d.get("objections") or []
+    hard = next((o for o in objections if o.get("hard_veto")), None)
+    rework = prepare_rework(d) if hard else None
+    fixing = None
+    if hard:
+        fixing = fixing_block(hard.get("reason"), d.get("proposer"),
+                              rework is not None,
+                              person_key=f"role:{role}",
+                              entity=d.get("contract_id", ""),
+                              day=str(d.get("created_at") or "")[:10])
+        happened = fixing["happened"]
+        out["objections"] = [
+            {**o, "reason": happened} if o.get("hard_veto") else o
+            for o in objections]
+        timeline = []
+        for step in d.get("timeline") or []:
+            s = dict(step)
+            text = s.get("text") or ""
+            if "Blocked before any vote" in text:
+                s["text"] = fixing["say"]
+            elif hard.get("reason") and hard["reason"] in text:
+                s["text"] = text.replace(hard["reason"], happened)
+            timeline.append(s)
+        out["timeline"] = timeline
+        out["receipt"] = fixing["say"] + " Nothing was carried out."
+    if find_banned(d.get("rationale") or ""):
+        out["rationale"] = ("The proposer's own words leaned on personal "
+                            "background information, so the exact words are "
+                            "kept in the developer record only.")
+    if find_banned(d.get("params") or {}):
+        out["params"] = _clean_banned(d.get("params") or {})
+    # Precedents and the followed-direction block keep their ids:
+    # they are functional cross-references the surfaces act on (the
+    # same standing exception as meet/job ids) and are never rendered
+    # as text. What shaping removes is machinery TEXT — reasons,
+    # hashes, provider traces — not the record's own links.
+    if isinstance(d.get("directive"), dict) and isinstance(d["directive"].get("case"), dict):
+        out["directive"] = {**d["directive"],
+                            "case": shape_for_user(d["directive"]["case"], role)}
+    status = d.get("status") or ""
+    chip = contract_chip(status, has_hard_veto=bool(hard))
+    case = _case_line(out)
+    if hard:
+        line2 = fixing["next"]
+    elif status == "COMMITTED":
+        line2 = "Nothing more needed. It is recorded in the proof chain."
+    elif status == "REJECTED":
+        line2 = "Nothing more needed — the vote did not pass, and nothing was carried out."
+    elif status == "ESCALATED":
+        w = d.get("waiting_on") or {}
+        who = w.get("name") or "a person"
+        line2 = (f"Waiting for {who} to decide — the case is in their home, "
+                 "and their answer comes back here.")
+    elif status == "ON_HOLD":
+        line2 = ("Paused by the Dean's direction — waiting for the person the "
+                 "Dean named to answer. The case sits in their home.")
+    elif status == "SHADOW":
+        line2 = "Test only — nothing was carried out, and nothing is needed."
+    else:
+        line2 = ("Still being talked through by the helpers — no action is "
+                 "needed from you. Anything that needs you will appear in "
+                 "your home.")
+    p = out.get("params") or {}
+    who = _alias_for(p.get("student")) or "the student"
+    if d.get("action") == "request_extension" and p.get("days") is not None:
+        title = (f"Asked for {p['days']} more days for "
+                 f"{who} in {p.get('module')}")
+    elif d.get("action") == "schedule_intervention":
+        title = f"Suggested extra help for {who} in {p.get('module')}"
+    elif case:
+        title = f"Asked for {case[0].lower() + case[1:]}"
+    else:
+        title = case
+    out["plain"] = {"chip": chip, "case": case, "title": title,
+                    "line1": f"{chip} — {case}" if case else chip,
+                    "line2": line2, "fixing": fixing, "rework": rework}
+    return out
+
+
+def shape_many(items: list[dict], role: str | None) -> list[dict]:
+    return [shape_for_user(d, role) for d in items]
+
 
 def _maybe_shadow(cid: str, c: Contract, proposer: str) -> dict:
     """Shadow Mode: a shadow proposer's outcome is RECORDED, never executed.

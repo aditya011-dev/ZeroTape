@@ -36,7 +36,11 @@ from .services import centre as centre_service
 from .services import meets as meets_service
 from .services import briefing as briefing_service
 from .services import mail as mail_service
+from .services import assignments as assignments_service
+from .services import routine as routine_service
 from .services.twin import simulate as twin_simulate
+from .brain import evaluate as brain_lab_evaluate
+from .brain import shadow as brain_lab_shadow
 
 APP_VERSION = "1.6.0-brain-level-up"
 
@@ -277,25 +281,54 @@ def rules_active(x_zt_role: str | None = Header(default=None)):
 # ---------------- contracts ----------------
 @app.get("/contracts")
 def list_contracts(status: str | None = None, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "contracts")
-    return negotiation.list_contracts(status)
+    role = require(x_zt_role, ALL, "contracts")
+    return negotiation.shape_many(negotiation.list_contracts(status), role)
 
 @app.get("/contracts/{cid}")
 def get_contract(cid: str, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "contract detail")
+    role = require(x_zt_role, ALL, "contract detail")
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
-    return c
+    return negotiation.shape_for_user(c, role)
 
 @app.post("/contracts")
 def create_contract(body: ContractIn, x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "create a contract")
+    role = require(x_zt_role, ALL, "create a contract")
     if db.get_control("paused"): raise HTTPException(423, "Swarm is paused")
     rationale = body.rationale
     if body.features_used:
         rationale = f"{rationale} [features_used: {', '.join(body.features_used)}]"
-    return negotiation.run_negotiation(body.proposer, body.action, body.params, rationale,
-                                       body.affected_agents, body.contract_id)
+    out = negotiation.run_negotiation(body.proposer, body.action, body.params, rationale,
+                                      body.affected_agents, body.contract_id)
+    return negotiation.shape_for_user(out, role)
+
+@app.post("/contracts/{cid}/rework")
+def send_rework(cid: str, x_zt_role: str | None = Header(default=None)):
+    """Send the prepared fresh version of a caught proposal (fixing
+    pass). The rework is recomputed from the stored record at send
+    time — never trusted from the client — and runs the full usual
+    negotiation, fairness check included. Only the proposer's own
+    role (or the Dean) may send it."""
+    role = require(x_zt_role, {"dean", "teacher", "mentor", "student", "assistant"},
+                   "send the fixed proposal")
+    c = negotiation.get(cid)
+    if not c: raise HTTPException(404, "contract not found")
+    rework = negotiation.prepare_rework(c)
+    if rework is None:
+        raise HTTPException(409, "There is no prepared fixed version of this "
+                                 "proposal — it needs a fresh proposal written "
+                                 "without the personal information.")
+    agent_for_role = {"dean": "Dean", "teacher": "Mentor", "mentor": "Mentor",
+                      "student": "Student", "assistant": "Assistant"}
+    if role != "dean" and agent_for_role.get(role) != c["proposer"]:
+        raise HTTPException(403, "Only the person who proposed this, or the "
+                                 "Dean, can send the fixed version.")
+    if db.get_control("paused"): raise HTTPException(423, "Swarm is paused")
+    out = negotiation.run_negotiation(c["proposer"], rework["action"],
+                                      rework["params"], rework["rationale"])
+    db.audit_append({"kind": "rework_sent", "from_contract": cid,
+                     "new_contract": out["contract_id"], "by_role": role})
+    return negotiation.shape_for_user(out, role)
 
 @app.post("/contracts/{cid}/decision")
 def decide(cid: str, body: Decision, x_zt_role: str | None = Header(default=None)):
@@ -312,6 +345,7 @@ def decide(cid: str, body: Decision, x_zt_role: str | None = Header(default=None
     receipt = c.get("receipt") or ""
     receipt += f" A person made the final call: {body.by} {decision_words[body.decision]}."
     out = negotiation.update_status(cid, mapping[body.decision], receipt)
+    out = negotiation.shape_for_user(out, x_zt_role)
     db.audit_append({"kind": "human_decision", "contract_id": cid, "decision": body.decision, "by": body.by})
     telemetry.emit("System", "commit" if body.decision == "approve" else "escalate" if body.decision == "escalate" else "reject",
                    f"A person ({body.by}) decided on {cid}: {decision_words[body.decision]}", contract_id=cid)
@@ -342,7 +376,7 @@ def appeal(cid: str, body: Appeal, x_zt_role: str | None = Header(default=None))
     banned = find_banned({"params": c["params"], "rationale": c["rationale"]})
     approvals = sum(1 for v in c["votes"].values() if v == "approve")
     if banned:
-        outcome, new_status, why = "upheld", c["status"], f"The original block stands: it used {', '.join(trait_words(b) for b in banned)}, which the fairness rules never allow."
+        outcome, new_status, why = "upheld", c["status"], f"We checked the whole record again. The proposal used {', '.join(trait_words(b) for b in banned)} — personal background information never belongs in a decision, so this one stays as it is while a fixed version is prepared."
     elif c["status"] == "REJECTED" and not any(o.get("hard_veto") for o in c["objections"]):
         outcome, new_status = "overturned", "ESCALATED"
         why = "The decision to turn this down had no fairness block behind it, so it is overturned and sent to a named human for the final say."
@@ -416,9 +450,10 @@ def directive_promote(did: str, x_zt_role: str | None = Header(default=None)):
 
 @app.get("/contracts/{cid}/receipt")
 def receipt(cid: str, lang: str = "en", x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "contract receipt")
+    role = require(x_zt_role, ALL, "contract receipt")
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
+    c = negotiation.shape_for_user(c, role)
     if lang not in receipt_service.SUPPORTED_LANGS:
         raise HTTPException(400, f"unsupported lang '{lang}'. Supported: {list(receipt_service.SUPPORTED_LANGS)}")
     return receipt_service.build_receipt(c, lang)
@@ -447,6 +482,7 @@ def _student_loads() -> list[dict]:
         weight = min(100.0, sum(d["weight_pct"] for d in in7))
         load = cognitive_load(len(in7), weight, s["grade_drop_pct"])
         out.append({"id": s["id"], "alias": s["alias"], "cohort": s["cohort"], "modules": db.jload(s["modules"], []),
+                    "roll_no": (s["roll_no"] if "roll_no" in s.keys() else None),
                     "email": (s["email"] if "email" in s.keys() else None),
                     "class_id": (s["class_id"] if "class_id" in s.keys() else None),
                     "grade_drop_pct": s["grade_drop_pct"], "deadlines_7d": len(in7), "load": load,
@@ -504,7 +540,8 @@ def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
         if isinstance(params, list):
             return any(_mentions(v) for v in params)
         return params == sid
-    affecting = [c for c in negotiation.list_contracts() if _mentions(c.get("params") or {})]
+    affecting = [negotiation.shape_for_user(c, role)
+                 for c in negotiation.list_contracts() if _mentions(c.get("params") or {})]
     with db.conn() as conn:
         appeal_rows = [dict(r) for r in conn.execute("SELECT * FROM appeals ORDER BY created_at").fetchall()]
         note_rows = [dict(r) for r in conn.execute(
@@ -517,7 +554,7 @@ def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
             "data_used_for_you": (["your deadlines in the next 21 days", "how much each piece of work is worth", "grade trend"]
                                   if not opted else
                                   ["essential records only — you asked not to be counted in non-essential checks, so the workload score and the at-risk list skip you"]),
-            "never_used": BANNED_FEATURES,
+            "never_used": [trait_words(b) for b in BANNED_FEATURES],
             "load": me["load"], "deadlines": me["deadlines"],
             "actions_affecting_you": [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],
                                        "status": c["status"], "receipt": c.get("receipt")} for c in affecting],
@@ -930,8 +967,12 @@ def _norm_state(s: str) -> str:
     for st in TASK_STATES:
         if st.lower() == squashed: return st
     return s
+_TASK_PLAIN = {"Resolved": "Done", "Cancelled": "Closed", "Blocked": "Waiting",
+               "Escalated": "Needs you"}
 def _task_dict(r) -> dict:
-    return {"id": r["id"], "title": r["title"], "type": r["type"], "owner_role": r["owner_role"], "status": r["status"],
+    status = r["status"]
+    return {"id": r["id"], "title": r["title"], "type": r["type"], "owner_role": r["owner_role"], "status": status,
+            "plain_status": _TASK_PLAIN.get(status, "Waiting"),
             "priority": r["priority"], "deadline": r["deadline"], "data": db.jload(r["data"], {}), "created_at": r["created_at"]}
 
 @app.get("/tasks")
@@ -1205,6 +1246,52 @@ def meets_nudge(meet_id: str, x_zt_role: str | None = Header(default=None),
         raise HTTPException(e.status, e.say)
 
 
+def _job_plain(job: dict, viewer_key: str) -> dict:
+    """The one status language on the spine (fixing pass): a plain
+    chip word for THIS viewer, plus what happens next — every open
+    job paired with ZeroTape's move, never a bare dead-end status."""
+    status = job.get("status") or ""
+    mine_owner = job.get("owner_key") == viewer_key
+    other = job.get("counterpart_name") if mine_owner else job.get("owner_name")
+    history = job.get("history") or []
+    last = history[-1] if history else {}
+    problem = last.get("action") == "problem" and status == "WAITING"
+    if status == "DONE" or status == "BOOKED":
+        chip = "Done"
+        nxt = (f"Finished — {other} has the news in their home."
+               if not mine_owner else
+               f"Finished — the news is in your home, and in {other}'s record.")
+    elif status == "DECLINED":
+        chip = "Said no"
+        nxt = "Nothing more needed — the answer is recorded in the proof chain."
+    elif status == "CANCELLED":
+        chip = "Closed"
+        nxt = "Nothing more needed."
+    elif problem and mine_owner:
+        chip = "Needs you"
+        nxt = (f"{other} flagged a problem: \u201c{last.get('words') or ''}\u201d "
+               "It is still on their list — a word from you in the thread "
+               "unblocks it, or it waits for them.")
+    elif problem:
+        chip = "Waiting"
+        nxt = (f"You flagged a problem — {other} has it in their home and "
+               "their ZeroTape is carrying it.")
+    elif status in ("WAITING", "COUNTERED"):
+        if mine_owner:
+            chip = "Waiting"
+            nxt = (f"Waiting for {other}. Your ZeroTape owns this job and "
+                   "will bring their answer back to your home.")
+        else:
+            chip = "Needs you"
+            nxt = ("It is on your list — when it is done, mark it here and "
+                   f"{other} hears it from their own ZeroTape. If something "
+                   "blocks it, flag the problem here and it reaches them.")
+    else:
+        chip = "Waiting"
+        nxt = f"With {other} — anything that needs you will appear in your home."
+    return {"plain_status": chip, "next_line": nxt}
+
+
 @app.get("/jobs")
 def jobs_list(x_zt_role: str | None = Header(default=None),
               x_zt_student_id: str | None = Header(default=None)):
@@ -1215,12 +1302,81 @@ def jobs_list(x_zt_role: str | None = Header(default=None),
     the caller exactly like /meets."""
     role = require(x_zt_role, ALL, "see jobs")
     ident = meets_service.identity_for(role, x_zt_student_id)
-    return {"identity": {"role": ident["role"], "name": ident["name"]},
-            "jobs": meets_service.jobs_for(ident)}
+    jobs = [{**j, **_job_plain(j, ident["key"])}
+            for j in meets_service.jobs_for(ident)]
+    return {"identity": {"role": ident["role"], "name": ident["name"],
+                         "key": ident["key"]},
+            "jobs": jobs}
+
+
+class JobNoteIn(BaseModel):
+    note: str = ""
+
+
+@app.post("/jobs/{job_id}/done")
+def job_done(job_id: str, x_zt_role: str | None = Header(default=None),
+             x_zt_student_id: str | None = Header(default=None)):
+    """The assignee marks an assignment done — the task walks to
+    Resolved and the assigner's callback is written (fixing pass)."""
+    role = require(x_zt_role, ALL, "finish assigned work")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    job = assignments_service.get_job(job_id)
+    if not job or job.get("kind") != "task":
+        raise HTTPException(404, "that assignment is not on the spine")
+    try:
+        out = assignments_service.complete(job["link_id"], ident)
+    except assignments_service.AssignError as e:
+        raise HTTPException(403, str(e))
+    return {**out, **_job_plain(out, ident["key"])}
+
+
+@app.post("/jobs/{job_id}/problem")
+def job_problem(job_id: str, body: JobNoteIn,
+                x_zt_role: str | None = Header(default=None),
+                x_zt_student_id: str | None = Header(default=None)):
+    """The assignee flags a problem back — it reaches the assigner as
+    a callback in their briefing, never as a silent stall."""
+    role = require(x_zt_role, ALL, "flag a problem with assigned work")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    job = assignments_service.get_job(job_id)
+    if not job or job.get("kind") != "task":
+        raise HTTPException(404, "that assignment is not on the spine")
+    try:
+        out = assignments_service.flag_problem(job["link_id"], ident, body.note)
+    except assignments_service.AssignError as e:
+        raise HTTPException(403, str(e))
+    return {**out, **_job_plain(out, ident["key"])}
+
+
+@app.get("/routine")
+def routine_profiles(all: int = 0, x_zt_role: str | None = Header(default=None),
+                     x_zt_student_id: str | None = Header(default=None)):
+    """Routine profiles (fixing pass) — machinery, served for
+    inspection: the Developer view gets every seat's computed
+    profile with `all=1`; anyone else gets only their own. The
+    computation is shown, never hidden: samples, the pattern found
+    (or the honest 'not enough record yet'), the deadline rhythm."""
+    role = require(x_zt_role, ALL, "see routine profiles")
+    if all and role == "developer":
+        profiles = []
+        with db.conn() as c:
+            people = c.execute("SELECT * FROM people ORDER BY role, id").fetchall()
+            students = c.execute("SELECT * FROM students ORDER BY id").fetchall()
+        for p in people:
+            ident = meets_service.identity_for_person(p["id"])
+            if ident:
+                profiles.append(routine_service.profile_for(ident))
+        for s in students:
+            ident = meets_service.identity_for_student(s["id"])
+            if ident:
+                profiles.append(routine_service.profile_for(ident))
+        return {"profiles": profiles}
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    return {"profiles": [routine_service.profile_for(ident)]}
 
 
 @app.get("/briefing")
-def briefing_home(since: str | None = None,
+def briefing_home(since: str | None = None, seen: str | None = None,
                   x_zt_role: str | None = Header(default=None),
                   x_zt_student_id: str | None = Header(default=None)):
     """The while-you-were-away briefing (the brain reference,
@@ -1235,7 +1391,7 @@ def briefing_home(since: str | None = None,
     ident = meets_service.identity_for(role, x_zt_student_id)
     return briefing_service.for_home(ident, role=role,
                                      student_id=x_zt_student_id,
-                                     since=since)
+                                     since=since, seen=seen)
 
 
 @app.post("/centre")
@@ -1538,6 +1694,8 @@ def dashboard(role: str, x_zt_role: str | None = Header(default=None)):
     if role == "controller":
         require(x_zt_role, {"developer"}, "the system controller dashboard")
     contracts = negotiation.list_contracts()
+    if role != "controller":
+        contracts = negotiation.shape_many(contracts, role)
     base = {"role": role, "generated_at": db.now()}
     if role == "dean":
         return {**base, "panels": {"modules": modules("developer"), "open_contracts": [c for c in contracts if c["status"] not in {"COMMITTED", "REJECTED"}],
@@ -1570,7 +1728,7 @@ def dashboard(role: str, x_zt_role: str | None = Header(default=None)):
         return {**base, "panels": {"my_load": (me or {}).get("load"), "my_deadlines": (me or {}).get("deadlines", []),
                 "actions_taken_for_me": mine, "receipts": [{"contract_id": c["contract_id"], "receipt": c["receipt"]} for c in mine],
                 "transparency": {"data_used_about_you": ["your deadlines in the next 21 days", "assessment weights", "grade trend"],
-                                 "never_used": BANNED_FEATURES, "your_student_alias": (me or {}).get("alias"),
+                                 "never_used": [trait_words(b) for b in BANNED_FEATURES], "your_student_alias": (me or {}).get("alias"),
                                  "contact_rule": "ZeroTape writes to you by email and text message. It never calls you."},
                 "collision_warnings": [w for w in collision_radar(x_zt_role)["warnings"] if w["student_id"] == (me or {}).get("id")]}}
     # developer / controller
@@ -1639,3 +1797,40 @@ def brain_shield_run(x_zt_role: str | None = Header(default=None)):
 def learning_digest(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"dean", "assistant", "developer", "teacher", "mentor"}, "the learning digest")
     return learning_service.digest()
+
+
+# ---------------- RL Brain Lab (2026-11-25) ----------------
+# The learned policy's surfaces — Developer view ONLY. The policy
+# itself lives in app/brain/: trained in the twin, reported here,
+# observed in shadow. No endpoint here lets it touch a live decision:
+# the report card is read-only, and a shadow run only records what
+# the policy WOULD have done beside what the rules did.
+
+@app.get("/brain-lab/report-card")
+def brain_lab_report_card(x_zt_role: str | None = Header(default=None)):
+    """The stored Brain Lab Report Card from the last deliberate
+    training run: the learned policy against the rules baseline on
+    held-out twin episodes, reward components separately, fairness
+    slices by course and by role."""
+    require(x_zt_role, {"developer"}, "the Brain Lab report card")
+    return brain_lab_evaluate.load_report_card()
+
+
+@app.get("/brain-lab/shadow")
+def brain_lab_shadow_view(x_zt_role: str | None = Header(default=None)):
+    """Shadow mode, read: the current live situation with both
+    would-be actions (computed, not stored), plus the latest stored
+    shadow observations."""
+    require(x_zt_role, {"developer"}, "the Brain Lab shadow record")
+    return {"current": brain_lab_shadow.preview(),
+            "records": brain_lab_shadow.latest(20)}
+
+
+@app.post("/brain-lab/shadow/run")
+def brain_lab_shadow_run(x_zt_role: str | None = Header(default=None)):
+    """Record ONE shadow observation of the current live situation.
+    Writes only to the shadow store — no job, meet, task or contract
+    is created, moved or answered, and the policy is never trained
+    on what it sees."""
+    require(x_zt_role, {"developer"}, "run a Brain Lab shadow observation")
+    return brain_lab_shadow.run_shadow()

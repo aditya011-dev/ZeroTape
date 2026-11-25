@@ -674,13 +674,14 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
         return briefing_service.check_answer(q, role, student_id, base)
 
     if "veto" in q or "block" in q:
+        from ..core.plain import veto_happened
         vetoed = [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],
                    "status": c["status"],
-                   "reasons": [o["reason"] for o in c["objections"] if o.get("hard_veto")]}
+                   "reasons": [veto_happened(o["reason"]) for o in c["objections"] if o.get("hard_veto")]}
                   for c in _contracts() if any(o.get("hard_veto") for o in c["objections"])]
         return {**base, "intent": "vetoed_contracts", "results": {"vetoed": vetoed},
-                "summary": (f"{len(vetoed)} decision(s) were blocked by the fairness checker before any vote. "
-                            + ("The reason is listed with each decision." if vetoed else "Nothing has been blocked so far."))}
+                "summary": (f"{len(vetoed)} proposal(s) were caught by the fairness rules before any vote. "
+                            + ("We're fixing each one — its case on the Decisions page shows what happened and what happens next." if vetoed else "Nothing has been caught so far."))}
 
     agent_hit = next((a for a in AGENTS if a.lower() in q), None)
     if agent_hit and ("contract" in q or "decision" in q or "propos" in q or "suggest" in q or "show" in q or "list" in q):
@@ -963,6 +964,52 @@ def _student_pack(sid: str) -> tuple[str, list[str]] | None:
     pack = "\n\n".join(text for _label, text in sections)
     return pack, [label for label, _text in sections]
 
+def _your_world_section(role: str, student_id: str | None) -> str:
+    """The caller's OWN world, first in the pack (fixing pass, Scope
+    B): their open jobs on the spine, what needs them, their next
+    deadline and their recent changes — so a free answer speaks
+    about the person asking, not generic department chat. Every line
+    is read from the same record the surfaces show."""
+    from . import briefing as briefing_service
+    from . import meets as meets_service
+    ident = meets_service.identity_for(role, student_id)
+    lines = [f"THE PERSON ASKING: {ident['name']} — role: {role}. "
+             "Questions about 'my' work, 'my' jobs or 'what is waiting' "
+             "mean THIS person's world below; the wider department "
+             "picture follows after it."]
+    try:
+        jobs = [j for j in meets_service.jobs_for(ident)
+                if j.get("status") in ("WAITING", "COUNTERED")]
+        for j in jobs[:6]:
+            side = ("you gave this work" if j.get("owner_key") == ident["key"]
+                    else "this work was given to you")
+            other = (j.get("counterpart_name") if side.startswith("you gave")
+                     else j.get("owner_name"))
+            lines.append(f"- Open job ({j.get('kind')}): \u201c{j.get('title')}\u201d "
+                         f"— {side}; the other side is {other}; "
+                         f"status: {status_word(j.get('status') or '')}.")
+    except Exception:
+        pass
+    try:
+        asks = meets_service.needs_answer_list(ident)
+        if asks:
+            lines.append(f"{len(asks)} meeting ask(s) are waiting for this "
+                         "person's own answer.")
+    except Exception:
+        pass
+    nxt = briefing_service._next_thing_line(role, student_id)
+    if nxt:
+        lines.append("Next deadline in their world:" + nxt)
+    try:
+        events = briefing_service.collect_events(ident, role, student_id)
+        recent = briefing_service._briefing_lines(events[-12:])
+        if events:
+            lines.append("Recent changes in their world: " + " ".join(recent[1:]))
+    except Exception:
+        pass
+    return "YOUR WORLD:\n" + "\n".join(lines)
+
+
 def _resolve_student_id(student_id: str | None) -> str | None:
     if student_id:
         return student_id
@@ -987,6 +1034,11 @@ def _freeform(question: str, role: str, student_id: str | None, base: dict) -> d
     else:
         pack, sources = _staff_pack()
         system = _SYSTEM_STAFF
+    try:
+        pack = _your_world_section(role, student_id) + "\n\n" + pack
+        sources = ["your world"] + list(sources)
+    except Exception:
+        pass
 
     provider = ai_provider.get_provider()
     try:

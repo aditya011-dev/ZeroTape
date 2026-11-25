@@ -11,7 +11,8 @@ from __future__ import annotations
 import io
 from .. import db
 from ..core.plain import (STATUS_TITLES, VOTE_SHORT, VOTE_SHORT_HI,
-                          action_words, action_words_hi, terms_words)
+                          action_words, action_words_hi, date_words,
+                          terms_words)
 
 SUPPORTED_LANGS = ("en", "hi")
 
@@ -26,7 +27,7 @@ _T = {
         "why": "Why",
         "votes": "Votes",
         "no_votes": "No vote was held (see why).",
-        "audit_hash": "Record check code",
+        "audit_hash": "Check code",
         "verify": "Check this receipt",
         "chain_ok": "Record chain checked: intact — nothing has been changed.",
         "chain_bad": "Record chain checked: BROKEN — do not trust this receipt.",
@@ -42,7 +43,7 @@ _T = {
         "why": "कारण",
         "votes": "मत",
         "no_votes": "कोई मतदान नहीं हुआ (कारण देखें)।",
-        "audit_hash": "ऑडिट रिकॉर्ड हैश",
+        "audit_hash": "जाँच कोड",
         "verify": "इस रसीद की पुष्टि करें",
         "chain_ok": "ऑडिट शृंखला सत्यापित: अक्षुण्ण है।",
         "chain_bad": "ऑडिट शृंखला सत्यापित: टूटी हुई है — इस रसीद पर भरोसा न करें।",
@@ -76,17 +77,25 @@ def build_receipt(contract: dict, lang: str = "en") -> dict:
         _ask = action_words(contract["action"])
         what = f"{contract['proposer']} proposed {_ask if _ask.startswith('a ') else 'to ' + _ask}" + (f": {_terms}" if _terms else "")
         action_line = _ask
+    _hard = any(o.get("hard_veto") for o in contract.get("objections") or [])
+    _status_word = _STATUS[lang].get(contract['status'], contract['status'])
+    if _hard and contract['status'] == "REJECTED":
+        _status_word = "Being fixed" if lang == "en" else "ठीक किया जा रहा है"
     why = contract.get("receipt") or contract.get("rationale") or ""
     if why.startswith("Why: "):
         why = why[len("Why: "):]  # the document line below adds its own "Why:" label
     t = _T[lang]
     _vote_map = VOTE_SHORT_HI if lang == "hi" else VOTE_SHORT
     votes_txt = ", ".join(f"{k}: {_vote_map.get(v, v)}" for k, v in votes.items()) if votes else t["no_votes"]
+    _decided_raw = contract.get('updated_at') or contract.get('created_at') or ''
+    _decided = date_words(_decided_raw)
+    if len(str(_decided_raw)) >= 16 and _decided != str(_decided_raw):
+        _decided += f", {str(_decided_raw)[11:16]}"
     lines = [
         f"{t['title']}",
-        f"{t['contract']}: {cid}",
-        f"{t['decided']}: {contract.get('updated_at') or contract.get('created_at') or ''}",
-        f"{t['status']}: {_STATUS[lang].get(contract['status'], contract['status'])}",
+        f"{'Decision' if lang == 'en' else t['contract']}: {what}",
+        f"{t['decided']}: {_decided}",
+        f"{t['status']}: {_status_word}",
         f"{t['proposed_by']}: {contract['proposer']}",
         f"{t['action']}: {action_line}",
         f"{t['why']}: {why}",
@@ -97,13 +106,14 @@ def build_receipt(contract: dict, lang: str = "en") -> dict:
         t["footer"],
     ]
     return {"contract_id": cid, "status": contract["status"], "lang": lang,
+            "plain_status": _status_word,
             "what": what, "why": why, "votes": votes,
             "plain_language_receipt": contract.get("receipt") or "",
             "receipt_text": "\n".join(lines),
             "audit_hash": last["hash"] if last else None,
             "audit_seq": last["seq"] if last else None,
             "audit_records": len(records), "chain_ok": ok, "chain_first_broken_seq": broken,
-            "verify_url": verify_url, "verify_with": "GET /audit/verify or GET /audit/verify/{record_hash}",
+            "verify_url": verify_url, "verify_with": "Open the check link on this receipt, or type the check code into the receipt checker.",
             "qr_payload": f"zerotape://verify/{cid}/{(last['hash'][:12] if last else 'none')}"}
 
 def qr_svg(contract: dict) -> str:

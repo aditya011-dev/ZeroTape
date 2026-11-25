@@ -133,8 +133,17 @@ def test_second_referee_veto_names_second_referee(client, monkeypatch):
                                           "rationale": "Prioritise extensions for students who are going through a difficult emotional phase"},
                       headers=DEAN).json()
     assert out["status"] == "REJECTED"
-    veto = next(o for o in out["objections"] if o.get("hard_veto"))
+    # The RECORD still names the second referee and the trait — read
+    # it back through the developer view, which keeps the raw record.
+    raw = client.get(f"/contracts/{out['contract_id']}", headers=DEV).json()
+    veto = next(o for o in raw["objections"] if o.get("hard_veto"))
     assert "second referee" in veto["reason"] and "mental_health" in veto["reason"]
+    # The Dean's own (user) view never carries that machinery
+    # (fixing pass, 2026-11-25): warm fixing words instead.
+    shaped = next(o for o in out["objections"] if o.get("hard_veto"))
+    assert "second referee" not in shaped["reason"] \
+        and "mental_health" not in shaped["reason"]
+    assert out["plain"]["chip"] == "Being fixed"
     h = client.get("/system/health", headers=DEV).json()
     assert h["services"]["second_referee"] == "gemini" and h["services"]["ai_provider"] == "local_deterministic"
 

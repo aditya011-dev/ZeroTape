@@ -235,9 +235,15 @@ def test_triage_and_check_keep_teacher_mentor_parity(client):
         chk = _answer_of(_centre(client, "is everything okay?", headers=headers, history=[]))
         assert tri["intent"] == "triage" and chk["intent"] == "check"
         seen[name] = (set(tri["results"]["counts"]), chk["results"]["problems"])
-    # Same world, same shape: the two roles are equals everywhere,
-    # the new intents included.
-    assert seen["teacher"] == seen["mentor"]
+    # Parity of ACCESS stands: same intents, same count kinds, both
+    # answered from the record. The problem COUNT is no longer pinned
+    # equal (fixing pass, 2026-11-25, Personal Jarvis law): the check
+    # now sweeps each seat's OWN courses — the teacher seat's world
+    # is the subjects they teach, the mentor's is their class's
+    # subjects — so two different people can honestly see different
+    # numbers of problems. Equal treatment, own world.
+    assert seen["teacher"][0] == seen["mentor"][0]
+    assert seen["teacher"][1] >= 1 and seen["mentor"][1] >= 1
 
 
 # -------------------------------------------------------------------- check

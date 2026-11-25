@@ -133,6 +133,142 @@ def votes_words(votes: dict) -> str:
                      for agent, v in votes.items())
 
 
+import hashlib
+from datetime import date as _date
+
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
+               "July", "August", "September", "October", "November",
+               "December"]
+
+
+def date_words(iso: str | None) -> str:
+    """'2026-11-09' -> '9 November' (year added when it is not this year).
+    Anything unparseable comes back unchanged rather than invented."""
+    if not iso:
+        return ""
+    try:
+        d = _date.fromisoformat(str(iso)[:10])
+    except Exception:
+        return str(iso)
+    out = f"{d.day} {MONTH_NAMES[d.month - 1]}"
+    if d.year != _date.today().year:
+        out += f" {d.year}"
+    return out
+
+
+def pick_variant(person_key: str, kind: str, entity: str, day: str,
+                 variants: list[str]) -> str:
+    """Deterministic phrasing choice (fixing pass, Scope B): a stable
+    hash of (person, kind, entity, day) picks the variant, so the same
+    person does not get the identical sentence for different cases,
+    wording differs across people and days, and tests stay exact.
+    No randomness anywhere at runtime."""
+    if not variants:
+        return ""
+    if len(variants) == 1:
+        return variants[0]
+    h = hashlib.md5(f"{person_key}|{kind}|{entity}|{day}".encode()).hexdigest()
+    return variants[int(h[:8], 16) % len(variants)]
+
+
+# ------------------------------------------------------- a caught case
+# Owner law (2026-11-25): a case the fairness check stops NEVER reads
+# as a cold machine verdict in a user view — no "veto", no "stopped by
+# the safety checker". It reads as ZeroTape actively fixing it, in the
+# first person, with the plain thing that happened and the true next
+# step. The internal record keeps its exact words; only user views
+# are shaped, here.
+
+FIXING_HEADLINES = ["We're fixing this", "ZeroTape is reworking this",
+                    "I'm putting this right"]
+
+PROPOSER_WORDS = {"Dean": "the Dean", "Mentor": "the mentor",
+                  "Student": "the student", "Assistant": "the Dean's assistant",
+                  "Developer": "the developer", "Auditor": "the checker"}
+
+
+def proposer_words(proposer: str | None) -> str:
+    return PROPOSER_WORDS.get(proposer or "", "the person who proposed it")
+
+
+def veto_happened(reason: str | None) -> str:
+    """The one plain human line for what happened in a caught case,
+    from the stored (developer-grade) reason. Names the kind of
+    personal information in everyday words; never the trait code,
+    never the machinery that caught it."""
+    r = (reason or "").lower()
+    for trait, words in TRAIT_WORDS.items():
+        if trait.replace("_", " ") in r or trait in r:
+            return (f"The proposal used {words} — personal background "
+                    "information like that never belongs in a decision.")
+    if "banned" in r or "fairness" in r or "referee" in r or "review" in r:
+        return ("The proposal leaned on personal background information, "
+                "which never belongs in a decision.")
+    return ("Something in the proposal broke the fairness rules every "
+            "decision here has to keep.")
+
+
+def fixing_block(reason: str | None, proposer: str | None,
+                 rework_ready: bool, person_key: str = "",
+                 entity: str = "", day: str = "") -> dict:
+    """The full user-facing shape of a caught case: warm headline,
+    what happened, and the TRUE next step — a prepared fresh proposal
+    when one genuinely exists, otherwise the honest name of whose
+    move it is. Callers must pass rework_ready from a real prepared
+    object, never as decoration (owner's genuineness bar)."""
+    headline = pick_variant(person_key, "fixing", entity, day,
+                            FIXING_HEADLINES)
+    happened = veto_happened(reason)
+    if rework_ready:
+        nxt = ("I have prepared a fresh version of the proposal that "
+               "leaves the personal information out — it is ready to "
+               "send from the case below.")
+    else:
+        nxt = (f"This one needs a fresh proposal from "
+               f"{proposer_words(proposer)}, without the personal "
+               "information in it — I cannot rewrite their words for "
+               "them, so nothing moves until that arrives.")
+    return {"headline": headline, "happened": happened, "next": nxt,
+            "say": f"{headline}. {happened} {nxt}"}
+
+
+def contract_chip(status: str, has_hard_veto: bool = False) -> str:
+    """The one status language (fixing pass, Scope A/C): the chip word
+    a user sees for a case. A caught case is 'Being fixed', never
+    'Stopped' and never a raw enum."""
+    if has_hard_veto:
+        return "Being fixed"
+    return {
+        "COMMITTED": "Approved",
+        "REJECTED": "Said no",
+        "ESCALATED": "Needs you",
+        "ON_HOLD": "Waiting",
+        "SHADOW": "Test only",
+        "PROPOSED": "Waiting",
+        "OBJECTED": "Waiting",
+        "COUNTERED": "Waiting",
+        "VOTING": "Waiting",
+    }.get(status, "Waiting")
+
+
+def student_alias(student_id: str | None) -> str:
+    """The student's display name from the real record ('Student C'),
+    never the raw id. Falls back to 'the student' — an id must not
+    leak into a sentence just because a lookup missed."""
+    if not student_id:
+        return "the student"
+    try:
+        from app import db
+        with db.conn() as c:
+            row = c.execute("SELECT alias FROM students WHERE id=?",
+                            (student_id,)).fetchone()
+        if row and row["alias"]:
+            return row["alias"]
+    except Exception:
+        pass
+    return "the student"
+
+
 def terms_words(action: str, params: dict | None) -> str:
     """Render a params dict as plain phrases — the raw-dict leak killer.
 
@@ -155,7 +291,7 @@ def terms_words(action: str, params: dict | None) -> str:
     if p.get("module") is not None:
         bits.append(f"for {take('module')}")
     if p.get("student") is not None:
-        bits.append(f"for student {take('student')}")
+        bits.append(f"for {student_alias(take('student'))}")
     if p.get("weeks") is not None:
         w = take("weeks")
         bits.append(f"for {w} week{'s' if w != 1 else ''}")

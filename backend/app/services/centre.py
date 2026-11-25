@@ -62,6 +62,7 @@ from . import negotiation as negotiation_service
 from . import rules as rules_service
 from . import policy_compiler
 from . import meets as meets_service
+from . import assignments as assignments_service
 
 ROLE_LABELS = {"student": "Student", "teacher": "Teacher", "mentor": "Mentor",
                "assistant": "Dean's Assistant", "dean": "Dean", "developer": "Developer"}
@@ -73,7 +74,7 @@ AGENT_FOR_ROLE = {"dean": "Dean", "student": "Student", "mentor": "Mentor",
 CONFIRM_ACTIONS = {"move_deadline", "create_deadline", "record_warning",
                    "issue_directive", "set_limit", "answer_directive",
                    "decide_contract", "decide_rule", "ask_person",
-                   "create_meet", "nudge_meet"}
+                   "create_meet", "nudge_meet", "assign_task"}
 
 CATALOGUE_WRITERS = {"dean", "teacher", "mentor", "developer"}
 
@@ -448,6 +449,18 @@ def _authorise(intent: dict, role: str):
         # role. It creates a task on the named person's list, nothing
         # more; the person asked still decides for themselves.
         return
+    if a == "assign_task":
+        # An assignment gives work to a person (fixing pass): the
+        # authority table decides who may — students never assign
+        # staff. The course-level check runs again in _prepare and
+        # again at creation; this is the first, plain refusal.
+        if role == "student":
+            raise _Refuse("Students can ask for help, but assignments are "
+                          "set by staff. What you can do is ask your "
+                          "teacher or your class mentor — say \u201cask "
+                          "the teacher about\u2026\u201d and the ask lands "
+                          "on their list.")
+        return
     # start_extension, create_task, complete_task: open to every role at
     # the endpoint; their scoping lives in resolution (a student extends
     # only themselves, tasks resolve inside the speaker's own world).
@@ -673,6 +686,44 @@ def _m_limit(seg, low, role):
     return {"action": "set_limit", "slots": {"key": key, "value": value}}
 
 
+_ASSIGN_TARGET = re.compile(
+    r"\bassign\s+(?:the\s+|my\s+)?(?:([A-Za-z]{2,4})\s?(\d{3,4})\s+)?"
+    r"(dean's assistant|assistant|dean|teacher|mentor|student)\b", re.I)
+
+
+def _m_assign(seg, low, role):
+    """"assign the CS205 teacher to prepare a support plan by Friday"
+    — a real assignment on the job spine (fixing pass): proposed
+    here, confirmed before anything exists, authority-checked, and
+    owned end-to-end by the assigner's agent. Only the explicit
+    'assign' verb lands here — 'ask the teacher to…' stays the
+    lighter ask_person it has always been."""
+    m = _ASSIGN_TARGET.search(seg)
+    if not m:
+        return None
+    target = m.group(3).lower()
+    if target == "dean's assistant":
+        target = "assistant"
+    module = (m.group(1) + m.group(2)).upper() if m.group(1) else _course(seg)
+    rest = seg[m.end():]
+    title = None
+    tm = re.search(r"\bto\s+(.+)$", rest, re.I)
+    if tm:
+        title = tm.group(1).strip(" .")
+        title = re.sub(r"\s+by\s+(next\s+)?(monday|tuesday|wednesday|"
+                       r"thursday|friday|saturday|sunday|tomorrow|today|"
+                       r"\d{4}-\d{2}-\d{2})\s*$", "", title, flags=re.I).strip(" .")
+    new_date, shift = _date_slot(seg)
+    due = new_date
+    if not due and shift:
+        due = (date.today() + timedelta(days=shift)).isoformat()
+    if not due and "tomorrow" in low:
+        due = (date.today() + timedelta(days=1)).isoformat()
+    return {"action": "assign_task",
+            "slots": {"target_role": target, "module": module,
+                      "title": title, "due_date": due}}
+
+
 def _m_task(seg, low, role):
     if re.search(r"\b(mark|finish|complete|close|done)\b", low) and "task" in low:
         return {"action": "complete_task", "slots": {**_seg_slots(seg, low), "keywords": low}}
@@ -720,7 +771,7 @@ def _m_case_answer(seg, low, role):
 _MATCHERS = [_m_rule_decide, _m_directive_retire, _m_directive_issue,
              _m_challenge, _m_note, _m_feedback_read, _m_ask_person,
              _m_deadline, _m_extension, _m_rule_suggest, _m_course,
-             _m_limit, _m_task, _m_evidence, _m_case_answer]
+             _m_limit, _m_assign, _m_task, _m_evidence, _m_case_answer]
 
 _QUESTION_START = re.compile(
     r"^\s*(who|what|when|where|why|how|which|can|could|do|does|did|is|are|was|were|"
@@ -758,7 +809,7 @@ def _match_segment(seg: str, role: str) -> dict | None:
 _LLM_ACTIONS = {"move_deadline", "record_note", "start_extension",
                 "answer_directive", "suggest_rule", "issue_directive",
                 "challenge_decision", "set_limit", "create_task",
-                "decide_rule", "ask_person"}
+                "decide_rule", "ask_person", "assign_task"}
 
 _LLM_SYSTEM = """You are the understanding step of ZeroTape, a university admin assistant. A person is speaking to ZeroTape in a conversation. If their message is an ORDER to do one of the listed actions, answer with ONLY a JSON object: {"action": <name>, "slots": {...}}. If it is a question, small talk, or you are not sure it is an order, answer with {"action": null}.
 
@@ -774,6 +825,7 @@ Actions and the slots each may carry (use only these slot names):
 - create_task: {title}
 - decide_rule: {approve: true or false}
 - ask_person: {target_role: "dean" | "assistant" | "teacher" | "mentor" | "student" | "developer", topic — what to ask them about, in the speaker's words}
+- assign_task: {title — the work, in the speaker's words, target_role: "dean" | "assistant" | "teacher" | "mentor", module, due_date ("YYYY-MM-DD") if a day was named}
 
 Never invent student ids or course codes: use only ones that appear in the message or in the CONTEXT list. Student ids look like s-003; course codes look like CS201."""
 
@@ -1118,6 +1170,35 @@ def _prepare(intent, role, student_id, context):
                                             s.get("target_role") or "")
         return a, s
 
+    if a == "assign_task":
+        title = (s.get("title") or "").strip()
+        if not title:
+            raise _Clarify("What should they do? Say it like: \u201cassign "
+                           "the CS205 teacher to prepare the quiz answers "
+                           "by Friday\u201d.")
+        s["title"] = title[0].upper() + title[1:]
+        module = s.get("module")
+        # The assigner is the SPEAKER's own seat (no module — the
+        # module resolves the assignee, never the speaker).
+        assigner = meets_service.identity_for(role, student_id)
+        assignee = meets_service.identity_for(
+            s.get("target_role") or "teacher", None, module)
+        if assigner["key"] == assignee["key"]:
+            raise _Refuse("That assignment would go to your own seat — "
+                          "work is assigned to another person. Name who "
+                          "should do it and I will set it up.")
+        ok, reason = assignments_service.authority(assigner, module)
+        if not ok:
+            raise _Refuse(reason)
+        s["assigner_identity"] = assigner
+        s["assignee_identity"] = assignee
+        s["assignee_label"] = meets_service.short_label(
+            {"target_role": assignee["role"], "target_name": assignee["name"],
+             "module": module, "course_name": s.get("course_name")}, "target")
+        s["clash"] = assignments_service.clash_picture(
+            assignee, s.get("due_date"))
+        return a, s
+
     if a == "create_meet":
         # The identities are resolved HERE, at the moment of the yes,
         # from the speaker's own seat and the ask's target — the
@@ -1242,6 +1323,16 @@ def _confirm_say(action: str, s: dict) -> str:
         return (f"Put this ask to the {s['target_label']}? It goes on their task "
                 f"list here in ZeroTape: \u201c{s['draft']}\u201d Inside the system, "
                 "they will see it with their work.")
+    if action == "assign_task":
+        label = s.get("assignee_label") or "the person"
+        where = f" for {s['module']}" if s.get("module") and \
+            s["module"] not in (s.get("title") or "") else ""
+        due = f", due {_dw(s['due_date'])}" if s.get("due_date") else ""
+        clash = f" {s['clash']}" if s.get("clash") else ""
+        return (f"Put this work on {label}'s list: \u201c{s['title']}\u201d"
+                f"{where}{due}? It lands in their own ZeroTape home, your "
+                "ZeroTape owns the follow-up, and their answer — done, or "
+                f"a problem flagged — comes back here.{clash}")
     if action == "create_meet":
         tident = s.get("target_identity") or {}
         label = s.get("target_label") or meets_service.short_label(
@@ -1480,6 +1571,25 @@ def _exec(action: str, s: dict, role: str, student_id: str | None):
         return (f"Done — your ask is on the {s['target_label']}'s task list "
                 f"here in ZeroTape: \u201c{s['draft']}\u201d They will see it "
                 "with their other work.", "tasks")
+
+    if action == "assign_task":
+        # The assigner is re-resolved from the person confirming, here
+        # at execution — never trusted from the stored proposal — and
+        # assignments.assign checks the authority table once more.
+        assigner = meets_service.identity_for(role, student_id)
+        try:
+            out = assignments_service.assign(
+                assigner=assigner,
+                assignee=s["assignee_identity"], title=s["title"],
+                module=s.get("module"), due_iso=s.get("due_date"))
+        except assignments_service.AssignError as e:
+            raise _Fail(str(e))
+        name = s["assignee_identity"]["name"]
+        return (f"Done — \u201c{s['title']}\u201d is on {name}'s list now, "
+                "in their own ZeroTape home. Your ZeroTape owns the "
+                "follow-up: when the work is done, or if something "
+                "blocks it, the news comes back to your home here. "
+                "It is written in the proof chain.", "tasks")
 
     if action == "create_meet":
         # The real booking flow (beta.30): the ask becomes a meet

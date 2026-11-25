@@ -165,7 +165,12 @@ def test_ask_intents(client):
     _committed(client); _vetoed(client)
     a = client.post("/ask", json={"question": "Which contracts did the Auditor veto and why?"}, headers=DEAN).json()
     assert a["intent"] == "vetoed_contracts" and len(a["results"]["vetoed"]) == 1
-    assert "mental_health" in a["results"]["vetoed"][0]["reasons"][0]
+    # Fixing pass (2026-11-25): a user-facing answer names the kind of
+    # personal information in plain words — never the trait code. The
+    # stored record keeps the exact reason (developer view); this
+    # assertion previously pinned the leak itself.
+    assert "mental health" in a["results"]["vetoed"][0]["reasons"][0]
+    assert "mental_health" not in a["results"]["vetoed"][0]["reasons"][0]
     a = client.post("/ask", json={"question": "How many contracts are committed?"}, headers=DEAN).json()
     assert a["intent"] == "contract_counts" and a["results"]["counts_by_status"].get("COMMITTED", 0) >= 1
     a = client.post("/ask", json={"question": "Who is at risk?"}, headers=DEAN).json()
@@ -259,7 +264,10 @@ def test_transparency_rbac_and_opt_out(client):
     # Truth fix (beta.22, B5): the owner's standing rule (2026-11-05) is
     # email AND text, never calls — the old "email only" wording was
     # stale and is gone.
-    assert "mental_health" in t["never_used"] and "email and text message" in t["contact_rule"]
+    # Fixing pass (2026-11-25): the never-use list is named in plain
+    # words in a student payload, never as trait codes.
+    assert "mental health" in t["never_used"] and "mental_health" not in t["never_used"] \
+        and "email and text message" in t["contact_rule"]
     assert "never calls" in t["contact_rule"]
     # a student may not read another student's record (explicit identity header)
     assert client.get("/students/s-003/transparency",

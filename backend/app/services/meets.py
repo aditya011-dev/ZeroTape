@@ -448,6 +448,10 @@ def clash_note(meet: dict) -> str | None:
 
 def _for_viewer(meet: dict, identity: dict) -> dict:
     out = dict(meet)
+    if identity.get("role") != "developer":
+        # The receipt fragment is a check code for the proof chain,
+        # not something a person reads in their home (fixing pass).
+        out.pop("receipt_id", None)
     out["side"] = ("requester" if meet["requester_key"] == identity["key"]
                    else "target")
     out["needs_my_answer"] = needs_answer(meet, identity)

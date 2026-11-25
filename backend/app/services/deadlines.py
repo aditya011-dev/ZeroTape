@@ -123,7 +123,10 @@ def apply_extension_shift(contract: dict) -> dict | None:
     db.audit_append({"kind": "extension_applied", "contract_id": cid, "deadline_id": target["id"],
                      "student_id": student, "module": module, "days": days,
                      "old_due_date": old, "new_due_date": new})
+    from ..core.plain import date_words, student_alias
     telemetry.emit("System", "commit",
-                   f"An approved decision moved a deadline: {target['title']} for {student} "
-                   f"in {module} — was due {old}, now due {new}", contract_id=cid)
+                   f"An approved decision moved a deadline: {target['title']} for "
+                   f"{student_alias(student)} in {module} — was due "
+                   f"{date_words(old)}, now due {date_words(new)}",
+                   contract_id=cid)
     return {"deadline_id": target["id"], "old_due_date": old, "new_due_date": new, "days": days}

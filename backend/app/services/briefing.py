@@ -34,10 +34,12 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from .. import db
+from ..core.plain import pick_variant, status_word
 from . import ask as ask_service
 from . import directives as directives_service
 from . import meets as meets_service
 from . import rules as rules_service
+from . import routine as routine_service
 
 WINDOW_DAYS = 7
 SETTLED = ("COMMITTED", "REJECTED", "ESCALATED")
@@ -46,6 +48,11 @@ STAFF_ROLES = {"dean", "assistant", "teacher", "mentor", "developer"}
 _MEET_KINDS = {"created": "meet_asked", "accepted": "meet_booked",
                "countered": "meet_countered", "declined": "meet_declined",
                "nudged": "meet_nudged"}
+# Assignment jobs on the same spine (fixing pass): the assigner's
+# callback and the assignee's news travel the same history.
+_TASK_KINDS = {"assigned": "task_assigned", "done": "task_done",
+               "problem": "task_problem"}
+_EVENT_KINDS = {**_MEET_KINDS, **_TASK_KINDS}
 
 
 def _parse_ts(value: str | None) -> datetime | None:
@@ -88,7 +95,7 @@ def collect_events(identity: dict, role: str,
             for ev in job.get("history") or []:
                 if ev.get("actor_key") == identity["key"]:
                     continue  # their own move is not news to them
-                kind = _MEET_KINDS.get(ev.get("action"))
+                kind = _EVENT_KINDS.get(ev.get("action"))
                 if not kind or not ev.get("ts"):
                     continue
                 events.append({"key": f"job:{job['id']}:{ev['action']}:{ev['ts']}",
@@ -100,8 +107,8 @@ def collect_events(identity: dict, role: str,
     sid = ask_service._resolve_student_id(student_id) if role == "student" else None
     try:
         with db.conn() as c:
-            rows = c.execute("SELECT contract_id, status, params, updated_at "
-                             "FROM contracts").fetchall()
+            rows = c.execute("SELECT contract_id, status, params, objections, "
+                             "updated_at FROM contracts").fetchall()
         for r in rows:
             if r["status"] not in SETTLED or not r["updated_at"]:
                 continue
@@ -109,9 +116,15 @@ def collect_events(identity: dict, role: str,
                     not sid or not ask_service._mentions(
                         db.jload(r["params"], {}), sid)):
                 continue
-            events.append({"key": f"contract:{r['contract_id']}:{r['status']}:{r['updated_at']}",
+            objections = db.jload(r["objections"], [])
+            hard = any(o.get("hard_veto") for o in objections
+                       if isinstance(o, dict))
+            from ..core.plain import contract_chip
+            events.append({"key": f"contract:{r['contract_id']}:{status_word(r['status'])}:{r['updated_at']}",
                            "ts": r["updated_at"], "kind": "decision",
-                           "status": r["status"]})
+                           "status": r["status"],
+                           "status_word": contract_chip(
+                               r["status"], has_hard_veto=hard)})
     except Exception:
         pass
 
@@ -156,13 +169,19 @@ def _briefing_lines(events: list[dict]) -> list[str]:
     ds = by_kind.get("decision", [])
     if ds:
         approved = len([e for e in ds if e["status"] == "COMMITTED"])
-        down = len([e for e in ds if e["status"] == "REJECTED"])
+        # A fairness-caught case is not "turned down" — it is being
+        # fixed (owner correction, 2026-11-25). The event's
+        # status_word already carries the distinction.
+        fixing = len([e for e in ds if e.get("status_word") == "Being fixed"])
+        down = len([e for e in ds if e["status"] == "REJECTED"]) - fixing
         sent = len([e for e in ds if e["status"] == "ESCALATED"])
         bits = []
         if approved:
             bits.append(f"{approved} approved")
         if down:
             bits.append(f"{down} turned down")
+        if fixing:
+            bits.append(f"{fixing} being fixed")
         if sent:
             bits.append(f"{sent} sent to a person")
         lines.append(f"{len(ds)} {_plural(len(ds), 'decision')} settled"
@@ -188,6 +207,16 @@ def _briefing_lines(events: list[dict]) -> list[str]:
     n = len(by_kind.get("deadline", []))
     if n:
         lines.append(f"{n} {_plural(n, 'deadline')} set or moved.")
+    n = len(by_kind.get("task_assigned", []))
+    if n:
+        lines.append(f"{n} new {_plural(n, 'assignment')} landed on your list.")
+    n = len(by_kind.get("task_done", []))
+    if n:
+        lines.append(f"{n} {_plural(n, 'piece')} of assigned work finished.")
+    n = len(by_kind.get("task_problem", []))
+    if n:
+        lines.append(f"{n} {_plural(n, 'piece')} of assigned work is blocked — "
+                     "the note is with the job on the Tasks page.")
     return lines
 
 
@@ -228,8 +257,11 @@ def recommendation_for(identity: dict, role: str,
         try:
             with db.conn() as c:
                 rows = c.execute("SELECT id, fail_rate, threshold FROM modules").fetchall()
+            world = routine_service.world_modules(identity)
             worst = None
             for r in rows:
+                if world is not None and r["id"] not in world:
+                    continue  # their own Jarvis speaks of their own courses
                 over = (r["fail_rate"] or 0) - (r["threshold"] or 0)
                 if over > 0 and (worst is None or over > worst[0]):
                     worst = (over, r)
@@ -243,6 +275,10 @@ def recommendation_for(identity: dict, role: str,
             pass
     sid = ask_service._resolve_student_id(student_id) if role == "student" else None
     future = ask_service._future_deadlines(sid)
+    if role != "student":
+        world = routine_service.world_modules(identity)
+        if world is not None:
+            future = [d for d in future if d.get("module") in world]
     by_student: dict[str, list[dict]] = {}
     for d in future:
         by_student.setdefault(d["student_id"], []).append(d)
@@ -260,28 +296,112 @@ def recommendation_for(identity: dict, role: str,
                         "has two deadlines within two days of each other.")
     if future:
         d = future[0]
-        return (f"{prefix}keep an eye on the next deadline — "
-                f"“{d['title']}” ({d['module']}), "
-                f"{ask_service._dw(d['due_date'])}.")
+        variants = [
+            (f"{prefix}keep an eye on the next deadline — "
+             f"“{d['title']}” ({d['module']}), "
+             f"{ask_service._dw(d['due_date'])}."),
+            (f"{prefix}the next thing landing is “{d['title']}” "
+             f"({d['module']}), {ask_service._dw(d['due_date'])} — "
+             "it is the closest date in your world."),
+        ]
+        return pick_variant(identity.get("key") or role, "recommend_next",
+                            d.get("id") or d["title"],
+                            date.today().isoformat(), variants)
     return None
 
 
+def picture_for(identity: dict, role: str,
+                student_id: str | None) -> dict:
+    """The whole picture in three real counts (fixing pass, Scope C):
+    what needs this person, what is waiting on other people, what
+    finished today — role-scoped, from the record, so every surface's
+    empty state can say the same true sentence."""
+    needs = 0
+    try:
+        needs += len(meets_service.needs_answer_list(identity))
+    except Exception:
+        pass
+    if role in STAFF_ROLES:
+        try:
+            needs += len(directives_service.list_directives(for_role=role))
+        except Exception:
+            pass
+    waiting = 0
+    done_today = 0
+    today = date.today().isoformat()
+    try:
+        for job in meets_service.jobs_for(identity):
+            if job.get("owner_key") == identity["key"] and \
+                    job.get("status") in ("WAITING", "COUNTERED"):
+                waiting += 1
+            if job.get("kind") == "task" and \
+                    job.get("counterpart_key") == identity["key"] and \
+                    job.get("status") == "WAITING":
+                needs += 1  # assigned work waiting on this person
+            if job.get("status") in ("DONE", "BOOKED") and \
+                    str(job.get("updated_at") or "")[:10] == today:
+                done_today += 1
+    except Exception:
+        pass
+    sid = ask_service._resolve_student_id(student_id) if role == "student" else None
+    try:
+        with db.conn() as c:
+            rows = c.execute("SELECT status, params, updated_at FROM contracts "
+                             "WHERE status IN ('COMMITTED','REJECTED')").fetchall()
+        for r in rows:
+            if str(r["updated_at"] or "")[:10] != today:
+                continue
+            if role == "student" and (
+                    not sid or not ask_service._mentions(
+                        db.jload(r["params"], {}), sid)):
+                continue
+            done_today += 1
+    except Exception:
+        pass
+    return {"needs_you": needs, "waiting": waiting, "done_today": done_today}
+
+
 def for_home(identity: dict, role: str, student_id: str | None,
-             since: str | None = None) -> dict:
+             since: str | None = None, seen: str | None = None) -> dict:
     """The while-you-were-away briefing for one home: the recorded
     changes since the surface's last-seen point, in numbers, plus at
     most one recommendation line. Silent — an empty event list —
-    when nothing changed, so the surface shows nothing at all."""
+    when nothing changed, so the surface shows nothing at all.
+    Fixing pass additions: the three-count picture, the person's own
+    world (their courses), the time of day, a routine line when the
+    record supports one, and any spontaneous check-ins whose
+    occasion keys the surface has not already shown (`seen`)."""
     floor = _floor(since)
     events = [e for e in collect_events(identity, role, student_id)
               if (_parse_ts(e["ts"]) or floor) > floor]
+    seen_keys = {k.strip() for k in (seen or "").split(",") if k.strip()}
     out = {"identity": {"role": identity["role"], "name": identity["name"]},
            "events": [{"key": e["key"], "ts": e["ts"], "kind": e["kind"]}
                       for e in events],
-           "lines": [], "recommendation": None, "newest": None}
+           "lines": [], "recommendation": None, "newest": None,
+           "picture": picture_for(identity, role, student_id),
+           "own_modules": routine_service.world_modules(identity),
+           "daypart": routine_service.time_of_day(),
+           "checkins": routine_service.checkins_for(
+               identity, role, student_id, seen_keys)}
     if not events:
         return out
     out["lines"] = _briefing_lines(events)
+    # Routine-aware shaping: a heavy day tomorrow is named before it
+    # arrives — only when the deadline rhythm of their own world
+    # actually shows one.
+    try:
+        profile = routine_service.profile_for(identity)
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        heavy = next((d for d in profile["heavy_days"]
+                      if d["date"] == tomorrow), None)
+        if heavy:
+            world = "your classes" if role != "student" else "your work"
+            out["lines"].append(
+                f"Tomorrow is a heavy day for {world} — {heavy['count']} "
+                f"deadlines land on {heavy['weekday']}.")
+    except Exception:
+        pass
     out["recommendation"] = recommendation_for(identity, role, student_id)
     out["newest"] = events[-1]["ts"]
     return out
@@ -292,6 +412,14 @@ def for_home(identity: dict, role: str, student_id: str | None,
 def _next_thing_line(role: str, student_id: str | None) -> str:
     sid = ask_service._resolve_student_id(student_id) if role == "student" else None
     future = ask_service._future_deadlines(sid)
+    if role != "student" and future:
+        try:
+            world = routine_service.world_modules(
+                meets_service.identity_for(role, student_id))
+        except Exception:
+            world = None
+        if world is not None:
+            future = [d for d in future if d.get("module") in world]
     if not future:
         return ""
     d = future[0]
@@ -417,15 +545,19 @@ def check_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
             with db.conn() as c:
                 rows = c.execute("SELECT id, fail_rate, threshold FROM modules "
                                  "ORDER BY fail_rate DESC").fetchall()
+            world = routine_service.world_modules(identity)
             over = [r for r in rows
-                    if (r["fail_rate"] or 0) > (r["threshold"] or 0)]
+                    if (r["fail_rate"] or 0) > (r["threshold"] or 0)
+                    and (world is None or r["id"] in world)]
             for r in over[:3]:
                 out = round((r["fail_rate"] or 0) * 100)
                 line = round((r["threshold"] or 0) * 100)
                 problems.append(f"{r['id']} is past its failing line — "
                                 f"{out} out of 100 students are failing "
                                 f"it (the line is {line}).")
-            checked.append("every course against its failing line")
+            checked.append("your courses against their failing lines"
+                           if world is not None else
+                           "every course against its failing line")
         except Exception:
             pass
 

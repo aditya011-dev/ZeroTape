@@ -158,6 +158,13 @@ CREATE TABLE IF NOT EXISTS agent_jobs(id TEXT PRIMARY KEY, kind TEXT,
   counterpart_key TEXT, counterpart_role TEXT, counterpart_id TEXT,
   counterpart_name TEXT, status TEXT, link_id TEXT, history TEXT,
   created_at TEXT, updated_at TEXT);
+-- RL Brain Lab (2026-11-25) — the shadow observer's own store: one
+-- row per observed live situation, the rules baseline's action and
+-- the learned policy's would-be action beside it. Shadow writes
+-- ONLY here; it never moves a job, meet, task or contract.
+CREATE TABLE IF NOT EXISTS brain_shadow(id TEXT PRIMARY KEY, ts TEXT,
+  situation TEXT, features TEXT, baseline_action TEXT,
+  policy_action TEXT, agree INTEGER, policy_version TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -185,6 +192,10 @@ def init_db():
         student_cols = {r["name"] for r in c.execute("PRAGMA table_info(students)")}
         if "class_id" not in student_cols:
             c.execute("ALTER TABLE students ADD COLUMN class_id TEXT")
+        # Demo class pack (2026-11-25) — a student's university roll
+        # number, shown on their own seat where a dataset carries it.
+        if "roll_no" not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN roll_no TEXT")
         proposal_cols = {r["name"] for r in c.execute("PRAGMA table_info(rule_proposals)")}
         for col in ("scope", "module"):
             if col not in proposal_cols:
@@ -216,7 +227,7 @@ def reset_db():
         for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
                   "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives",
                   "departments","classes","people","subject_teachers","department_policy","student_notes",
-                  "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs"]:
+                  "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs","brain_shadow"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a

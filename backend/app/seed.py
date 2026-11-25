@@ -1,8 +1,14 @@
 """Synthetic seed data — aliases only, no real people. Seeded on startup if
 the students table is empty. Deadline dates are relative to seed day so the
-collision radar always has a live next-21-days picture."""
+collision radar always has a live next-21-days picture.
+
+Dataset switch (2026-11-25): with ZT_DATASET=demo-class in the
+environment at seed time, the demo class dataset (app/demo_seed.py —
+the owner's York-batch Semester 1 class shape, generated demo data)
+is planted instead. The default below is the dataset the test suite
+pins; the switch is read once, here, at seed time only."""
 from __future__ import annotations
-import uuid
+import os, uuid
 from datetime import date, timedelta
 from . import db
 from .services import evidence as ev
@@ -45,6 +51,10 @@ def seed_if_empty():
     with db.conn() as c:
         if c.execute("SELECT COUNT(*) n FROM students").fetchone()["n"]:
             return False
+    if os.environ.get("ZT_DATASET") == "demo-class":
+        from . import demo_seed
+        return demo_seed.seed_demo_class()
+    with db.conn() as c:
         c.executemany("INSERT INTO modules(id,name,fail_rate,threshold,students,cohort) VALUES(?,?,?,?,?,?)", MODULES)
         for sid, alias, cohort, drop, mods in STUDENTS:
             c.execute("INSERT INTO students(id,alias,cohort,grade_drop_pct,modules) VALUES(?,?,?,?,?)", (sid, alias, cohort, drop, db.jdump(mods)))
