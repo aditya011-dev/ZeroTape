@@ -174,6 +174,29 @@ CREATE TABLE IF NOT EXISTS brain_shadow(id TEXT PRIMARY KEY, ts TEXT,
 CREATE TABLE IF NOT EXISTS watcher_settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS watcher_log(id TEXT PRIMARY KEY,
   dedupe_key TEXT UNIQUE, kind TEXT, detail TEXT, created_at TEXT);
+-- Real ecosystem pack (2026-11-27) — sign-in, role keys, claims,
+-- consent. A `users` row is one Google sign-in (the Gmail IS the
+-- person's address — the address-book law). A person gains a part
+-- only through a role key: single-use, hashed at rest, born tied to
+-- a role and a department, dead on first use. The main door is a
+-- CLAIM (the owner's amendment, 2026-11-27): the person names their
+-- part, ZeroTape checks the record, and anything it cannot confirm
+-- becomes an approval job for a person who can — nothing is ever
+-- granted silently. Consent is captured once, at first sign-in.
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, email TEXT UNIQUE,
+  name TEXT, picture TEXT, created_at TEXT, last_seen_at TEXT);
+CREATE TABLE IF NOT EXISTS role_keys(id TEXT PRIMARY KEY, key_hash TEXT,
+  roles TEXT, department_id TEXT, class_id TEXT, scope TEXT,
+  issued_by TEXT, issued_by_user_id TEXT, claimant_user_id TEXT,
+  person_id TEXT, student_id TEXT, status TEXT, created_at TEXT,
+  expires_at TEXT, used_at TEXT, used_by_user_id TEXT);
+CREATE TABLE IF NOT EXISTS role_claims(id TEXT PRIMARY KEY, user_id TEXT,
+  email TEXT, name TEXT, claimed_role TEXT, department_id TEXT,
+  class_id TEXT, status TEXT, matched_kind TEXT, matched_id TEXT,
+  approver_role TEXT, approver_id TEXT, job_id TEXT, key_id TEXT,
+  note TEXT, created_at TEXT, decided_at TEXT);
+CREATE TABLE IF NOT EXISTS contact_prefs(user_id TEXT PRIMARY KEY,
+  person_key TEXT, channels TEXT, note TEXT, created_at TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -230,6 +253,17 @@ def init_db():
         outbox_cols = {r["name"] for r in c.execute("PRAGMA table_info(mail_outbox)")}
         if "sent_to" not in outbox_cols:
             c.execute("ALTER TABLE mail_outbox ADD COLUMN sent_to TEXT")
+        # Real ecosystem pack (2026-11-27) — additive columns the same
+        # way: a person or student gains the Google account bound to
+        # them at key redemption (user_id), and a person gains an
+        # explicit parts list when the Dean grows their part (roles,
+        # a JSON list — teacher + mentor on one person).
+        if "user_id" not in people_cols:
+            c.execute("ALTER TABLE people ADD COLUMN user_id TEXT")
+        if "roles" not in people_cols:
+            c.execute("ALTER TABLE people ADD COLUMN roles TEXT")
+        if "user_id" not in student_cols:
+            c.execute("ALTER TABLE students ADD COLUMN user_id TEXT")
 
 def reset_db():
     with conn() as c:
@@ -237,7 +271,7 @@ def reset_db():
                   "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives",
                   "departments","classes","people","subject_teachers","department_policy","student_notes",
                   "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs","brain_shadow",
-                  "watcher_settings","watcher_log"]:
+                  "watcher_settings","watcher_log","users","role_keys","role_claims","contact_prefs"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a

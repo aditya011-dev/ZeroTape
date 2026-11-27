@@ -96,6 +96,20 @@ def _student_row(student_id: str) -> dict | None:
     return dict(r) if r else None
 
 
+def user_key(user_id: str) -> str:
+    """A signed-in person's mailbox key before any part is bound to
+    them (real ecosystem, 2026-11-27): the claim flow writes to the
+    sign-in itself, so the key a role key is delivered to always
+    exists — the Gmail they signed in with is the address."""
+    return f"user:{user_id}"
+
+
+def _user_row(user_id: str) -> dict | None:
+    with db.conn() as c:
+        r = c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+    return dict(r) if r else None
+
+
 def role_of(key: str) -> str | None:
     if key.startswith("student:"):
         return "student"
@@ -112,6 +126,9 @@ def display_name(key: str) -> str:
     if key.startswith("person:"):
         row = _person_row(key.split(":", 1)[1])
         return row["name"] if row else "A member of staff"
+    if key.startswith("user:"):
+        row = _user_row(key.split(":", 1)[1])
+        return row["name"] if row else "A new sign-in"
     return "ZeroTape"
 
 
@@ -154,15 +171,29 @@ def email_of(key: str) -> str | None:
     """The person's real email address, or None when none is written
     down yet. Addresses live on the person/student record (Department
     Setup) — mail to a person with no address is held, never guessed."""
+    part = key.split(":", 1)[1] if ":" in key else ""
     with db.conn() as c:
         if key.startswith("student:"):
-            r = c.execute("SELECT email FROM students WHERE id=?",
-                          (key.split(":", 1)[1],)).fetchone()
+            r = (c.execute("SELECT email FROM students WHERE id=?",
+                           (part,)).fetchone()
+                 or c.execute("SELECT email FROM students WHERE user_id=?",
+                              (part,)).fetchone())
         elif key.startswith("person:"):
-            r = c.execute("SELECT email FROM people WHERE id=?",
-                          (key.split(":", 1)[1],)).fetchone()
+            r = (c.execute("SELECT email FROM people WHERE id=?",
+                           (part,)).fetchone()
+                 or c.execute("SELECT email FROM people WHERE user_id=?",
+                              (part,)).fetchone())
+        elif key.startswith("user:"):
+            r = c.execute("SELECT email FROM users WHERE id=?",
+                          (part,)).fetchone()
         else:
             return None
+        if (not r or not (r["email"] or "").strip()) and part:
+            # A signed-in person whose record is not bound yet (a
+            # claim waiting on its key): the key itself carries
+            # their account id, and the sign-in Gmail is the address.
+            r = c.execute("SELECT email FROM users WHERE id=?",
+                          (part,)).fetchone() or r
     addr = (r["email"] or "").strip() if r else ""
     return addr or None
 
@@ -182,6 +213,10 @@ def key_for_email(address: str | None) -> str | None:
                       (addr,)).fetchone()
         if r:
             return student_key(r["id"])
+        r = c.execute("SELECT id FROM users WHERE lower(email)=?",
+                      (addr,)).fetchone()
+        if r:
+            return user_key(r["id"])
     return None
 
 
@@ -193,6 +228,8 @@ def all_addresses() -> dict[str, str]:
             out[r["email"].strip().lower()] = person_key(r["id"])
         for r in c.execute("SELECT id, email FROM students WHERE email IS NOT NULL AND email<>''").fetchall():
             out.setdefault(r["email"].strip().lower(), student_key(r["id"]))
+        for r in c.execute("SELECT id, email FROM users WHERE email IS NOT NULL AND email<>''").fetchall():
+            out.setdefault(r["email"].strip().lower(), user_key(r["id"]))
     return out
 
 
@@ -463,6 +500,18 @@ def _sent_today(key: str, today: str) -> int:
     return r["n"]
 
 
+def _consent_channels(key: str) -> list | None:
+    """The channels a person agreed to at first sign-in (the real
+    ecosystem's one-time consent), or None when no consent is on
+    record for them — no row means this gate does not speak."""
+    with db.conn() as c:
+        r = c.execute("SELECT channels FROM contact_prefs WHERE person_key=?",
+                      (key,)).fetchone()
+    if not r:
+        return None
+    return db.jload(r["channels"], []) or []
+
+
 def check_delivery(key: str, initiated: bool = True,
                    now_utc: datetime | None = None) -> tuple[bool, str | None]:
     """The tray checks, in order: the kill switch, the person's own
@@ -477,6 +526,11 @@ def check_delivery(key: str, initiated: bool = True,
     if key in opted_out_keys():
         return False, (f"{display_name(key)} has asked ZeroTape not to "
                        "write to them, so this waits.")
+    consent = _consent_channels(key)
+    if consent is not None and "mail" not in consent:
+        return False, (f"{display_name(key)} chose not to be reached "
+                       "by email when they first signed in, so this "
+                       "waits.")
     start, end = int(raw["quiet_start"]), int(raw["quiet_end"])
     if _in_quiet_hours(now_utc, start, end):
         return False, (f"It is inside the quiet hours ({_hour_words(start)} "
@@ -980,6 +1034,8 @@ def _floor_subject(purpose: str, facts: dict) -> str:
         return f"{facts.get('module', 'A course')} needs your eye"
     if purpose == "evidence_flag":
         return "Some work needs a person's eye"
+    if purpose == "role_key_delivery":
+        return "Your ZeroTape key"
     return "A message from ZeroTape"
 
 
@@ -1140,6 +1196,43 @@ def compose_and_send(key: str, purpose: str, about: str,
                       (subject, thread["id"]))
     msg = _add_message(thread["id"], "out", "zerotape", subject, body,
                        facts, writer, GMAIL_TRANSPORT)
+    out = _dispatch(thread["id"], msg["id"], key, purpose, initiated=True)
+    return {"thread_id": thread["id"], "message_id": msg["id"], **out}
+
+
+def deliver_role_key(key: str, *, key_id: str, key_text: str,
+                     first_name: str, role_words: str, scope_words: str,
+                     expires_words: str) -> dict:
+    """Send a person their role key (real ecosystem, 2026-11-27).
+
+    This letter is composed HERE, word for word, and never by the
+    writing provider: the key must arrive exactly as it was
+    generated, character for character, or it will not work. It
+    still travels through the tray like every other letter — kill
+    switch, opt-out, quiet hours and the daily cap all apply — and
+    the outbox row says plainly where it went or why it waits."""
+    purpose = "role_key_delivery"
+    facts = {"key_id": key_id, "role_words": role_words,
+             "scope_words": scope_words, "expires_words": expires_words}
+    subject = _floor_subject(purpose, facts)
+    hello = f"Hello {first_name}," if first_name else "Hello,"
+    body = (
+        f"{hello}\n\n{_IDENTITY}\n\n"
+        f"Your key is ready. It gives you the part of {role_words} "
+        f"in {scope_words}. After you sign in to ZeroTape, choose "
+        "\"I have a key\" and type the key exactly as it stands "
+        "here:\n\n"
+        f"    {key_text}\n\n"
+        "The key works once, for your sign-in only, and it stops "
+        f"working {expires_words}. Nothing about your part is live "
+        "until you enter it.\n\n"
+        "If you did not ask for this key, you can ignore this "
+        "letter — nothing has been opened for anyone, and the key "
+        "will simply run out.")
+    thread = _get_or_create_thread(key, purpose, f"role-key:{key_id}",
+                                   subject)
+    msg = _add_message(thread["id"], "out", "zerotape", subject, body,
+                       facts, "floor", GMAIL_TRANSPORT)
     out = _dispatch(thread["id"], msg["id"], key, purpose, initiated=True)
     return {"thread_id": thread["id"], "message_id": msg["id"], **out}
 

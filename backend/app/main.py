@@ -16,8 +16,9 @@ There is deliberately no call code yet (calls are v4, staff only).
 from __future__ import annotations
 import base64, os, tempfile, uuid, asyncio
 from datetime import date, timedelta
-from fastapi import FastAPI, Header, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from . import envload as _envload
 _envload.load_env_files()
@@ -39,6 +40,8 @@ from .services import mail as mail_service
 from .services import assignments as assignments_service
 from .services import routine as routine_service
 from .services import watchers as watchers_service
+from .services import auth as auth_service
+from .services import keys as keys_service
 from .services.twin import simulate as twin_simulate
 from .brain import evaluate as brain_lab_evaluate
 from .brain import shadow as brain_lab_shadow
@@ -51,8 +54,13 @@ ROLE_TO_AGENT = {"dean": "Dean", "student": "Student", "mentor": "Mentor",
 
 app = FastAPI(title="ZeroTape.ai V1 — AI Core", version=APP_VERSION,
               description="Autonomous University OS: multi-agent contract negotiation with a hash-chained audit log. Local, deterministic, synthetic data only.")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://localhost:3000",
-                   "http://127.0.0.1:5173", "http://127.0.0.1:3000"], allow_methods=["*"], allow_headers=["*"])
+_CORS_ORIGINS = ["http://localhost:5173", "http://localhost:3000",
+                 "http://127.0.0.1:5173", "http://127.0.0.1:3000"]
+# Production (v3 hosting): the deployed console's address is added by the
+# host environment, comma-separated, so no code changes per deployment.
+_CORS_ORIGINS += [o.strip() for o in os.environ.get("ZT_CORS_ORIGINS", "").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=_CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"],
+                   allow_credentials=True)
 
 try:
     db.init_db(); seed.seed_if_empty()
@@ -97,6 +105,49 @@ async def _shutdown_watchers():
         await watchers_service.stop_scheduler()
     except Exception:
         pass
+
+
+# ---------------- sign-in gate (real ecosystem, 2026-11-27) ----------------
+# With ZT_AUTH off (the default) this middleware is inert and the
+# local demo behaves exactly as it always has. With sign-in on, the
+# session cookie is the ONLY source of identity: the middleware
+# resolves the signed-in person's part and writes it into the
+# request's role headers itself, replacing anything the client
+# sent — a role header from a browser is never trusted. A person
+# whose key has been paused or retired is held at this door with
+# the plain reason.
+@app.middleware("http")
+async def _auth_gate(request: Request, call_next):
+    if not auth_service.auth_enabled():
+        return await call_next(request)
+    path = request.url.path
+    if path == "/health" or path.startswith("/auth/"):
+        return await call_next(request)
+    user = auth_service.user_from_request(request)
+    if user is None:
+        return JSONResponse(
+            {"detail": "Please sign in to use ZeroTape."}, status_code=401)
+    hold = keys_service.access_hold(user["id"])
+    if hold:
+        return JSONResponse({"detail": hold}, status_code=403)
+    identity = auth_service.identity_for_user(user)
+    if not identity["roles"]:
+        return JSONResponse(
+            {"detail": "Your sign-in does not have a part in ZeroTape "
+                       "yet. Claim your part, or enter a key."},
+            status_code=403)
+    sess = auth_service.session_from_request(request) or {}
+    active = sess.get("role")
+    if active not in identity["roles"]:
+        active = identity["roles"][0]
+    headers = [(k, v) for k, v in request.scope["headers"]
+               if k not in (b"x-zt-role", b"x-zt-student-id")]
+    headers.append((b"x-zt-role", active.encode()))
+    if identity["kind"] == "student":
+        headers.append((b"x-zt-student-id",
+                        identity["student"]["id"].encode()))
+    request.scope["headers"] = headers
+    return await call_next(request)
 
 # ---------------- auth ----------------
 def require(role: str | None, allowed: set[str], what: str = "this endpoint"):
@@ -167,6 +218,23 @@ class ModulePatch(BaseModel):
     teacher: str | None = None; mentor: str | None = None; description: str | None = None
 
 # ---------------- health / controls / agents ----------------
+@app.get("/health")
+def plain_health():
+    """The host's uptime check (production prep, 2026-11-27): plain, no
+    sign-in and no role header, safe to expose — it answers only whether
+    the app is up, which version it runs, and whether the database
+    answers. The full health picture stays at /system/health, behind a
+    role as before."""
+    try:
+        with db.conn() as c:
+            c.execute("SELECT 1").fetchone()
+        database = "reachable"
+    except Exception:
+        database = "unreachable"
+    return {"status": "ok" if database == "reachable" else "degraded",
+            "version": APP_VERSION, "database": database}
+
+
 @app.get("/system/health")
 def health(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "health")
@@ -781,13 +849,31 @@ class SubjectTeacherIn(BaseModel): teacher_id: str | None = None; mentor_id: str
 class CeilingsIn(BaseModel): ceilings: dict = {}
 
 @app.get("/departments")
-def departments_list(x_zt_role: str | None = Header(default=None)):
+def departments_list(request: Request, x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, {"dean", "developer"}, "the department list")
-    return departments_service.list_departments()
+    out = departments_service.list_departments()
+    if auth_service.auth_enabled():
+        # Hard isolation: with sign-in on, a Dean sees her own
+        # department in this list; only the Developer sees them all.
+        user = auth_service.user_from_request(request)
+        identity = auth_service.identity_for_user(user) if user else {}
+        if identity.get("kind") != "developer":
+            out = [d for d in out if d["id"] == identity.get("department_id")]
+    return out
 
 @app.get("/departments/{did}")
-def department_get(did: str, x_zt_role: str | None = Header(default=None)):
+def department_get(did: str, request: Request, x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, STAFF, "a department's setup")
+    if auth_service.auth_enabled():
+        # Hard isolation: a department's setup is read by its own
+        # people and the Developer — never across departments.
+        user = auth_service.user_from_request(request)
+        identity = auth_service.identity_for_user(user) if user else {}
+        if identity.get("kind") != "developer" \
+                and identity.get("department_id") != did:
+            raise HTTPException(403, "That is another department's "
+                                     "setup — your ZeroTape only "
+                                     "opens your own.")
     out = departments_service.get_department(did)
     if not out: raise HTTPException(404, "department not found")
     return out
@@ -1685,6 +1771,12 @@ def telemetry_recent(limit: int = 100, x_zt_role: str | None = Header(default=No
 
 @app.websocket("/ws/telemetry")
 async def ws_telemetry(ws: WebSocket):
+    if auth_service.auth_enabled():
+        # The live feed follows the same door as everything else:
+        # no sign-in, no stream.
+        if not auth_service.user_from_cookie_header(ws.headers.get("cookie")):
+            await ws.close(code=4401)
+            return
     await ws.accept()
     last_id = 0
     try:
@@ -1918,3 +2010,459 @@ def watchers_log(x_zt_role: str | None = Header(default=None)):
             row["dedupe_key"] = r["dedupe_key"]
         out.append(row)
     return {"log": out}
+
+
+# ---------------- real ecosystem: sign-in, keys, claims, consent ----------------
+# (2026-11-27 — services/auth.py + services/keys.py hold the rules;
+# these endpoints are the doors. Every one of them is inert with
+# ZT_AUTH off, except /auth/status, which simply says so.)
+
+class RedeemIn(BaseModel): key: str
+class ClaimIn(BaseModel):
+    claimed_role: str; department_id: str | None = None
+    class_id: str | None = None
+class ConsentIn(BaseModel): channels: list[str] = []
+class SeatIn(BaseModel): role: str
+class DeclineIn(BaseModel): note: str = ""
+class KeyIssueIn(BaseModel):
+    roles: list[str]; department_id: str | None = None
+    class_id: str | None = None; department_name: str | None = None
+    person_id: str | None = None; student_id: str | None = None
+    modules: list[str] = []; expires_days: int = keys_service.DEFAULT_EXPIRY_DAYS
+class KeyUpgradeIn(BaseModel): person_id: str; add_role: str
+
+
+def _require_user(request: Request) -> dict:
+    user = auth_service.user_from_request(request)
+    if not user:
+        raise HTTPException(401, "Please sign in first.")
+    return user
+
+
+def _session_cookie(response: Response, user_id: str,
+                    active_role: str | None) -> None:
+    response.set_cookie(
+        auth_service.COOKIE_NAME,
+        auth_service.make_session_value(user_id, active_role),
+        max_age=auth_service.SESSION_DAYS * 24 * 3600, path="/",
+        httponly=True,
+        samesite="none" if auth_service.cookie_secure() else "lax",
+        secure=auth_service.cookie_secure())
+
+
+def _me_payload(request: Request) -> dict:
+    user = auth_service.user_from_request(request)
+    if not user:
+        return {"auth": "on" if auth_service.auth_enabled() else "off",
+                "signed_in": False}
+    identity = auth_service.identity_for_user(user)
+    sess = auth_service.session_from_request(request) or {}
+    active = sess.get("role")
+    if active not in identity["roles"]:
+        active = identity["roles"][0] if identity["roles"] else None
+    claims = keys_service.claims_mine(user)
+    return {"auth": "on", "signed_in": True, "user": identity["user"],
+            "roles": identity["roles"], "active_role": active,
+            "kind": identity["kind"], "person": identity["person"],
+            "student": identity["student"],
+            "department_id": identity["department_id"],
+            "hold": keys_service.access_hold(user["id"]),
+            "consent": keys_service.get_consent(user["id"]),
+            "claims": claims,
+            "waiting_claims": keys_service.waiting_claims_for(identity)}
+
+
+@app.get("/auth/status")
+def auth_status(request: Request):
+    """What the console's front door needs to know before anything
+    else: is sign-in on here, can it actually run, and — when a
+    session cookie rides along — who is signed in."""
+    on = auth_service.auth_enabled()
+    ready = on and auth_service.session_ready() and (
+        auth_service.provider_name() == "test"
+        or auth_service.google_configured())
+    out = {"auth": "on" if on else "off",
+           "provider": auth_service.provider_name(),
+           "google_connected": bool(ready),
+           "signed_in": False}
+    if on and auth_service.user_from_request(request):
+        out.update(_me_payload(request))
+    return out
+
+
+@app.get("/auth/google/login")
+def auth_google_login(request: Request):
+    if not auth_service.auth_enabled():
+        raise HTTPException(404, "Sign-in is not switched on here.")
+    if not auth_service.session_ready():
+        raise HTTPException(503, "Sign-in is not connected yet — "
+                                 "the session secret is missing.")
+    provider = auth_service.get_provider()
+    if provider.name == "google" and not auth_service.google_configured():
+        raise HTTPException(503, "Sign-in is not connected yet — "
+                                 "the Google keys are not in place.")
+    cookie_value, token = auth_service.make_state()
+    redirect_uri = str(request.url_for("auth_google_callback"))
+    resp = RedirectResponse(provider.authorize_url(token, redirect_uri))
+    resp.set_cookie(auth_service.STATE_COOKIE, cookie_value, max_age=600,
+                    path="/", httponly=True,
+                    samesite="none" if auth_service.cookie_secure() else "lax",
+                    secure=auth_service.cookie_secure())
+    return resp
+
+
+@app.get("/auth/test/consent")
+def auth_test_consent(request: Request, state: str = "",
+                      redirect_uri: str = ""):
+    """The test provider's stand-in for Google's account chooser.
+    Exists only while ZT_AUTH_PROVIDER=test; on the Google path
+    this page is never part of the flow."""
+    if not auth_service.auth_enabled() \
+            or auth_service.provider_name() != "test":
+        raise HTTPException(404, "There is no test sign-in here.")
+    try:
+        return RedirectResponse(
+            auth_service.test_consent(state, redirect_uri))
+    except ValueError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/auth/google/callback")
+def auth_google_callback(request: Request, code: str = "", state: str = ""):
+    if not auth_service.auth_enabled():
+        raise HTTPException(404, "Sign-in is not switched on here.")
+    if not code or not auth_service.check_state(
+            request.cookies.get(auth_service.STATE_COOKIE), state):
+        raise HTTPException(400, "That sign-in did not come back "
+                                 "cleanly. Please try again.")
+    provider = auth_service.get_provider()
+    redirect_uri = str(request.url_for("auth_google_callback"))
+    try:
+        token = provider.exchange(code, redirect_uri)
+        profile = provider.profile(token)
+    except Exception:
+        raise HTTPException(502, "Google did not answer the sign-in "
+                                 "cleanly. Please try again.")
+    if not profile.get("email"):
+        raise HTTPException(502, "Google did not share an email "
+                                 "address for that sign-in.")
+    user = auth_service.upsert_user(profile["email"], profile["name"],
+                                    profile.get("picture"))
+    identity = auth_service.identity_for_user(user)
+    db.audit_append({"kind": "sign_in", "email": user["email"],
+                     "roles": identity["roles"]})
+    resp = RedirectResponse(auth_service.console_url() + "/")
+    _session_cookie(resp, user["id"],
+                    identity["roles"][0] if identity["roles"] else None)
+    resp.delete_cookie(auth_service.STATE_COOKIE, path="/")
+    return resp
+
+
+@app.get("/auth/me")
+def auth_me(request: Request):
+    if not auth_service.auth_enabled():
+        return {"auth": "off", "signed_in": False}
+    return _me_payload(request)
+
+
+@app.post("/auth/seat")
+def auth_seat(body: SeatIn, request: Request):
+    """A person with two parts (teacher + mentor) chooses which one
+    they are wearing. The choice is theirs alone — the seat must be
+    one of their own parts."""
+    user = _require_user(request)
+    identity = auth_service.identity_for_user(user)
+    if body.role not in identity["roles"]:
+        raise HTTPException(403, "That is not one of your parts.")
+    resp = JSONResponse({"active_role": body.role})
+    _session_cookie(resp, user["id"], body.role)
+    return resp
+
+
+@app.post("/auth/logout")
+def auth_logout():
+    resp = JSONResponse({"signed_in": False})
+    resp.delete_cookie(auth_service.COOKIE_NAME, path="/")
+    return resp
+
+
+@app.post("/auth/redeem")
+def auth_redeem(body: RedeemIn, request: Request):
+    user = _require_user(request)
+    try:
+        identity = keys_service.redeem_key(user, body.key)
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+    resp = JSONResponse({"roles": identity["roles"],
+                         "kind": identity["kind"],
+                         "department_id": identity["department_id"]})
+    _session_cookie(resp, user["id"],
+                    identity["roles"][0] if identity["roles"] else None)
+    return resp
+
+
+@app.get("/auth/directory")
+def auth_directory(request: Request):
+    """The departments and classes a person may claim into — names
+    only, for the claim screen. Signed-in people only."""
+    _require_user(request)
+    with db.conn() as c:
+        depts = c.execute("SELECT id, name FROM departments ORDER BY name").fetchall()
+        classes = c.execute("SELECT id, name, department_id FROM classes "
+                            "ORDER BY name").fetchall()
+    by_dept: dict[str, list] = {}
+    for cl in classes:
+        by_dept.setdefault(cl["department_id"], []).append(
+            {"id": cl["id"], "name": cl["name"]})
+    return {"departments": [{"id": d["id"], "name": d["name"],
+                             "classes": by_dept.get(d["id"], [])}
+                            for d in depts]}
+
+
+@app.post("/auth/claims")
+def auth_claim_create(body: ClaimIn, request: Request):
+    user = _require_user(request)
+    try:
+        return keys_service.submit_claim(user, body.claimed_role,
+                                         body.department_id, body.class_id)
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/auth/claims/mine")
+def auth_claims_mine(request: Request):
+    user = _require_user(request)
+    return {"claims": keys_service.claims_mine(user)}
+
+
+@app.get("/auth/claims/waiting")
+def auth_claims_waiting(request: Request):
+    user = _require_user(request)
+    identity = auth_service.identity_for_user(user)
+    return {"claims": keys_service.waiting_claims_for(identity)}
+
+
+@app.post("/auth/claims/{cid}/approve")
+def auth_claim_approve(cid: str, request: Request):
+    user = _require_user(request)
+    identity = auth_service.identity_for_user(user)
+    try:
+        return keys_service.approve_claim(cid, identity)
+    except keys_service.AccessError as e:
+        raise HTTPException(403, str(e))
+
+
+@app.post("/auth/claims/{cid}/decline")
+def auth_claim_decline(cid: str, body: DeclineIn, request: Request):
+    user = _require_user(request)
+    identity = auth_service.identity_for_user(user)
+    try:
+        return keys_service.decline_claim(cid, identity, body.note)
+    except keys_service.AccessError as e:
+        raise HTTPException(403, str(e))
+
+
+@app.get("/auth/consent")
+def auth_consent_get(request: Request):
+    user = _require_user(request)
+    return {"consent": keys_service.get_consent(user["id"])}
+
+
+@app.post("/auth/consent")
+def auth_consent_save(body: ConsentIn, request: Request):
+    user = _require_user(request)
+    identity = auth_service.identity_for_user(user)
+    try:
+        return keys_service.save_consent(user, identity, body.channels)
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+
+
+# ---------------- role keys: the Dean's and Developer's doors ----------------
+
+def _keys_actor(request: Request, x_zt_role: str | None) -> dict:
+    """Who is acting on keys: the signed-in identity when sign-in
+    is on; the Dean/Developer seat when it is off (the local demo
+    keeps its doors)."""
+    if auth_service.auth_enabled():
+        user = _require_user(request)
+        identity = auth_service.identity_for_user(user)
+        if identity["kind"] == "developer":
+            return identity
+        if identity.get("person") and identity["person"]["role"] == "dean":
+            return identity
+        raise HTTPException(403, "Keys are looked after by the Dean "
+                                 "and the Developer.")
+    role = require(x_zt_role, {"dean", "developer"}, "look after role keys")
+    return {"kind": "seat", "roles": [role],
+            "person": ({"id": None, "role": "dean",
+                        "department_id": departments_service.DEPARTMENT_ONE_ID}
+                       if role == "dean" else None),
+            "department_id": (departments_service.DEPARTMENT_ONE_ID
+                              if role == "dean" else None),
+            "user": None}
+
+
+def _actor_department(actor: dict) -> str | None:
+    if actor["kind"] == "developer":
+        return None  # every department
+    return actor.get("department_id")
+
+
+@app.post("/keys")
+def keys_issue(body: KeyIssueIn, request: Request,
+               x_zt_role: str | None = Header(default=None)):
+    """Issue a key. The plain key is returned ONCE, in this answer —
+    it is never stored and can never be shown again. A Dean issues
+    for her own department only, and never a Dean key; the first
+    Dean key of a new department is the Developer's to issue."""
+    actor = _keys_actor(request, x_zt_role)
+    roles = [r for r in dict.fromkeys(body.roles)]
+    if not roles or any(r not in keys_service.KEY_ROLES for r in roles):
+        raise HTTPException(422, "A key gives a part: student, "
+                                 "teacher, mentor, the Dean's "
+                                 "Assistant, or Dean.")
+    if actor["kind"] != "developer":
+        if "dean" in roles:
+            raise HTTPException(403, "A Dean key is issued by the "
+                                     "Developer, not by a Dean.")
+        if body.department_id != _actor_department(actor):
+            raise HTTPException(403, "You can only issue keys for "
+                                     "your own department.")
+    scope = {}
+    if body.department_name:
+        scope["department_name"] = body.department_name
+    if body.modules:
+        scope["modules"] = body.modules
+    try:
+        row, plain = keys_service.issue_key(
+            roles=roles, department_id=body.department_id,
+            class_id=body.class_id, scope=scope,
+            issued_by=("developer" if actor["kind"] == "developer"
+                       else "dean"),
+            issued_by_user_id=(actor["user"]["id"]
+                               if actor.get("user") else None),
+            person_id=body.person_id, student_id=body.student_id,
+            expires_days=body.expires_days)
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+    return {"key": keys_service.key_view(row), "plain_key": plain,
+            "shown_once": True}
+
+
+@app.get("/keys")
+def keys_list(request: Request, department_id: str | None = None,
+              x_zt_role: str | None = Header(default=None)):
+    actor = _keys_actor(request, x_zt_role)
+    dept = _actor_department(actor)
+    if dept is not None:
+        department_id = dept
+    return {"keys": keys_service.list_keys(department_id)}
+
+
+@app.post("/keys/{kid}/pause")
+def keys_pause(kid: str, request: Request,
+               x_zt_role: str | None = Header(default=None)):
+    actor = _keys_actor(request, x_zt_role)
+    row = keys_service.get_key(kid)
+    if not row:
+        raise HTTPException(404, "That key is not on the list.")
+    dept = _actor_department(actor)
+    if dept is not None and row["department_id"] != dept:
+        raise HTTPException(403, "That key belongs to another department.")
+    try:
+        return keys_service.pause_key(kid, actor["kind"])
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/keys/{kid}/resume")
+def keys_resume(kid: str, request: Request,
+                x_zt_role: str | None = Header(default=None)):
+    actor = _keys_actor(request, x_zt_role)
+    row = keys_service.get_key(kid)
+    if not row:
+        raise HTTPException(404, "That key is not on the list.")
+    dept = _actor_department(actor)
+    if dept is not None and row["department_id"] != dept:
+        raise HTTPException(403, "That key belongs to another department.")
+    try:
+        return keys_service.resume_key(kid, actor["kind"])
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/keys/{kid}/retire")
+def keys_retire(kid: str, request: Request,
+                x_zt_role: str | None = Header(default=None)):
+    actor = _keys_actor(request, x_zt_role)
+    row = keys_service.get_key(kid)
+    if not row:
+        raise HTTPException(404, "That key is not on the list.")
+    dept = _actor_department(actor)
+    if dept is not None and row["department_id"] != dept:
+        raise HTTPException(403, "That key belongs to another department.")
+    try:
+        return keys_service.retire_key(kid, actor["kind"])
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/keys/upgrade")
+def keys_upgrade(body: KeyUpgradeIn, request: Request,
+                 x_zt_role: str | None = Header(default=None)):
+    """Grow a person's part (mentor → teacher + mentor). The Dean
+    does this for her own department's people; the Developer for
+    anyone."""
+    actor = _keys_actor(request, x_zt_role)
+    dept = _actor_department(actor)
+    if dept is not None:
+        with db.conn() as c:
+            p = c.execute("SELECT department_id FROM people WHERE id=?",
+                          (body.person_id,)).fetchone()
+        if not p or p["department_id"] != dept:
+            raise HTTPException(403, "That person is in another "
+                                     "department.")
+    try:
+        return keys_service.upgrade_person_parts(
+            body.person_id, body.add_role, actor["kind"])
+    except keys_service.AccessError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/developer/setup")
+def developer_setup(request: Request,
+                    x_zt_role: str | None = Header(default=None)):
+    """The Developer setup panel's facts: what is connected, what
+    is missing, and the state of the doors — never a secret value,
+    only whether it is in place."""
+    if auth_service.auth_enabled():
+        user = _require_user(request)
+        identity = auth_service.identity_for_user(user)
+        if identity["kind"] != "developer":
+            raise HTTPException(403, "Developer setup is for the "
+                                     "Developer.")
+    else:
+        require(x_zt_role, {"developer"}, "developer setup")
+    with db.conn() as c:
+        counts = {
+            "people_signed_in": c.execute("SELECT COUNT(*) n FROM users").fetchone()["n"],
+            "departments": c.execute("SELECT COUNT(*) n FROM departments").fetchone()["n"],
+            "keys_live": c.execute("SELECT COUNT(*) n FROM role_keys WHERE status='live'").fetchone()["n"],
+            "keys_used": c.execute("SELECT COUNT(*) n FROM role_keys WHERE status='used'").fetchone()["n"],
+            "keys_paused": c.execute("SELECT COUNT(*) n FROM role_keys WHERE status='paused'").fetchone()["n"],
+            "claims_waiting": c.execute("SELECT COUNT(*) n FROM role_claims WHERE status='waiting'").fetchone()["n"],
+        }
+    mail_cfg = mail_service.gmail_config()
+    return {"counts": counts,
+            "sign_in": {"on": auth_service.auth_enabled(),
+                        "provider": auth_service.provider_name(),
+                        "google_connected": auth_service.google_configured(),
+                        "session_secret_set": auth_service.session_ready()},
+            "mail": {"connected": mail_cfg["configured"]},
+            "watchers": {"on": watchers_service.enabled()},
+            "next_step": ("Issue the first Dean key below — the Dean "
+                          "takes the department from there."
+                          if counts["keys_live"] + counts["keys_used"] == 0
+                          else "The doors are in use. Keys and claims "
+                               "are counted above.")}
