@@ -67,23 +67,34 @@ body {
    change); the dark values are scoped to .zt-app.zt-dark — the class
    the console root alone carries when its own toggle is on. The
    front door never has that class, so the website can never flip. */
+/* The minimalist glass palette (beta.35, owner's approval
+   2026-11-27 — the console's theme of record, superseding the iOS
+   skin): warm off-white ground, ink #201D15, secondary #57544A,
+   third #6E6A5E, warm hairlines. The slate scale keeps its roles
+   (50 = strongest text, 950 = faintest surface) in warm ink tones.
+   The semantic colours keep their meanings (teal = good/done,
+   yellow = attention, rose = urgent, cyan = information); the one
+   brand accent, lime #BFFF3C, is spent in exactly three places —
+   the ring's segment, the active navigation pill, the status
+   line's dot — and lives in the glass layer at the end of this
+   file, not in these variables. */
 :root {
-  --zt-ink: 242 242 247;
+  --zt-ink: 238 240 233;
   --zt-panel: 255 255 255;
-  --zt-panel2: 242 242 247;
+  --zt-panel2: 250 248 241;
   --zt-raise: 255 255 255;
-  --zt-line: 228 228 234;
-  --zt-slate-50: 28 28 30;
-  --zt-slate-100: 44 44 46;
-  --zt-slate-200: 58 58 60;
-  --zt-slate-300: 72 72 74;
-  --zt-slate-400: 99 99 102;
-  --zt-slate-500: 142 142 147;
-  --zt-slate-600: 174 174 178;
-  --zt-slate-700: 199 199 204;
-  --zt-slate-800: 209 209 214;
-  --zt-slate-900: 229 229 234;
-  --zt-slate-950: 236 236 240;
+  --zt-line: 216 210 194;
+  --zt-slate-50: 32 29 21;
+  --zt-slate-100: 46 43 33;
+  --zt-slate-200: 62 58 46;
+  --zt-slate-300: 87 84 74;
+  --zt-slate-400: 110 106 94;
+  --zt-slate-500: 138 133 120;
+  --zt-slate-600: 168 163 150;
+  --zt-slate-700: 196 191 178;
+  --zt-slate-800: 216 211 198;
+  --zt-slate-900: 231 227 216;
+  --zt-slate-950: 240 237 227;
   --zt-teal: 22 163 74;
   --zt-yellow: 255 149 0;
   --zt-rose: 255 59 48;
@@ -96,24 +107,28 @@ body {
    green brightens to Apple's dark green #30D158 so green text and
    controls stay readable on near-black (the brand #16A34A remains
    the light-mode tint and the ring's segment in both modes). */
+/* Dark glass (beta.35): the same language at night — a deep warm
+   ground, frosted panels (the glass layer below tints them), warm
+   hairlines, paper-warm text. The semantic colours brighten the
+   way they did in the dark iOS palette so state stays readable. */
 .zt-app.zt-dark {
   color-scheme: dark;
-  --zt-ink: 0 0 0;
-  --zt-panel: 28 28 30;
-  --zt-panel2: 44 44 46;
-  --zt-raise: 44 44 46;
-  --zt-line: 46 46 48;
-  --zt-slate-50: 255 255 255;
-  --zt-slate-100: 242 242 247;
-  --zt-slate-200: 229 229 234;
-  --zt-slate-300: 209 209 214;
-  --zt-slate-400: 152 152 157;
-  --zt-slate-500: 142 142 147;
-  --zt-slate-600: 99 99 102;
-  --zt-slate-700: 72 72 74;
-  --zt-slate-800: 58 58 60;
-  --zt-slate-900: 44 44 46;
-  --zt-slate-950: 36 36 38;
+  --zt-ink: 16 15 12;
+  --zt-panel: 38 36 31;
+  --zt-panel2: 30 28 24;
+  --zt-raise: 46 43 37;
+  --zt-line: 74 70 60;
+  --zt-slate-50: 245 242 233;
+  --zt-slate-100: 232 228 216;
+  --zt-slate-200: 214 209 194;
+  --zt-slate-300: 186 181 166;
+  --zt-slate-400: 158 153 138;
+  --zt-slate-500: 138 133 120;
+  --zt-slate-600: 110 106 94;
+  --zt-slate-700: 84 80 70;
+  --zt-slate-800: 62 58 50;
+  --zt-slate-900: 44 41 35;
+  --zt-slate-950: 34 32 27;
   --zt-teal: 48 209 88;
   --zt-yellow: 255 159 10;
   --zt-rose: 255 69 58;
@@ -129,7 +144,7 @@ body {
    signature green; the website's mark is outside .zt-app and never
    changes. */
 .zt-app.zt-dark path[fill='#0A0A0A'] {
-  fill: #f2f2f7;
+  fill: #f5f2e8;
 }
 
 /* ===== The lifted shadow system (beta.29 polish round: "tiles must
@@ -139,29 +154,30 @@ body {
    float one level higher. In dark mode the top edge becomes a 1px
    lighter line and the drop goes deeper, the way iOS dark cards
    read against black. No hard offsets, ever. */
+/* The glass shadow system (beta.35): two warm layers — a 1px
+   contact shadow and a long soft fall-off — exactly the approved
+   mock's. Sheets (ios-shadow-lg) float one level higher. */
 .ios-shadow {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 1px 2px rgba(16, 24, 40, 0.06),
-    0 12px 32px -12px rgba(16, 24, 40, 0.22);
+    0 1px 2px rgba(74, 66, 38, 0.05),
+    0 18px 42px -14px rgba(74, 66, 38, 0.16);
 }
 .ios-shadow-lg {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 2px 4px rgba(16, 24, 40, 0.08),
-    0 24px 48px -12px rgba(16, 24, 40, 0.3);
+    0 2px 4px rgba(74, 66, 38, 0.06),
+    0 26px 54px -14px rgba(74, 66, 38, 0.22);
 }
 .zt-app.zt-dark .ios-shadow {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 1px 2px rgba(0, 0, 0, 0.5),
-    0 16px 40px -12px rgba(0, 0, 0, 0.65);
+    0 18px 42px -14px rgba(0, 0, 0, 0.6);
 }
 .zt-app.zt-dark .ios-shadow-lg {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 2px 4px rgba(0, 0, 0, 0.55),
-    0 28px 56px -12px rgba(0, 0, 0, 0.75);
+    0 26px 54px -14px rgba(0, 0, 0, 0.7);
 }
 
 /* Liquid Glass content reset: liquid-glass-react stamps its content
@@ -699,4 +715,225 @@ body {
   .fd-cue-dot {
     animation: none;
   }
+}
+
+/* ===== The minimalist glass layer (v2.0.0-beta.35) =====
+   The console's theme of record (owner's approval, 2026-11-27),
+   from the approved mock: a warm gradient ground with two faint
+   washes; glass panels in white at 60% (the conversation bar at
+   74%) with a 20px blur, a saturation lift and a one-pixel white
+   edge; radius 20px panels / 18px cards / full pills; hover is a
+   deeper shadow and a 2px lift, nothing more. The one accent —
+   brand lime #BFFF3C — is spent in exactly three places: the
+   ring's accent segment (in RingMark itself), the active stop of
+   the navigation pill (.zt-navbtn.active below), and the status
+   line's dot (.zt-status-dot). Focus rings use the deepened lime
+   #4E7A00. These rules are scoped to .zt-app, which the console
+   root and the sign-in screens carry; the website never does. */
+
+.zt-app {
+  background:
+    radial-gradient(900px 520px at 12% -6%, rgba(191, 255, 60, 0.1), rgba(191, 255, 60, 0) 62%),
+    radial-gradient(1000px 640px at 108% 112%, rgba(232, 197, 141, 0.16), rgba(232, 197, 141, 0) 60%),
+    linear-gradient(158deg, #fbf9f4 0%, #f5f2ea 52%, #eef1e8 100%);
+  background-attachment: fixed;
+}
+.zt-app.zt-dark {
+  background:
+    radial-gradient(900px 520px at 12% -6%, rgba(191, 255, 60, 0.05), rgba(191, 255, 60, 0) 62%),
+    radial-gradient(1000px 640px at 108% 112%, rgba(232, 197, 141, 0.05), rgba(232, 197, 141, 0) 60%),
+    linear-gradient(158deg, #1a1915 0%, #141310 52%, #101210 100%);
+  background-attachment: fixed;
+}
+
+/* Glass surfaces: every panel the console draws (bg-panel and its
+   kin) becomes frosted glass — translucent, blurred, white-edged.
+   Small fills (bg-panel2) go translucent without their own blur;
+   they sit on glass already. */
+.zt-app .bg-panel,
+.zt-app .bg-raise {
+  background-color: rgba(255, 255, 255, 0.6);
+  border-color: rgba(255, 255, 255, 0.85);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+  backdrop-filter: blur(20px) saturate(1.45);
+}
+.zt-app .bg-panel\/85 {
+  background-color: rgba(255, 255, 255, 0.74);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+  backdrop-filter: blur(20px) saturate(1.45);
+}
+.zt-app .bg-panel2 {
+  background-color: rgba(255, 255, 255, 0.45);
+}
+.zt-app .bg-panel2\/60 {
+  background-color: rgba(255, 255, 255, 0.5);
+}
+.zt-app.zt-dark .bg-panel,
+.zt-app.zt-dark .bg-raise {
+  background-color: rgba(34, 32, 27, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.zt-app.zt-dark .bg-panel\/85 {
+  background-color: rgba(34, 32, 27, 0.72);
+}
+.zt-app.zt-dark .bg-panel2 {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+.zt-app.zt-dark .bg-panel2\/60 {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+/* The shell's own glass pieces: the top bar, the navigation pill,
+   the status panel and the conversation bar. */
+.glass-bar {
+  background: rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+  backdrop-filter: blur(20px) saturate(1.45);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 1px 2px rgba(74, 66, 38, 0.04),
+    0 10px 28px -12px rgba(74, 66, 38, 0.12);
+}
+.glass-composer {
+  background: rgba(255, 255, 255, 0.74);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+  backdrop-filter: blur(20px) saturate(1.45);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  box-shadow:
+    0 1px 2px rgba(74, 66, 38, 0.05),
+    0 18px 42px -14px rgba(74, 66, 38, 0.16);
+}
+.zt-dark .glass-bar {
+  background: rgba(34, 32, 27, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 10px 28px -12px rgba(0, 0, 0, 0.55);
+}
+.zt-dark .glass-composer {
+  background: rgba(34, 32, 27, 0.68);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 18px 42px -14px rgba(0, 0, 0, 0.6);
+}
+
+/* The one navigation pill: four stops, the active one tinted with
+   the brand lime — the accent's second spend. */
+.zt-navbtn {
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 10px 22px;
+  font-size: 15px;
+  font-weight: 550;
+  color: rgb(var(--zt-slate-300));
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+}
+.zt-navbtn:hover {
+  color: rgb(var(--zt-slate-50));
+}
+.zt-navbtn.active {
+  background: linear-gradient(rgba(191, 255, 60, 0.38), rgba(191, 255, 60, 0.24));
+  color: rgb(var(--zt-slate-50));
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px rgba(78, 122, 0, 0.18);
+}
+
+@media (max-width: 640px) {
+  .zt-navbtn {
+    padding: 10px 16px;
+    font-size: 14.5px;
+  }
+}
+
+/* The status line's dot — the accent's third spend. */
+.zt-status-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #bfff3c;
+  box-shadow: 0 0 0 5px rgba(191, 255, 60, 0.28);
+}
+
+/* Cards that may lift: shadow deepens, two pixels up, nothing else. */
+.zt-app .lift {
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease;
+}
+.zt-app .lift:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 2px 4px rgba(74, 66, 38, 0.05),
+    0 26px 54px -14px rgba(74, 66, 38, 0.22);
+}
+
+/* Radius discipline inside the console: 20px panels, 18px cards,
+   soft inputs; pills stay pills. */
+.zt-app .rounded {
+  border-radius: 8px;
+}
+.zt-app .rounded-md {
+  border-radius: 10px;
+}
+.zt-app .rounded-lg {
+  border-radius: 14px;
+}
+.zt-app .rounded-xl {
+  border-radius: 18px;
+}
+.zt-app .rounded-2xl {
+  border-radius: 20px;
+}
+.zt-app .rounded-\[12px\] {
+  border-radius: 18px;
+}
+.zt-app .rounded-\[14px\] {
+  border-radius: 20px;
+}
+
+/* Focus, selection, and the scroll thumb — the mock's own values. */
+.zt-app :focus-visible {
+  outline: 2px solid rgba(78, 122, 0, 0.65);
+  outline-offset: 2px;
+}
+.zt-app ::selection {
+  background: rgba(191, 255, 60, 0.45);
+}
+.zt-app main {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(32, 29, 21, 0.25) transparent;
+}
+.zt-app main::-webkit-scrollbar {
+  width: 9px;
+}
+.zt-app main::-webkit-scrollbar-thumb {
+  background: rgba(32, 29, 21, 0.18);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.zt-app.zt-dark main {
+  scrollbar-color: rgba(245, 242, 233, 0.25) transparent;
+}
+.zt-app.zt-dark main::-webkit-scrollbar-thumb {
+  background: rgba(245, 242, 233, 0.2);
+  background-clip: content-box;
+}
+
+/* The person's own words in the thread: an ink bubble with cream
+   text by day; by night it inverts to paper on ink. */
+.zt-userbubble {
+  background: #201d15;
+  color: #f7f3e8;
+}
+.zt-app.zt-dark .zt-userbubble {
+  background: rgba(245, 242, 233, 0.94);
+  color: #201d15;
 }

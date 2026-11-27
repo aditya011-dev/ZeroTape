@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, LayoutGrid, ListChecks, Moon, Sun } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
-import Glass from './components/Glass'
 import RingMark from './landing/RingMark'
 import Landing from './landing/Landing'
 import Experience from './experience/Experience'
@@ -90,7 +89,7 @@ function ConsoleGate({ onHome }) {
 
   if (gate.phase === 'loading') {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-ink font-grotesk text-slate-400">
+      <div className="zt-app flex min-h-[100dvh] items-center justify-center font-grotesk text-slate-400">
         <p className="text-[15px]">Opening ZeroTape…</p>
       </div>
     )
@@ -113,15 +112,16 @@ const ROLE_LABELS = {
 
 // The app shell (beta.24's approved frame, re-dressed in beta.29 in
 // the owner's chosen iOS language): a fixed frame that never scrolls
-// as a page. A translucent top bar — the rotating ring, the wordmark,
-// the live dot, whose eyes you are looking through, the role pill.
-// Under it, on the home only, the status summary card (real numbers,
+// as a page. A slim glass top bar — the rotating ring, the wordmark,
+// the live dot, whose eyes you are looking through, the role pill —
+// and under it the ONE navigation pill with four stops (Home ·
+// Decisions, badged with the role's real needs-you count · Courses ·
+// Jobs). Under that, on the home only, the status line (real numbers,
 // reported by the home itself). ONE scroll region. Pinned at the
-// bottom: the composer (on the home — the thread portals it into the
-// dock) and the translucent tab bar — ZeroTape · Decisions (badged
-// with the role's real needs-you count) · Courses · More. Every page
+// bottom: the conversation bar (on the home — the thread portals it
+// into the dock), a glass pill in the flow of the frame. Every page
 // opens as a sheet inside the frame, with its own "‹ ZeroTape" head,
-// and the tab bar never leaves.
+// and the navigation pill never leaves.
 function ConsoleApp({ onHome, authMe = null }) {
   // With sign-in on, the seat is the signed-in person's own part —
   // the session decides, and the demo seat switch is not offered.
@@ -212,9 +212,12 @@ function ConsoleApp({ onHome, authMe = null }) {
     if (!el) return undefined
     const measure = () => {
       // beta.33: the clearance is the measured chrome height PLUS
-      // footer spacing (28px) — the footer rests a clear gap above
-      // the dock, never within touch of it.
-      const h = Math.ceil(el.getBoundingClientRect().height) + 28
+      // footer spacing — the footer rests a clear gap above the
+      // dock, never within touch of it. beta.35: the spacing is
+      // 60px, the approved glass mock's clearance standard, so the
+      // last line of any page rests a full clear space above the
+      // whole dock (chips and conversation bar alike).
+      const h = Math.ceil(el.getBoundingClientRect().height) + 60
       setDockPad((prev) => (Math.abs(prev - h) > 1 ? h : prev))
     }
     measure()
@@ -344,13 +347,19 @@ function ConsoleApp({ onHome, authMe = null }) {
         ? 'decisions'
         : effective.name === 'courses' || effective.name === 'course'
           ? 'courses'
-          : 'more'
+          : effective.name === 'tasks'
+            ? 'jobs'
+            : ''
 
+  // The one navigation pill (beta.35, the approved glass mock):
+  // exactly four stops — Home, Decisions, Courses, Jobs. Everything
+  // else (mail, rules, setup, the record's other doors) lives one
+  // tap further, at the bottom of the Jobs page.
   const tabs = [
-    { key: 'home', label: 'ZeroTape', target: { name: 'home' } },
-    { key: 'decisions', label: 'Decisions', target: { name: 'decisions' }, Icon: ListChecks, badge: needs },
-    { key: 'courses', label: 'Courses', target: { name: 'courses' }, Icon: BookOpen },
-    { key: 'more', label: 'More', target: { name: 'more' }, Icon: LayoutGrid },
+    { key: 'home', label: 'Home', target: { name: 'home' } },
+    { key: 'decisions', label: 'Decisions', target: { name: 'decisions' }, badge: needs },
+    { key: 'courses', label: 'Courses', target: { name: 'courses' } },
+    { key: 'jobs', label: 'Jobs', target: { name: 'tasks' } },
   ]
 
   // The top bar's row, shared by the glass bar and its fallback.
@@ -418,7 +427,9 @@ function ConsoleApp({ onHome, authMe = null }) {
     </>
   )
 
-  // The tab bar's buttons, shared by the glass pill and its fallback.
+  // The navigation pill's stops. The active stop carries the lime
+  // tint — the brand accent's second of three spends (the ring's
+  // segment is the first, the status line's dot the third).
   const tabButtons = tabs.map((t) => {
     const active = activeTab === t.key
     return (
@@ -427,20 +438,13 @@ function ConsoleApp({ onHome, authMe = null }) {
         type="button"
         onClick={() => go(t.target)}
         aria-current={active ? 'page' : undefined}
-        className={`sh-press relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-[3px] px-0 py-1 ${
-          active ? 'font-semibold text-zt-teal' : 'text-slate-500 hover:text-slate-300'
-        }`}
+        className={`zt-navbtn sh-press relative ${active ? 'active' : ''}`}
       >
-        {t.key === 'home' ? (
-          <RingMark size={23} spin />
-        ) : (
-          <t.Icon size={23} strokeWidth={1.6} />
-        )}
-        <span className="text-[10.5px] font-medium tracking-[0.01em]">{t.label}</span>
+        {t.label}
         {t.badge > 0 && (
           <span
             key={t.badge}
-            className="ios-pop absolute left-[calc(50%+4px)] top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-zt-rose px-[5px] text-[11px] font-semibold text-white"
+            className="ios-pop absolute -right-1 -top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-zt-rose px-[5px] text-[11px] font-semibold text-white"
           >
             {t.badge}
           </span>
@@ -454,38 +458,31 @@ function ConsoleApp({ onHome, authMe = null }) {
       <div
         className={`zt-app relative flex h-[100dvh] flex-col overflow-hidden bg-ink font-grotesk text-slate-200 ${dark ? 'zt-dark' : ''}`}
       >
-        {/* The top bar floats as a Liquid Glass capsule (polish
-            round); if the glass library ever fails, the same row
-            renders on the console's translucent blur bar instead. */}
-        <header className="relative z-40 shrink-0 px-2 pt-2">
-          <div className="relative h-[52px]">
-            <Glass
-              dark={dark}
-              cornerRadius={26}
-              fallback={
-                <div className="zt-topbar-size mx-auto flex items-center gap-2.5 rounded-[26px] border border-line bg-panel/85 px-4 backdrop-blur-xl sm:px-6">
-                  {topRow}
-                </div>
-              }
-            >
-              <div className="zt-topbar-size flex items-center gap-2.5 px-4 sm:px-6">{topRow}</div>
-            </Glass>
+        {/* The top bar (beta.35): a slim glass bar — the ring, the
+            wordmark, the live dot, whose eyes these are, the seat.
+            Pure CSS glass now (the approved mock's own recipe), so
+            what ships is exactly what was approved. */}
+        <header className="relative z-40 shrink-0 px-3 pt-3 sm:px-5">
+          <div className="glass-bar mx-auto flex h-[54px] max-w-[1440px] items-center gap-2.5 rounded-[18px] px-4 sm:px-6">
+            {topRow}
           </div>
+          {/* The one navigation pill: four stops, centred. */}
+          <nav
+            aria-label="App"
+            className="glass-bar mx-auto mt-3 flex w-fit max-w-[calc(100vw-24px)] gap-0.5 rounded-full p-[5px]"
+          >
+            {tabButtons}
+          </nav>
         </header>
 
         {effective.name === 'home' && statusCells && (
           <div className="relative z-30 mx-auto w-full max-w-[788px] shrink-0 px-4 pt-3 sm:px-6">
-            {/* The status widget, tested on glass (polish round): the
-                row's content rides inside the glass; if readability
-                ever suffers, the fallback is the plain card. */}
-            <div className="relative h-[104px]">
-              <Glass
-                dark={dark}
-                cornerRadius={14}
-                fallback={<StatusRow cells={statusCells} />}
-              >
-                <StatusRow cells={statusCells} inGlass />
-              </Glass>
+            {/* The status line: one glass panel, the lime dot (the
+                accent's third spend), and the short picture the home
+                reports — real numbers, nothing decorative. */}
+            <div className="glass-bar flex items-center gap-4 rounded-[20px] px-5">
+              <span className="zt-status-dot" aria-hidden="true" />
+              <StatusRow cells={statusCells} inGlass />
             </div>
           </div>
         )}
@@ -539,15 +536,16 @@ function ConsoleApp({ onHome, authMe = null }) {
           </div>
         </main>
 
-        {/* The floating chrome (polish round): the composer dock
-            (home only — the thread portals into it, chips and all)
-            and the tab bar float over the scroll region, iOS 26
-            style — the tab bar is a Liquid Glass pill, and content
-            glides beneath both. The wrapper lets pointer events pass
-            through everywhere except on the chrome itself. beta.29.1:
-            the scroll region's bottom padding is this wrapper's
-            measured height PLUS footer spacing (see chromeRef above),
-            and the frosted backdrop behind the dock appears only while scrolled up. */}
+        {/* The floating chrome (beta.35): only the conversation
+            dock remains at the bottom (home only — the thread
+            portals into it, chips and all); the navigation pill
+            moved up into the frame's flow under the top bar. The
+            wrapper lets pointer events pass through everywhere
+            except on the chrome itself. beta.29.1: the scroll
+            region's bottom padding is this wrapper's measured
+            height PLUS footer spacing (see chromeRef above), and
+            the frosted backdrop behind the dock appears only while
+            scrolled up. */}
         <div ref={chromeRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
           {/* The scroll-up backdrop (beta.29.1, hardened beta.33):
               present only while the reader is up in history — content
@@ -563,36 +561,15 @@ function ConsoleApp({ onHome, authMe = null }) {
               fails; the fade law itself is unchanged. */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-0 border-t border-line/50 bg-panel/85 backdrop-blur-2xl backdrop-saturate-150 transition-opacity duration-200"
+            className="absolute inset-0 z-0 bg-panel/85 backdrop-blur-2xl backdrop-saturate-150 transition-opacity duration-200"
             style={{ opacity: awayFromBottom ? 1 : 0 }}
           />
           {effective.name === 'home' && (
             <div
               ref={setDockEl}
-              className="pointer-events-auto relative z-10 mx-auto w-full max-w-[788px] px-4 sm:px-6"
+              className="pointer-events-auto relative z-10 mx-auto w-full max-w-[788px] px-4 pb-3 sm:px-6"
             />
           )}
-          <div className="relative z-10 mt-1 h-[76px]">
-            <div className="pointer-events-auto absolute inset-0">
-              <Glass
-                dark={dark}
-                cornerRadius={38}
-                padding="6px"
-                fallback={
-                  <nav
-                    aria-label="App"
-                    className="zt-tabbar-size mx-auto flex rounded-full border border-line bg-panel/85 px-1.5 py-1.5 backdrop-blur-xl"
-                  >
-                    {tabButtons}
-                  </nav>
-                }
-              >
-                <nav aria-label="App" className="zt-tabbar-size flex">
-                  {tabButtons}
-                </nav>
-              </Glass>
-            </div>
-          </div>
         </div>
       </div>
     </NavContext.Provider>

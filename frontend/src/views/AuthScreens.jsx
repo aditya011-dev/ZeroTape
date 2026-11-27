@@ -42,7 +42,7 @@ const PART_WORDS = {
 
 function Shell({ children }) {
   return (
-    <div className="flex min-h-[100dvh] flex-col items-center bg-ink px-4 py-10 font-grotesk text-slate-200">
+    <div className="zt-app flex min-h-[100dvh] flex-col items-center px-4 py-10 font-grotesk text-slate-200">
       <div className="flex items-center gap-2.5">
         <RingMark size={30} spin />
         <span className="text-[19px] font-semibold tracking-[-0.01em] text-slate-50">ZeroTape</span>
@@ -63,9 +63,9 @@ const inputCls =
 const selectCls =
   'w-full cursor-pointer rounded-md border border-line bg-panel2 px-3 py-2.5 text-[15px] text-slate-100 outline-none focus:border-zt-cyan/60'
 const primaryBtn =
-  'rounded-full bg-zt-teal px-5 py-2.5 text-[14.5px] font-semibold text-ink transition hover:brightness-110 disabled:opacity-40'
+  'rounded-full bg-zt-teal px-5 py-[11px] text-[14.5px] font-semibold text-ink transition hover:brightness-110 disabled:opacity-40'
 const quietBtn =
-  'rounded-full border border-line px-4 py-2 text-[13.5px] font-medium text-slate-200 transition hover:border-zt-teal/50 hover:text-zt-teal disabled:opacity-40'
+  'rounded-full border border-line px-4 py-[10px] text-[13.5px] font-medium text-slate-200 transition hover:border-zt-teal/50 hover:text-zt-teal disabled:opacity-40'
 
 export function SignInScreen({ status }) {
   return (

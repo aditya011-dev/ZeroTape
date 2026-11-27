@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **407 pytest tests, all passing · 133 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.34** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.35** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,22 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.35 (2026-11-27) — The glass console.** The console is
+  rebuilt in the minimalist glass language the owner approved
+  from a mock the same day: a warm off-white gradient ground,
+  frosted glass panels with soft warm shadows, ink text, and
+  the brand lime spent in exactly three places — the ring's
+  accent segment, the active stop of the one navigation pill
+  (Home · Decisions · Courses · Jobs), and the status line's
+  dot. Homes carry at most three asks and three finished lines,
+  with the rest named and one tap away; the conversation bar is
+  a glass pill with a measured clear space beneath every page's
+  last line; the dark-mode toggle speaks the same glass at
+  night; and the sign-in, claim, key and consent screens from
+  beta.34 arrive in the same language, so there is one console
+  with one look. Nothing about what ZeroTape does changed —
+  407 pytest green in both trees, frontend build green in both
+  trees, frames checked from the real app on the demo class.
 - **beta.34 (2026-11-27) — The real ecosystem: sign-in, keys,
   and the free road live.** ZeroTape now knows who is at the
   door. **Google sign-in** (a signed session; a test double of

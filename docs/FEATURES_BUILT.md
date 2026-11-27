@@ -392,3 +392,48 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
   services, persistent disk) and the Render-free shape survive in
   DEPLOY.md's appendix as alternatives, not the plan. A plain
   `GET /health` serves the host's checks.
+
+### 23. The glass console (v2.0.0-beta.35, 2026-11-27)
+- **What:** The console rebuilt in the approved minimalist glass
+  language (see the decisions row of 2026-11-27 for the tokens).
+  The rebuild is a theme layer, not a rewrite: every console
+  colour already flowed through CSS variables, so the warm ink
+  scale, the gradient ground and the frosted surfaces land
+  everywhere at once — homes, Decisions, Courses, Jobs, the
+  Developer surface, Department Setup, and the beta.34 sign-in,
+  claim, key and consent screens — while behaviour, routes and
+  words stay exactly as they were.
+- **The shell:** a slim glass top bar (ring, wordmark, live dot,
+  the seat — or, with sign-in on, the signed-in person's name and
+  a sign-out); ONE navigation pill with exactly four stops (Home,
+  Decisions, Courses, Jobs), the active stop tinted with the
+  brand lime; the status line as one glass panel with the lime
+  dot and the home's real numbers; the conversation bar a glass
+  pill (white at 74%) with an ink send circle, its dock measured
+  in the running app: at full scroll the last line rests 60–61px
+  above the dock and 117px above the bar itself, in both the Dean
+  and student homes, on the demo-class record. Everything that is
+  not a nav stop — mail, rules, receipts, department setup, the
+  Controller, the live stream — stays reachable from a "More of
+  ZeroTape" card at the foot of the Jobs page.
+- **The homes' discipline:** at most three asks and three
+  finished lines on any home; the remainder is named in a plain
+  line ("…more things need your word — waiting in Jobs and
+  Decisions") with one button to them. Decisions keeps the
+  beta.33 grouping and wording word for word, re-skinned.
+- **Dark mode:** the existing toggle carries the same tokens into
+  dark glass — deep warm ground, frosted dark panels, the lime
+  spent in the same three places.
+- **Checks:** Impeccable's detector over the shell, homes,
+  Decisions, sign-in screens and thread — 0 anti-patterns (one
+  advisory, the website stamp's deliberate bounce easing, outside
+  the console; its page-scan mode could not launch a browser in
+  the build sandbox). Taste's copy-lint over the new surfaces'
+  words — 0 failures; one warning (em-dash count) waived because
+  the em dash is the product's standing sentence voice. UI/UX Pro
+  Max pre-delivery checklist applied — it produced two fixes:
+  sign-in screen buttons padded to a full 44px touch target, and
+  the navigation pill's small-screen padding (verified at 390px:
+  no overflow). Frames from the real running app on the
+  demo-class database at 1440×900: all five seat homes, the Dean
+  in dark glass, and Decisions with live cases.

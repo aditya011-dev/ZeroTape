@@ -59,7 +59,32 @@ export default function Home() {
 // drawn the iOS way: a small-caps section label over one grouped
 // card, a green check in front of each job (rose where the job was a
 // turn-down), the receipt one tap away at the row's end.
+// The home's discipline (beta.35, the approved mock): at most
+// three asks and three finished lines on the home itself. The rest
+// is never hidden — a plain line says it is there, one tap away.
+function MoreAsksLine({ count }) {
+  const { go } = useNav()
+  if (!count) return null
+  return (
+    <div className="ios-shadow lift flex items-center gap-3 rounded-[20px] border border-line bg-panel px-5 py-4">
+      <p className="flex-1 text-[15px] text-slate-200">
+        {count} more {count === 1 ? 'thing needs' : 'things need'} your word — waiting in
+        Jobs and Decisions.
+      </p>
+      <button
+        type="button"
+        onClick={() => go({ name: 'tasks' })}
+        className="sh-press shrink-0 rounded-full border border-line bg-panel2 px-4 py-2 text-[13.5px] font-semibold text-slate-50"
+      >
+        See them all
+      </button>
+    </div>
+  )
+}
+
 function DidList({ items, onReceipt }) {
+  const { go } = useNav()
+  const shown = items.slice(0, 3)
   return (
     <section aria-label="What ZeroTape did">
       <h2 className="mb-[7px] ml-5 text-[13px] font-semibold uppercase tracking-[0.035em] text-slate-500">
@@ -69,7 +94,7 @@ function DidList({ items, onReceipt }) {
         <p className="px-5 text-[14.5px] leading-relaxed text-slate-400">Nothing finished yet.</p>
       ) : (
         <div className="ios-shadow overflow-hidden rounded-[14px] border border-line bg-panel">
-          {items.map((it, i) => {
+          {shown.map((it, i) => {
             // The shell's voice drops the leading "I" ("Gave Asha five
             // more days…"); the sentence underneath is unchanged.
             const text = it.text.replace(/^I /, '')
@@ -100,6 +125,14 @@ function DidList({ items, onReceipt }) {
               </div>
             )
           })}
+          {items.length > shown.length && (
+            <div className="flex items-center gap-3 border-t border-line px-[14px] py-[11px]">
+              <p className="flex-1 text-[14.5px] text-slate-400">
+                …and {items.length - shown.length} more.
+              </p>
+              <QuietLink onClick={() => go({ name: 'decisions' })}>See them all</QuietLink>
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -626,12 +659,26 @@ function StaffHome({ role }) {
   const anyNeeds =
     directives.length > 0 || waiting.length > 0 || escalated.length > 0 || meetAsks.length > 0
 
+  // At most three asks on the home (beta.35); the rest wait under
+  // Jobs and Decisions, and MoreAsksLine below says so.
+  const dirShown = directives.slice(0, 3)
+  const ruleShown = waiting.slice(0, Math.max(0, 3 - dirShown.length))
+  const meetShown = meetAsks.slice(0, Math.max(0, 3 - dirShown.length - ruleShown.length))
+  const showEscalation =
+    escalated.length > 0 && dirShown.length + ruleShown.length + meetShown.length < 3
+  const moreAsks =
+    directives.length -
+    dirShown.length +
+    (waiting.length - ruleShown.length) +
+    (meetAsks.length - meetShown.length) +
+    (escalated.length > 0 && !showEscalation ? 1 : 0)
+
   return (
     <div>
       <div className="zt-stagger space-y-9">
         <GreetingTurn>{greet}</GreetingTurn>
 
-        {directives.map((d) =>
+        {dirShown.map((d) =>
           answered[`dir-${d.id}`] ? (
             <AnsweredTurn key={d.id} text={answered[`dir-${d.id}`]} />
           ) : (
@@ -646,12 +693,12 @@ function StaffHome({ role }) {
           ),
         )}
         <MeetAsks
-          asks={meetAsks}
+          asks={meetShown}
           answered={answered}
           mark={mark}
           refresh={meetsQ.refresh}
         />
-        {waiting.map((p) =>
+        {ruleShown.map((p) =>
           answered[`rule-${p.id}`] ? (
             <AnsweredTurn key={p.id} text={answered[`rule-${p.id}`]} />
           ) : (
@@ -665,7 +712,8 @@ function StaffHome({ role }) {
             />
           ),
         )}
-        {escalated.length > 0 && <EscalationAsk count={escalated.length} />}
+        {showEscalation && <EscalationAsk count={escalated.length} />}
+        <MoreAsksLine count={moreAsks} />
 
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} picture={briefing.picture} />}
 
@@ -810,6 +858,33 @@ function TeacherHome({ role }) {
     directives.length + draftLessons.length + unread.length + openJobs.length + meetAsks.length >
     0
 
+  // At most three asks on the home (beta.35); the rest wait under
+  // Jobs and Decisions, and MoreAsksLine below says so.
+  const dirShown = directives.slice(0, 3)
+  const lessonShown = draftLessons.slice(0, Math.max(0, 3 - dirShown.length))
+  const meetShown = meetAsks.slice(
+    0,
+    Math.max(0, 3 - dirShown.length - lessonShown.length),
+  )
+  const fbShown = unread.slice(
+    0,
+    Math.max(0, 3 - dirShown.length - lessonShown.length - meetShown.length),
+  )
+  const jobShown = openJobs.slice(
+    0,
+    Math.max(
+      0,
+      3 - dirShown.length - lessonShown.length - meetShown.length - fbShown.length,
+    ),
+  )
+  const moreAsks =
+    directives.length -
+    dirShown.length +
+    (draftLessons.length - lessonShown.length) +
+    (meetAsks.length - meetShown.length) +
+    (unread.length - fbShown.length) +
+    (openJobs.length - jobShown.length)
+
   return (
     <div>
       <div className="zt-stagger space-y-9">
@@ -820,7 +895,7 @@ function TeacherHome({ role }) {
             into the thread where the teacher actually looks. */}
         <DigestPanel />
 
-        {directives.map((d) =>
+        {dirShown.map((d) =>
           answered[`dir-${d.id}`] ? (
             <AnsweredTurn key={d.id} text={answered[`dir-${d.id}`]} />
           ) : (
@@ -834,7 +909,7 @@ function TeacherHome({ role }) {
             />
           ),
         )}
-        {draftLessons.map((l) =>
+        {lessonShown.map((l) =>
           answered[`lesson-${l.id}`] ? (
             <AnsweredTurn key={l.id} text={answered[`lesson-${l.id}`]} />
           ) : (
@@ -849,12 +924,12 @@ function TeacherHome({ role }) {
           ),
         )}
         <MeetAsks
-          asks={meetAsks}
+          asks={meetShown}
           answered={answered}
           mark={mark}
           refresh={meetsQ.refresh}
         />
-        {unread.map((f) =>
+        {fbShown.map((f) =>
           answered[`fb-${f.id}`] ? (
             <AnsweredTurn key={f.id} text={answered[`fb-${f.id}`]} />
           ) : (
@@ -868,9 +943,10 @@ function TeacherHome({ role }) {
             />
           ),
         )}
-        {openJobs.map((j) => (
+        {jobShown.map((j) => (
           <EvidenceAsk key={j.job_id} job={j} />
         ))}
+        <MoreAsksLine count={moreAsks} />
 
         {!stillLoading && <ClosingTurn needs={anyNeeds ? needs : 0} picture={briefing.picture} />}
 
@@ -1049,6 +1125,20 @@ function StudentHome() {
   const anyNeeds =
     myCollisions.length > 0 || soon.length > 0 || overdue.length > 0 || meetAsks.length > 0
 
+  // At most three asks on the home (beta.35); the rest wait under
+  // Jobs and Decisions, and MoreAsksLine below says so.
+  const collShown = myCollisions.slice(0, 3)
+  const showDeadlineAsk = (soon.length > 0 || overdue.length > 0) && collShown.length < 3
+  const meetShown = meetAsks.slice(
+    0,
+    Math.max(0, 3 - collShown.length - (showDeadlineAsk ? 1 : 0)),
+  )
+  const moreAsks =
+    myCollisions.length -
+    collShown.length +
+    ((soon.length > 0 || overdue.length > 0) && !showDeadlineAsk ? 1 : 0) +
+    (meetAsks.length - meetShown.length)
+
   return (
     <div>
       {students.length > 0 && (
@@ -1073,7 +1163,7 @@ function StudentHome() {
       <div className="zt-stagger space-y-9">
         <GreetingTurn>{greetText}</GreetingTurn>
 
-        {myCollisions.map((w, i) => (
+        {collShown.map((w, i) => (
           <AskTurn
             key={i}
             headline="Some of your deadlines are landing together."
@@ -1095,7 +1185,7 @@ function StudentHome() {
             }
           />
         ))}
-        {(soon.length > 0 || overdue.length > 0) && (
+        {showDeadlineAsk && (
           <AskTurn
             headline={
               overdue.length > 0
@@ -1129,11 +1219,12 @@ function StudentHome() {
         )}
 
         <MeetAsks
-          asks={meetAsks}
+          asks={meetShown}
           answered={answered}
           mark={mark}
           refresh={meetsQ.refresh}
         />
+        <MoreAsksLine count={moreAsks} />
 
         {t && <ClosingTurn needs={anyNeeds ? needs : 0} picture={briefing.picture} />}
 

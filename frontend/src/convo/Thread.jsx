@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUp, Info } from 'lucide-react'
 import { api, getRole } from '../api'
-import Glass from '../components/Glass'
 import RingMark from '../landing/RingMark'
 import { actionWord, humanize, statusWord } from '../plain'
 import { useNav } from './nav'
@@ -71,7 +70,7 @@ export function ZTTurn({ tag = null, children, arrive = false, bare = false }) {
 export function UserTurn({ children, arrive = false }) {
   return (
     <div className={`flex justify-end ${arrive ? 'cv-arrive' : ''}`}>
-      <div className="max-w-[470px] rounded-[20px] bg-zt-teal px-4 py-2.5 text-[16px] leading-[1.45] text-white">
+      <div className="zt-userbubble max-w-[470px] rounded-[20px] px-4 py-2.5 text-[16px] leading-[1.45]">
         {children}
       </div>
     </div>
@@ -387,7 +386,7 @@ function CentreTurn({ turn, busy, answered, onConfirm, onCancel, onClarify }) {
 // question chips (the teacher's "Give feedback", which opens a form
 // instead of sending words to the Centre).
 export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, contextItems = [], extraChips = [], sendRef = null }) {
-  const { dockEl, dark } = useNav()
+  const { dockEl } = useNav()
   const role = getRole()
   const storeKey = `zt-centre-turns-${role}`
   const [turns, setTurns] = useState(() => {
@@ -618,37 +617,32 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
           it. It is the same form, portalled; if no dock exists it
           falls back to an in-flow place at the thread's foot. */}
       {(() => {
-        // The composer bar itself, in two dressings: inside the
-        // Liquid Glass dock (input field transparent — the glass is
-        // the surface) or, as the fallback, the plain pill field.
-        const composerForm = (inGlass) => (
+        // The conversation bar (beta.35): one glass pill in the
+        // approved mock's shape — the input rides transparent on
+        // the glass, the send button is the ink circle. Pure CSS
+        // glass, so the bar that ships is the bar that was approved.
+        const composerForm = (
           <form
             onSubmit={(e) => {
               e.preventDefault()
               send()
             }}
-            className={`flex items-center gap-2.5 ${inGlass ? 'zt-composer-size' : ''}`}
+            className="zt-composer-size flex items-center gap-2.5 px-2"
           >
-            <div
-              className={`flex min-w-0 flex-1 items-center rounded-full py-[9px] pl-4 pr-3 ${
-                inGlass ? '' : 'border border-slate-800 bg-panel'
-              }`}
-            >
-              <input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="Tell ZeroTape what to do, or ask anything…"
-                aria-label="Ask ZeroTape anything, or tell it what to do"
-                className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-50 outline-none placeholder:text-slate-500"
-              />
-            </div>
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Tell ZeroTape what to do, or ask anything…"
+              aria-label="Ask ZeroTape anything, or tell it what to do"
+              className="min-w-0 flex-1 bg-transparent pl-4 text-[16px] text-slate-50 outline-none placeholder:text-slate-400"
+            />
             <button
               type="submit"
               disabled={busy || !draft.trim()}
               aria-label="Send"
-              className={`ios-send flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-zt-teal text-white hover:brightness-110 disabled:bg-slate-700 disabled:opacity-60 ${sentPop ? 'ios-send-pop' : ''}`}
+              className={`zt-userbubble ios-send flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full transition hover:opacity-85 disabled:opacity-40 ${sentPop ? 'ios-send-pop' : ''}`}
             >
-              <ArrowUp size={16} strokeWidth={2.6} />
+              <ArrowUp size={17} strokeWidth={2.6} />
             </button>
           </form>
         )
@@ -661,7 +655,7 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
                   type="button"
                   disabled={busy}
                   onClick={() => send(q)}
-                  className="sh-press rounded-full border border-slate-800 bg-panel px-3.5 py-2 text-[14px] leading-[1.2] text-slate-100 transition hover:border-slate-600 disabled:opacity-50"
+                  className="sh-press rounded-full border border-line bg-panel px-3.5 py-2 text-[14px] leading-[1.2] text-slate-100 transition disabled:opacity-50"
                 >
                   {q}
                 </button>
@@ -671,19 +665,14 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
                   key={c.label}
                   type="button"
                   onClick={c.onClick}
-                  className="sh-press rounded-full border border-slate-800 bg-panel px-3.5 py-2 text-[14px] font-medium leading-[1.2] text-zt-teal transition hover:border-slate-600"
+                  className="sh-press rounded-full border border-line bg-panel px-3.5 py-2 text-[14px] font-medium leading-[1.2] text-zt-teal transition"
                 >
                   {c.label}
                 </button>
               ))}
             </div>
-            {/* The composer dock is Liquid Glass (polish round): the
-                form rides inside the glass capsule; the fallback is
-                the same form with its plain pill field. */}
-            <div className="relative h-[54px]">
-              <Glass dark={dark} cornerRadius={27} padding="5px 6px" fallback={composerForm(false)}>
-                {composerForm(true)}
-              </Glass>
+            <div className="glass-composer flex h-[58px] items-center justify-center">
+              {composerForm}
             </div>
             <p className="px-6 pb-1 pt-[7px] text-center text-[11.5px] leading-[1.45] text-slate-500">
               Answers from the real record. If I cannot do something, I will say so here.

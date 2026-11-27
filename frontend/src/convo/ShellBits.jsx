@@ -93,7 +93,7 @@ export function StatusRow({ cells, inGlass = false }) {
     <div
       className={
         inGlass
-          ? 'zt-status-size flex px-1 py-[14px]'
+          ? 'flex min-w-0 flex-1 px-1 py-[14px]'
           : 'ios-shadow sh-rise flex rounded-[14px] border border-line bg-panel px-1 py-[14px]'
       }
       aria-label="The short picture"

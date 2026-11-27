@@ -4,16 +4,17 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Console palette — the iOS console (beta.29, owner's verdict
-        // 2026-11-12: "a professional ios themed console"). These
-        // tokens are used ONLY by the console (.zt-app): the front
-        // door keeps Direction C through its own tokens below (void /
-        // coal / paper / signal) and never touches these. The console
-        // now speaks Apple's language: grouped background #F2F2F7,
-        // white cards, hairline separators, the signature green as
-        // the tint, and the iOS system colours for states. The slate
+        // Console palette — the minimalist glass console (beta.35,
+        // owner's approval 2026-11-27: the approved glass mock is
+        // the console's theme of record, superseding the beta.29 iOS
+        // skin). These tokens are used ONLY by the console (.zt-app):
+        // the front door keeps Direction C through its own tokens
+        // below (void / coal / paper / signal) and never touches
+        // these. The console now speaks the glass language: a warm
+        // gradient ground, frosted white panels, ink #201D15 text,
+        // warm hairlines, and the semantic state colours. The slate
         // scale keeps its roles (50 = strongest text, 950 = faintest
-        // surface) in iOS neutral grays.
+        // surface) in warm ink tones.
         // Every console token is a CSS variable (defined in
         // index.css): the light values live at :root, and the dark
         // values under .zt-app.zt-dark — so the console's dark mode
