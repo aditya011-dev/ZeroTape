@@ -652,6 +652,61 @@ def _authority_answer(q: str, role: str, base: dict) -> dict | None:
             "summary": " ".join(parts), "sources": ["who does what"]}
 
 
+_MEET_STATE_WORDS = ("approv", "decis", "decid", "booked", "happen",
+                      "status", "update", "wait", "answer", "said yes",
+                      "say yes", "agreed", "yet", "or no", "or not",
+                      "reply", "replied", "respond")
+
+
+def _meet_status_answer(q: str, role: str, student_id: str | None,
+                        base: dict) -> dict | None:
+    """A question about a meeting's decision, answered from the meet
+    record. Returns None when the question is not one (a request to
+    MAKE a meeting — \"book a meeting with the teacher\" — is not a
+    status question and falls through to the meeting flow)."""
+    # A bare approval question about a PERSON ("teacher approved yet
+    # or no?") is a meeting question too, unless it names a decision
+    # object: in this system a teacher, mentor or the Dean approves
+    # a meeting ask — decisions are approved by the agents voting,
+    # never by "the teacher" (the same rule as centre's
+    # _bare_approval_about_a_person, kept as a small local copy
+    # because centre imports this module).
+    names_meeting = "meet" in q or "meeting" in q
+    if not names_meeting and not (
+            re.search(r"\b(approved|approve|agreed|said yes|say yes|"
+                      r"decided)\b[^.?!]*\b(yet|or no|or not)\b", q)
+            and re.search(r"\b(teacher|mentor|dean|assistant)\b", q)
+            and not re.search(
+                r"\b(extra days?|extension|deadline|support plan|"
+                r"teaching assistant|exam|case|proposal|decision|"
+                r"rule|directive|plan)\b|\b[a-z]{2,4}\s?\d{3,4}\b", q)):
+        return None
+    if not any(w in q for w in _MEET_STATE_WORDS):
+        return None
+    # A request to make a meeting names the making, not the outcome.
+    if re.search(r"\b(set up|schedule|arrange|organise|organize|book|"
+                 r"create|plan)\b[^.]{0,30}\b(meet|meeting)\b", q) \
+            and not any(w in q for w in ("approv", "decis", "decid",
+                                         "booked", "happen", "status",
+                                         "update", "wait", "yet")):
+        return None
+    from . import meets as meets_service
+    ident = meets_service.identity_for(role, student_id)
+    meet = meets_service.pick_for_status(q, ident)
+    if meet is None:
+        return {**base, "intent": "meet_status", "results": {"meet": None},
+                "summary": meets_service.NO_MEET_SAY}
+    say = meets_service.status_sentence(meet, ident)
+    if meet["status"] == "WAITING" \
+            and meet["requester_key"] == ident["key"]:
+        say += " Say the word and I will follow it up for you."
+    return {**base, "intent": "meet_status",
+            "results": {"meet": {"status": meet["status"],
+                                 "topic": meet["topic"],
+                                 "when": meet.get("when_label")}},
+            "summary": say}
+
+
 def fixed_answer(question: str, role: str | None = None, student_id: str | None = None) -> dict | None:
     """Pass 1 only: the deterministic intent router plus the truth-table
     answers. Returns the answer dict, or None when no fixed intent owns
@@ -698,6 +753,16 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
     if rec is not None:
         return rec
 
+    # The beta.33 meet intent — a question about a MEETING's decision
+    # is answered from the MEET record, never from decision counts:
+    # "teacher approved yet or no?" used to fall through to the counts
+    # branch below ("Decisions so far: 4 approved"). It runs before
+    # every count/approval branch on purpose, and the counts branch
+    # itself refuses meeting questions as a second lock.
+    meet_ans = _meet_status_answer(q, role, student_id, base)
+    if meet_ans is not None:
+        return meet_ans
+
     if "risk" in q:
         rows = _at_risk()
         names = ", ".join(r["alias"] for r in rows) or "none"
@@ -727,7 +792,10 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
         return {**base, "intent": "audit_verify", "results": {"ok": ok, "first_broken_seq": broken, "records": len(db.audit_list())},
                 "summary": "The record chain checks out — nothing has been changed." if ok else f"The record chain is BROKEN at record {broken} — something was changed."}
 
-    if "how many" in q or "count" in q or "committed" in q or "rejected" in q or "escalated" in q or "approved" in q or "turned down" in q:
+    # Decision counts — never for a meeting question (the beta.33 meet
+    # intent above owns those; this is the second lock, so a reworded
+    # meeting question can never fall back to counts).
+    if "meet" not in q and "meeting" not in q and ("how many" in q or "count" in q or "committed" in q or "rejected" in q or "escalated" in q or "approved" in q or "turned down" in q):
         counts: dict[str, int] = {}
         for c in _contracts():
             counts[c["status"]] = counts.get(c["status"], 0) + 1

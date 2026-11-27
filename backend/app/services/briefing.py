@@ -153,6 +153,35 @@ def collect_events(identity: dict, role: str,
     except Exception:
         pass
 
+    # Watcher home lines (the always-on engine, 2026-11-27): a sweep
+    # that fired wrote its line into the proof chain with its
+    # audience — a role (the Dean), one person's key (a job owner),
+    # or the affected students. The line belongs to exactly the
+    # homes it names, and to no others.
+    try:
+        for rec in db.audit_list():
+            payload = rec.get("payload") or {}
+            if payload.get("kind") not in ("watcher_failing",
+                                           "watcher_clash",
+                                           "watcher_job_wait"):
+                continue
+            line = payload.get("home_line")
+            if not line:
+                continue
+            mine = bool(
+                (payload.get("for_role")
+                 and payload["for_role"] == role)
+                or (payload.get("for_key")
+                    and payload["for_key"] == identity["key"])
+                or (sid and sid in (payload.get("for_student_ids")
+                                    or [])))
+            if mine:
+                events.append({"key": f"audit:{rec['seq']}:{payload['kind']}",
+                               "ts": rec["ts"], "kind": payload["kind"],
+                               "status": None, "line": line})
+    except Exception:
+        pass
+
     events.sort(key=lambda e: e["ts"])
     return events
 
@@ -217,6 +246,11 @@ def _briefing_lines(events: list[dict]) -> list[str]:
     if n:
         lines.append(f"{n} {_plural(n, 'piece')} of assigned work is blocked — "
                      "the note is with the job on the Tasks page.")
+    # Watcher lines arrive already written in plain words by the
+    # sweep that fired — they are carried as they stand.
+    for e in events:
+        if e.get("line"):
+            lines.append(e["line"])
     return lines
 
 

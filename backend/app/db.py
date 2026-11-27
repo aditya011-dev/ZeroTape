@@ -165,6 +165,15 @@ CREATE TABLE IF NOT EXISTS agent_jobs(id TEXT PRIMARY KEY, kind TEXT,
 CREATE TABLE IF NOT EXISTS brain_shadow(id TEXT PRIMARY KEY, ts TEXT,
   situation TEXT, features TEXT, baseline_action TEXT,
   policy_action TEXT, agree INTEGER, policy_version TEXT);
+-- Always-on engine pack (2026-11-27) — the watchers' own store.
+-- watcher_settings holds the numbers the watchers fire on (the
+-- Dean can change them; seeded by the service on first use).
+-- watcher_log is the dedupe ledger: one row per gap a sweep has
+-- fired on, dedupe_key UNIQUE, so a sweep never fires twice for
+-- the same gap. detail is plain words — the Dean reads this log.
+CREATE TABLE IF NOT EXISTS watcher_settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS watcher_log(id TEXT PRIMARY KEY,
+  dedupe_key TEXT UNIQUE, kind TEXT, detail TEXT, created_at TEXT);
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -227,7 +236,8 @@ def reset_db():
         for t in ["controls","agents","modules","students","deadlines","contracts","audit","tasks","cohorts","evidence_jobs","feedback","incidents","telemetry",
                   "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives",
                   "departments","classes","people","subject_teachers","department_policy","student_notes",
-                  "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs","brain_shadow"]:
+                  "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs","brain_shadow",
+                  "watcher_settings","watcher_log"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a

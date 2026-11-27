@@ -696,15 +696,26 @@ def pick_for_status(text: str, identity: dict) -> dict | None:
     return max(meets, key=score)
 
 
+NO_MEET_SAY = ("There is no meeting in the record yet. If you want "
+                 "one, tell me who with and when, and I will set it up.")
+
+
 def status_sentence(meet: dict, identity: dict) -> str:
     """The truth about one meet, in plain words, for the person
-    asking — the same facts from either side."""
+    asking — the same facts from either side. A waiting ask names
+    whom it waits on, since when it was asked, and what happens
+    next (beta.33: the owner's \"teacher approved yet or no?\" was
+    answered with decision counts — a meeting question is answered
+    from the meet record, never from counts)."""
+    from ..core.plain import date_words
     target = short_label(meet, "target")
     requester = short_label(meet, "requester")
     mine = meet["requester_key"] == identity["key"]
     other = target if mine else requester
     topic = meet["topic"]
     status = meet["status"]
+    asked = date_words(meet.get("created_at"))
+    since = f" Asked {asked}." if asked else ""
     if status == "BOOKED":
         # The topic names the person already ("a virtual meeting
         # with the CS201 (Data Structures) mentor") — add the who
@@ -722,9 +733,10 @@ def status_sentence(meet: dict, identity: dict) -> str:
                 out += (f" It has been followed up "
                         f"{meet['nudges_used']} time"
                         f"{'s' if meet['nudges_used'] != 1 else ''}.")
-            return out
+            return out + since
         return (f"About {topic}: not booked yet. It is waiting for "
-                "your answer in your home.")
+                "your answer in your home." + since +
+                " Answer it there, or offer another time.")
     if status == "COUNTERED":
         offer = bucket_label(meet["counter_day_offset"],
                              meet["counter_daypart"])
@@ -732,7 +744,8 @@ def status_sentence(meet: dict, identity: dict) -> str:
         waiting = ("your answer" if needs_answer(meet, identity)
                    else f"{other}'s answer")
         return (f"About {topic}: not booked yet. {who[0].upper() + who[1:]} "
-                f"offered {offer} instead — it is waiting for {waiting}.")
+                f"offered {offer} instead — it is waiting for {waiting}."
+                + since)
     if status == "DECLINED":
         words = (f" Their words: \u201c{meet['answer_words']}\u201d"
                  if meet.get("answer_words") else "")

@@ -974,6 +974,10 @@ def _floor_subject(purpose: str, facts: dict) -> str:
         return "A decision you were part of has been settled"
     if purpose == "deadline_reminder":
         return f"Coming up: {facts.get('title', 'a deadline')}"
+    if purpose == "deadline_close_teacher":
+        return f"Coming up: {facts.get('title', 'a deadline')}"
+    if purpose == "failing_count_teacher":
+        return f"{facts.get('module', 'A course')} needs your eye"
     if purpose == "evidence_flag":
         return "Some work needs a person's eye"
     return "A message from ZeroTape"
@@ -1050,6 +1054,45 @@ def _floor_message(purpose: str, key: str, facts: dict,
             f"for {f['module']} falls on {f['due_words']} ({f['days_words']}).\n\n"
             "If you are on top of it, no need to reply at all. If you are "
             "not, write back here and we will look at what can be done.",
+        ])
+        return _floor_subject(purpose, f), body
+    if purpose == "deadline_close_teacher":
+        body = _pick(key, purpose, f.get("module", ""), [
+            f"{hello}\n\n{ident}This is an early word about {f['title']} "
+            f"({f['module']}), which is due on {f['due_words']} — "
+            f"{f['days_words']}. {f['below_count']} "
+            f"{'student is' if f['below_count'] == 1 else 'students are'} "
+            "below the pass line in this course on the record as it "
+            "stands, so this one may land hard.\n\nThe students below "
+            "the line have each had a word from me as well. Nothing is "
+            "needed from you this moment — I am flagging it while there "
+            "is still time to act. Reply here if you would like "
+            "anything arranged.",
+            f"{hello}\n\n{ident}Flagging this while it can still be "
+            f"helped: {f['title']} ({f['module']}) falls on "
+            f"{f['due_words']} ({f['days_words']}), and "
+            f"{f['below_count']} "
+            f"{'student is' if f['below_count'] == 1 else 'students are'} "
+            "below the pass line in the course.\n\nEach of those "
+            "students has heard from me in their own terms. If a word "
+            "from you would help, reply here and I will carry it.",
+        ])
+        return _floor_subject(purpose, f), body
+    if purpose == "failing_count_teacher":
+        body = _pick(key, purpose, f.get("module", ""), [
+            f"{hello}\n\n{ident}I am writing about {f['module']} "
+            f"({f['module_name']}). {f['count']} students are below the "
+            f"pass line in it now — more than the {f['limit']} the "
+            f"watch is set to catch. {f['done_words']}\n\nNothing here "
+            "needs a rushed answer. The course page holds who is "
+            "slipping, and you can simply reply to this message if "
+            "something should happen next.",
+            f"{hello}\n\n{ident}This is about {f['module']} "
+            f"({f['module_name']}). The number of students below the "
+            f"pass line there has reached {f['count']}, past the watch "
+            f"line of {f['limit']}. {f['done_words']}\n\nThe course "
+            "page shows the detail. Reply here if you would like "
+            "anything arranged for the students who are slipping.",
         ])
         return _floor_subject(purpose, f), body
     if purpose == "evidence_flag":

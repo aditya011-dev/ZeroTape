@@ -12,7 +12,8 @@ from .. import db, telemetry
 from ..core.contracts import Contract, State
 from ..core.policy import POLICY
 from ..core.plain import (action_words, status_word, terms_words, votes_words,
-                          contract_chip, fixing_block, veto_happened)
+                          contract_chip, date_words, fixing_block,
+                          proposer_words, veto_happened)
 from ..core.policy import find_banned
 from ..agents.agents import build_registry
 from ..ai.provider import get_provider, estimate_cost_usd
@@ -340,12 +341,28 @@ def shape_for_user(d: dict, role: str | None) -> dict:
     status = d.get("status") or ""
     chip = contract_chip(status, has_hard_veto=bool(hard))
     case = _case_line(out)
+    # beta.33 — no two rows share one line: every line 2 carries the
+    # case's own facts (what it settled into, when, who asked), so
+    # the Decisions tab reads as live work, not a repeated ledger.
+    # The pinned openings stay ("Nothing more needed", "prepared a
+    # fresh version") — the distinguishing fact follows them.
+    settled_when = date_words(d.get("updated_at") or d.get("created_at"))
     if hard:
-        line2 = fixing["next"]
+        if rework is not None and case:
+            line2 = (f"I have prepared a fresh version of the {case} — "
+                     "it leaves the personal information out, and it is "
+                     "ready to send from the case below.")
+        else:
+            line2 = fixing["next"]
     elif status == "COMMITTED":
-        line2 = "Nothing more needed. It is recorded in the proof chain."
+        line2 = ("Nothing more needed. It is recorded in the proof chain."
+                 if not (settled_when and case) else
+                 f"Nothing more needed. Settled {settled_when} — {case}.")
     elif status == "REJECTED":
-        line2 = "Nothing more needed — the vote did not pass, and nothing was carried out."
+        line2 = ("Nothing more needed — the vote did not pass, and nothing "
+                 "was carried out." if not settled_when else
+                 f"Nothing more needed — said no {settled_when}; the vote "
+                 "did not pass, and nothing was carried out.")
     elif status == "ESCALATED":
         w = d.get("waiting_on") or {}
         who = w.get("name") or "a person"
@@ -357,9 +374,9 @@ def shape_for_user(d: dict, role: str | None) -> dict:
     elif status == "SHADOW":
         line2 = "Test only — nothing was carried out, and nothing is needed."
     else:
-        line2 = ("Still being talked through by the helpers — no action is "
-                 "needed from you. Anything that needs you will appear in "
-                 "your home.")
+        line2 = (f"Asked by {proposer_words(d.get('proposer'))} — the "
+                 "helpers are still talking it through. Anything that "
+                 "needs you will appear in your home.")
     p = out.get("params") or {}
     who = _alias_for(p.get("student")) or "the student"
     if d.get("action") == "request_extension" and p.get("days") is not None:
@@ -372,6 +389,7 @@ def shape_for_user(d: dict, role: str | None) -> dict:
     else:
         title = case
     out["plain"] = {"chip": chip, "case": case, "title": title,
+                    "when": date_words(d.get("created_at")),
                     "line1": f"{chip} — {case}" if case else chip,
                     "line2": line2, "fixing": fixing, "rework": rework}
     return out

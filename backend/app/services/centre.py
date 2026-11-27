@@ -2028,6 +2028,17 @@ _FOLLOWUP_PATTERNS = (
     r"\bmy (meet|meeting|request|ask)\b",
     r"\bany update on\b",
     r"\bwhat happened to\b",
+    # beta.33 — the meeting's decision, named outright ("no, the
+    # meeting decision im asking"), and a bare approval question
+    # ("teacher approved yet or no?"): both are status follow-ups,
+    # and _meet_status_turns decides from the meet record whether
+    # the question is really about a meeting.
+    r"\b(meet|meeting)\b[^.?!]*\b(decision|decided|approved|approve|"
+    r"answer|agreed|said yes|say yes)\b",
+    r"\b(decision|decided|approved|approve|said yes|say yes|agreed)\b"
+    r"[^.?!]*\b(meet|meeting)\b",
+    r"\b(approved|approve|agreed|said yes|say yes|decided)\b[^.?!]*"
+    r"\b(yet|or no|or not)\b",
 )
 
 
@@ -2077,6 +2088,82 @@ def _ask_task_status(pending: dict) -> str | None:
     return r["status"] if r else None
 
 
+def _has_live_meet(ident: dict) -> bool:
+    """Does this person have a meet still waiting on an answer —
+    the fact that lets a bare approval question ("teacher approved
+    yet or no?") be read as a meeting question at all."""
+    try:
+        with db.conn() as c:
+            rows = c.execute(
+                "SELECT 1 FROM meet_requests WHERE (requester_key=? "
+                "OR target_key=?) AND status IN ('WAITING','COUNTERED') "
+                "LIMIT 1", (ident["key"], ident["key"])).fetchall()
+        return len(rows) > 0
+    except Exception:
+        return False
+
+
+# A bare approval question about a PERSON ("teacher approved yet or
+# no?") is a meeting question unless it names a decision object:
+# in this system a teacher, mentor or the Dean approves a meeting
+# ask — decisions are approved by the agents voting, never by "the
+# teacher" — so the decision-counts answer ("4 approved") never
+# answers it at all. The seeded home story (the meet card included)
+# is display, never sent as history, so a real meet may not even
+# be in the record when the owner asks: the honest answer then is
+# that there is no meeting in the record yet, not counts.
+_BARE_APPROVAL_RE = re.compile(
+    r"\b(approved|approve|agreed|said yes|say yes|decided)\b"
+    r"[^.?!]*\b(yet|or no|or not)\b")
+_PERSON_WORD_RE = re.compile(r"\b(teacher|mentor|dean|assistant)\b")
+_DECISION_OBJECT_RE = re.compile(
+    r"\b(extra days?|extension|deadline|support plan|teaching "
+    r"assistant|exam|case|proposal|decision|rule|directive|plan)\b"
+    r"|\b[a-z]{2,4}\s?\d{3,4}\b")
+
+
+def _bare_approval_about_a_person(low: str) -> bool:
+    return bool(_BARE_APPROVAL_RE.search(low)
+                and _PERSON_WORD_RE.search(low)
+                and not _DECISION_OBJECT_RE.search(low))
+
+
+# The older status shapes, kept apart from the beta.33 additions:
+# they are meet questions whenever a meet is what the person has
+# ("booked or no?", "my ask", "any update on…") — the beta.30
+# behaviour, unchanged.
+_FOLLOWUP_PATTERNS_OLD = _FOLLOWUP_PATTERNS[:7]
+
+
+def _is_meet_status_question(text: str, ident: dict) -> bool:
+    """Is this status follow-up really about a meeting? A question
+    naming a meeting is, outright. The older status shapes are too,
+    as beta.30 built them. A bare approval question about a person
+    is one when it names no decision object — a teacher, mentor or
+    the Dean approves a meeting ask, never a decision; the live
+    meet is only needed as evidence for the person-less shape
+    ("was it approved yet?"). The seeded home story (the meet card
+    included) is display, never sent as history — so the live meet
+    in the record, not the thread, is what disambiguates."""
+    low = (text or "").lower()
+    if re.search(r"\b(meet|meeting)\b", low):
+        return True
+    if any(re.search(p, low) for p in _FOLLOWUP_PATTERNS_OLD):
+        return True
+    # A bare approval question about a person is a meeting question
+    # when it names no decision object and the person has a live
+    # meet; with no live meet the no-meet answer still applies (the
+    # question is about a person approving, and decisions are never
+    # approved by "the teacher").
+    if _bare_approval_about_a_person(low):
+        return True
+    if not _BARE_APPROVAL_RE.search(low):
+        return False
+    if _DECISION_OBJECT_RE.search(low):
+        return False
+    return _has_live_meet(ident)
+
+
 def _meet_status_turns(text: str, role: str,
                        student_id: str | None) -> list[dict] | None:
     """A status question about a meet reads MEET STATE first
@@ -2084,10 +2171,23 @@ def _meet_status_turns(text: str, role: str,
     on whom, countered with what offer, or declined. While it is
     still WAITING and the asker is the one who asked, the answer
     carries the nudge offer as a confirmable proposal — the chase
-    happens when the owner asks, never in the background."""
+    happens when the owner asks, never in the background. Beta.33:
+    when the question names a meeting and NO meet exists, the
+    honest answer is that there is no meeting in the record yet —
+    never decision counts, never the thread's other requests."""
     ident = meets_service.identity_for(role, student_id)
     meet = meets_service.pick_for_status(text, ident)
     if meet is None:
+        low = (text or "").lower()
+        if re.search(r"\b(meet|meeting)\b", low) \
+                or _bare_approval_about_a_person(low):
+            say = meets_service.NO_MEET_SAY
+            _record(role, text, "follow_up", "answered")
+            return [_turn("answer", say, answer=_thread_payload(
+                text, say, "From this conversation, checked against "
+                "ZeroTape's record.", ["this conversation", "the record"]))]
+        return None
+    if not _is_meet_status_question(text, ident):
         return None
     say = meets_service.status_sentence(meet, ident)
     turns = [_turn("answer", say, answer=_thread_payload(
@@ -2292,7 +2392,17 @@ def _bind_follow_up(text: str, role: str, student_id: str | None,
         meet_turns = _meet_status_turns(text, role, student_id)
         if meet_turns is not None:
             return meet_turns
-        return _followup_turns(text, role, hist)
+        # A question that matches ONLY the bare-approval shape
+        # ("was the extension approved yet or no?") and is not a
+        # meeting question at all falls through to the normal
+        # pipeline, where the record router answers it — stealing
+        # it into the thread's "no request in it" answer would be
+        # a regression. The older status shapes keep their
+        # thread-first answer.
+        if any(re.search(p, (text or "").lower())
+               for p in _FOLLOWUP_PATTERNS_OLD):
+            return _followup_turns(text, role, hist)
+        return None
     return None
 
 

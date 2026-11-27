@@ -38,6 +38,7 @@ from .services import briefing as briefing_service
 from .services import mail as mail_service
 from .services import assignments as assignments_service
 from .services import routine as routine_service
+from .services import watchers as watchers_service
 from .services.twin import simulate as twin_simulate
 from .brain import evaluate as brain_lab_evaluate
 from .brain import shadow as brain_lab_shadow
@@ -76,6 +77,24 @@ def _startup():
         # While Gmail is unconfigured each cycle returns at once;
         # a failed cycle never takes the app down.
         mail_service.start_poller()
+    except Exception:
+        pass
+
+@app.on_event("startup")
+async def _startup_watchers():
+    # The always-on engine (2026-11-27): an asyncio sweep loop on
+    # the app's own event loop. Inert when ZT_WATCHERS is off; a
+    # failed sweep is logged inside the loop and never takes the
+    # app down.
+    try:
+        watchers_service.start_scheduler()
+    except Exception:
+        pass
+
+@app.on_event("shutdown")
+async def _shutdown_watchers():
+    try:
+        await watchers_service.stop_scheduler()
     except Exception:
         pass
 
@@ -1834,3 +1853,68 @@ def brain_lab_shadow_run(x_zt_role: str | None = Header(default=None)):
     on what it sees."""
     require(x_zt_role, {"developer"}, "run a Brain Lab shadow observation")
     return brain_lab_shadow.run_shadow()
+
+
+# ---------------- the always-on engine (2026-11-27) ----------------
+# The watchers act on their own through the governed paths (the
+# mail tray, the task list, the proof chain, the job spine's nudge)
+# — these endpoints are only their controls and their record: the
+# numbers they fire on (the Dean sets them), one sweep run by hand
+# (developer), and the log of what has fired. The Dean reads the
+# log in plain words; the dedupe keys are the developer's view.
+
+class WatcherSettingsIn(BaseModel):
+    failing_count: int | None = None
+    deadline_hours: int | None = None
+    job_wait_hours: int | None = None
+
+
+@app.get("/watchers/settings")
+def watchers_settings(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean", "developer"}, "see the watcher numbers")
+    return {"settings": watchers_service.get_settings(),
+            "watchers_on": watchers_service.enabled()}
+
+
+@app.patch("/watchers/settings")
+def watchers_settings_patch(body: WatcherSettingsIn,
+                            x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean", "developer"},
+                   "change the watcher numbers")
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    for key, value in updates.items():
+        low, high = watchers_service.SETTING_RANGES[key]
+        if not (low <= value <= high):
+            raise HTTPException(
+                422, f"that number is outside the range the watchers "
+                     f"can use ({low} to {high}) — nothing was changed")
+    out = watchers_service.update_settings(updates, role)
+    return {"settings": out, "watchers_on": watchers_service.enabled()}
+
+
+@app.post("/watchers/run")
+def watchers_run(x_zt_role: str | None = Header(default=None)):
+    """Run one sweep pass now and say what fired. When the master
+    switch (ZT_WATCHERS) is off, nothing fires and the answer says
+    so — the switch is real, not a label."""
+    require(x_zt_role, {"developer"}, "run the watchers now")
+    out = watchers_service.run_sweeps()
+    if not out["enabled"]:
+        out["note"] = ("The watchers are switched off "
+                        "(ZT_WATCHERS is set to off), so nothing fired.")
+    return out
+
+
+@app.get("/watchers/log")
+def watchers_log(x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean", "developer"}, "see the watcher log")
+    out = []
+    for r in watchers_service.log_rows():
+        row = {"kind": r["kind"],
+               "kind_words": watchers_service.KIND_WORDS.get(
+                   r["kind"], r["kind"]),
+               "detail": r["detail"], "fired_at": r["created_at"]}
+        if role == "developer":
+            row["dedupe_key"] = r["dedupe_key"]
+        out.append(row)
+    return {"log": out}
