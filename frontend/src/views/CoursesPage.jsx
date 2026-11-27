@@ -1,4 +1,5 @@
-import { getRole } from '../api'
+import { useState } from 'react'
+import { getRole, getStudentId, setStudentId } from '../api'
 import { useApi } from '../hooks'
 import { PanelState } from '../components/ui'
 import CoursesPanel from '../components/CoursesPanel'
@@ -43,6 +44,8 @@ export default function CoursesPage() {
   return (
     <div>
       <PageHead title="Courses" note={deptName} />
+      {role === 'student' && <StudentSeatPicker />}
+
       <PanelState
         loading={modulesQ.loading}
         error={modulesQ.error}
@@ -141,6 +144,40 @@ export default function CoursesPage() {
       <div className="mt-10">
         <CoursesPanel title="Manage courses and subjects" kicker="Courses" />
       </div>
+    </div>
+  )
+}
+
+// The student's own seat (beta.36): the "I am" row used to sit on
+// the home, where the approved mock does not have it — identity
+// lives in the top bar's seat control, and the student's own
+// record line lives here, on the page that scopes what they see.
+// The choice is the same stored one the home reads.
+function StudentSeatPicker() {
+  const studentsQ = useApi('/students')
+  const students = Array.isArray(studentsQ.data) ? studentsQ.data : []
+  const [chosen, setChosen] = useState(getStudentId())
+  if (students.length === 0) return null
+  const sid = chosen || students[0]?.id || ''
+  return (
+    <div className="mb-8 flex flex-wrap items-center gap-3 text-[13.5px] text-slate-400">
+      <label htmlFor="student-i-am">I am</label>
+      <select
+        id="student-i-am"
+        value={sid}
+        onChange={(e) => {
+          setChosen(e.target.value)
+          setStudentId(e.target.value)
+        }}
+        className="cursor-pointer appearance-none rounded-full bg-panel2 py-[7px] pl-3.5 pr-6 text-[14px] font-medium text-slate-100 outline-none"
+      >
+        {students.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.alias} ({s.roll_no || s.id}) · {s.cohort}
+          </option>
+        ))}
+      </select>
+      <span className="text-slate-500">You can only read your own record.</span>
     </div>
   )
 }

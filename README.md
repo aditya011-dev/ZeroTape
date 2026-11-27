@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **407 pytest tests, all passing · 133 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.35** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.36** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,33 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.36 (2026-11-27) — The homes, rebuilt to the approved
+  mock's composition.** beta.35 matched the approved glass
+  mock's colours; the owner's live-test catch was that the
+  homes did not match its COMPOSITION. They do now, element for
+  element: the top bar is the ring and "ZeroTape", the seat
+  switch, and one quiet dark-mode icon — nothing else; the
+  greeting carries the person's first name with one quiet day
+  line under it; the three-number status strip is gone, replaced
+  by ONE status sentence in a glass panel with the lime dot,
+  built from real counts in words (students under the pass mark
+  out of the class size — never a score); Needs you is a plain
+  heading over large calm cards — a bold headline, one quiet
+  line stating ZeroTape's move, ONE white pill button at the
+  bottom right — at most three, the rest named in one quiet
+  line with a way through; What's happening carries up to three
+  one-line entries; the chat thread no longer lives on the home
+  — the conversation is its own view inside the same shell,
+  reached from the composer (whose words arrive as the first
+  message) or a card, with Home as the way back, and every ask
+  stands there in full; the student's "I am" row left the home
+  for their Courses page; the navigation pill carries no badge;
+  and the whole composition sits in the mock's centred 920px
+  column with its vertical rhythm. Nothing the old home surfaced
+  is lost — every action still runs, in the cards, the
+  conversation, or the Jobs and Decisions pages. 407 pytest
+  green, frontend build green in both trees, frames checked
+  from the real app on the demo class.
 - **beta.35 (2026-11-27) — The glass console.** The console is
   rebuilt in the minimalist glass language the owner approved
   from a mock the same day: a warm off-white gradient ground,

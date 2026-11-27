@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Moon, Sun } from 'lucide-react'
+import { ArrowUp, Moon, Sun } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
 import RingMark from './landing/RingMark'
 import Landing from './landing/Landing'
 import Experience from './experience/Experience'
 import { NavContext } from './convo/nav'
-import { todayLine } from './convo/sentences'
-import { StatusRow } from './convo/ShellBits'
-import Home from './views/Home'
+import Home, { Talk } from './views/Home'
 import DecisionsPage from './views/DecisionsPage'
 import MailPage from './views/MailPage'
 import CoursesPage from './views/CoursesPage'
@@ -111,17 +109,21 @@ const ROLE_LABELS = {
 }
 
 // The app shell (beta.24's approved frame, re-dressed in beta.29 in
-// the owner's chosen iOS language): a fixed frame that never scrolls
-// as a page. A slim glass top bar — the rotating ring, the wordmark,
-// the live dot, whose eyes you are looking through, the role pill —
+// the owner's chosen iOS language, recomposed in beta.36 to the
+// approved glass mock element for element): a fixed frame that
+// never scrolls as a page. A slim glass top bar — the rotating
+// ring, the wordmark, the seat switch, a quiet dark-mode icon —
 // and under it the ONE navigation pill with four stops (Home ·
-// Decisions, badged with the role's real needs-you count · Courses ·
-// Jobs). Under that, on the home only, the status line (real numbers,
-// reported by the home itself). ONE scroll region. Pinned at the
-// bottom: the conversation bar (on the home — the thread portals it
-// into the dock), a glass pill in the flow of the frame. Every page
-// opens as a sheet inside the frame, with its own "‹ ZeroTape" head,
-// and the navigation pill never leaves.
+// Decisions · Courses · Jobs, no badges). The homes are the calm
+// composition only (greeting with the person's name, one status
+// sentence, the needs-you cards, the What's happening feed); the
+// conversation is its own view, reached from the composer or a
+// card, with Home as the way back. ONE scroll region. Pinned at
+// the bottom: the composer pill — on the home it is the shell's
+// own (typing there opens the conversation with the words sent);
+// on the conversation view the thread portals its composer into
+// the dock. Every page opens as a sheet inside the frame, with its
+// own "‹ ZeroTape" head, and the navigation pill never leaves.
 function ConsoleApp({ onHome, authMe = null }) {
   // With sign-in on, the seat is the signed-in person's own part —
   // the session decides, and the demo seat switch is not offered.
@@ -129,14 +131,12 @@ function ConsoleApp({ onHome, authMe = null }) {
   const [route, setRoute] = useState({ name: 'home' })
   const [health, setHealth] = useState(null)
   const [healthError, setHealthError] = useState(null)
-  // Shell state the homes report into: the Decisions badge count and
-  // the status row's cells. The shell renders; the homes know.
+  // Shell state the homes report into: the needs count (kept for
+  // the record; the pill carries no badge since beta.36).
   const [needs, setNeeds] = useState(0)
-  const [statusCells, setStatusCellsState] = useState(null)
   const [dockEl, setDockEl] = useState(null)
 
   const reportNeeds = useCallback((n) => setNeeds(n), [])
-  const setStatusCells = useCallback((cells) => setStatusCellsState(cells), [])
 
   // Dark mode (beta.29 polish round, owner's order: "add a dark mode
   // button somewhere"): the console's own toggle, in its top bar.
@@ -296,15 +296,44 @@ function ConsoleApp({ onHome, authMe = null }) {
     },
     [fadeSwap, route, routeKey],
   )
+  // beta.36 — the conversation moved off the home into its own
+  // view. startTalk(text) is how anything opens it: the home
+  // composer's send (with the typed words, sent as the first
+  // message there), a card action that opens a conversation, or a
+  // plain tap-through (no text). The seed is consumed once by the
+  // conversation view and cleared.
+  const [talkSeed, setTalkSeed] = useState(null)
+  const startTalk = useCallback(
+    (text) => {
+      if (text) setTalkSeed({ text, nonce: Date.now() })
+      go({ name: 'talk' })
+    },
+    [go],
+  )
+  const clearTalkSeed = useCallback(() => setTalkSeed(null), [])
   const nav = useMemo(
-    () => ({ route, go, needs, reportNeeds, setStatusCells, dockEl, dark }),
-    [route, go, needs, reportNeeds, setStatusCells, dockEl, dark],
+    () => ({ route, go, needs, reportNeeds, dockEl, dark, talkSeed, startTalk, clearTalkSeed }),
+    [route, go, needs, reportNeeds, dockEl, dark, talkSeed, startTalk, clearTalkSeed],
+  )
+
+  // The home composer's own draft (beta.36): the pill on the home
+  // is the shell's, not the thread's — sending moves to the
+  // conversation view with the words as the first message.
+  const [homeDraft, setHomeDraft] = useState('')
+  const submitHomeDraft = useCallback(
+    (e) => {
+      e.preventDefault()
+      const text = homeDraft.trim()
+      if (!text) return
+      setHomeDraft('')
+      startTalk(text)
+    },
+    [homeDraft, startTalk],
   )
 
   function changeRole(r) {
     if (r === role) return
     setNeeds(0)
-    setStatusCellsState(null)
     fadeSwap(() => {
       setStoredRole(r)
       setRole(r)
@@ -312,36 +341,20 @@ function ConsoleApp({ onHome, authMe = null }) {
     })
   }
 
-  // The top-bar word for user roles is only ever "System live"
-  // (beta.29 law): paused and safe-mode are Developer-view states and
-  // are named there. An unreachable backend is still said honestly.
-  const isDeveloper = role === 'developer'
-  const dot = healthError
-    ? 'bg-zt-rose'
-    : !health
-      ? 'bg-slate-600'
-      : isDeveloper && (health.controls?.paused || health.controls?.safe_mode)
-        ? 'bg-zt-yellow'
-        : 'bg-zt-teal'
-  const dotText = healthError
-    ? 'cannot reach the system'
-    : !health
-      ? 'checking…'
-      : !isDeveloper
-        ? 'System live'
-        : health.controls?.paused
-          ? 'system up · agents paused'
-          : health.controls?.safe_mode
-            ? 'system up · safe mode'
-            : 'System live'
-
   // The Developer has no conversation home — their home is the
   // Controller, the one surface where the full detail lives.
   const effective = role === 'developer' && route.name === 'home' ? { name: 'controller' } : route
   const wide = effective.name === 'controller' || effective.name === 'stream'
-  const pageWidth = effective.name === 'home' ? 'max-w-[788px]' : wide ? 'max-w-[1440px]' : 'max-w-[1080px]'
-  const activeTab =
+  const pageWidth =
     effective.name === 'home'
+      ? 'max-w-[920px]'
+      : effective.name === 'talk'
+        ? 'max-w-[788px]'
+        : wide
+          ? 'max-w-[1440px]'
+          : 'max-w-[1080px]'
+  const activeTab =
+    effective.name === 'home' || effective.name === 'talk'
       ? 'home'
       : effective.name === 'decisions'
         ? 'decisions'
@@ -354,46 +367,31 @@ function ConsoleApp({ onHome, authMe = null }) {
   // The one navigation pill (beta.35, the approved glass mock):
   // exactly four stops — Home, Decisions, Courses, Jobs. Everything
   // else (mail, rules, setup, the record's other doors) lives one
-  // tap further, at the bottom of the Jobs page.
+  // tap further, at the bottom of the Jobs page. beta.36: no badge
+  // on any stop — the mock's pill is clean.
   const tabs = [
     { key: 'home', label: 'Home', target: { name: 'home' } },
-    { key: 'decisions', label: 'Decisions', target: { name: 'decisions' }, badge: needs },
+    { key: 'decisions', label: 'Decisions', target: { name: 'decisions' } },
     { key: 'courses', label: 'Courses', target: { name: 'courses' } },
     { key: 'jobs', label: 'Jobs', target: { name: 'tasks' } },
   ]
 
-  // The top bar's row, shared by the glass bar and its fallback.
+  // The top bar's row (beta.36, the approved mock element for
+  // element): the ring and "ZeroTape" on the left, the seat switch
+  // on the right, and one quiet dark-mode icon at the far right —
+  // nothing else. No live word, no date: the mock's bar is calm.
   const topRow = (
     <>
       <button
         type="button"
         onClick={() => go({ name: 'home' })}
         className="flex items-center gap-2"
-        aria-label="Back to your conversation"
+        aria-label="Back to your home"
       >
-        <RingMark size={27} spin />
-        <span className="text-[17px] font-semibold tracking-[-0.01em] text-slate-50">
-          ZeroTape
-        </span>
+        <RingMark size={30} spin />
+        <span className="text-[19px] font-bold tracking-[-0.02em] text-slate-50">ZeroTape</span>
       </button>
-      <span className="flex items-center gap-1.5 text-[13px] text-slate-500">
-        <span className={`h-[7px] w-[7px] shrink-0 rounded-full ${dot}`} />
-        <span className="hidden sm:inline">{dotText}</span>
-      </span>
-      <span className="ml-auto hidden text-[13.5px] text-slate-500 md:block">
-        <span className="font-medium text-slate-100">{ROLE_LABELS[role]}</span>
-        {'  ·  '}
-        {todayLine()}
-      </span>
-      <button
-        type="button"
-        onClick={toggleDark}
-        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-        title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-        className="sh-press ml-auto flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-panel2 text-slate-100 md:ml-0"
-      >
-        {dark ? <Sun size={17} /> : <Moon size={17} />}
-      </button>
+      <span className="flex-1" />
       {authMe ? (
         <span className="flex items-center gap-2.5">
           <span className="hidden max-w-[180px] truncate text-[13.5px] text-slate-400 sm:block">
@@ -408,13 +406,12 @@ function ConsoleApp({ onHome, authMe = null }) {
           </button>
         </span>
       ) : (
-        <label>
-          <span className="sr-only">Viewing as role</span>
+        <span className="seatswitch">
           <select
             value={role}
             onChange={(e) => changeRole(e.target.value)}
+            aria-label="Viewing as role"
             title="The system checks what each role is allowed to do — this only changes whose eyes you are looking through."
-            className="cursor-pointer appearance-none rounded-full bg-panel2 py-[6px] pl-3 pr-6 text-[14px] font-medium text-slate-100 outline-none"
           >
             {ROLES.map((r) => (
               <option key={r} value={r}>
@@ -422,8 +419,17 @@ function ConsoleApp({ onHome, authMe = null }) {
               </option>
             ))}
           </select>
-        </label>
+        </span>
       )}
+      <button
+        type="button"
+        onClick={toggleDark}
+        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        className="sh-press flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-slate-100 transition-colors hover:bg-panel2"
+      >
+        {dark ? <Sun size={17} /> : <Moon size={17} />}
+      </button>
     </>
   )
 
@@ -441,14 +447,6 @@ function ConsoleApp({ onHome, authMe = null }) {
         className={`zt-navbtn sh-press relative ${active ? 'active' : ''}`}
       >
         {t.label}
-        {t.badge > 0 && (
-          <span
-            key={t.badge}
-            className="ios-pop absolute -right-1 -top-1 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-zt-rose px-[5px] text-[11px] font-semibold text-white"
-          >
-            {t.badge}
-          </span>
-        )}
       </button>
     )
   })
@@ -458,34 +456,25 @@ function ConsoleApp({ onHome, authMe = null }) {
       <div
         className={`zt-app relative flex h-[100dvh] flex-col overflow-hidden bg-ink font-grotesk text-slate-200 ${dark ? 'zt-dark' : ''}`}
       >
-        {/* The top bar (beta.35): a slim glass bar — the ring, the
-            wordmark, the live dot, whose eyes these are, the seat.
-            Pure CSS glass now (the approved mock's own recipe), so
-            what ships is exactly what was approved. */}
+        {/* The top bar (beta.36): the approved mock's bar — the
+            ring, the wordmark, the seat switch, the dark-mode icon,
+            inside the same centred 920px column as the home. Pure
+            CSS glass (the mock's own recipe), so what ships is
+            exactly what was approved. Under it, the one navigation
+            pill: four stops, centred, no badges. The status strip
+            is gone from the shell — the status sentence now lives
+            on the home itself, as the mock has it. */}
         <header className="relative z-40 shrink-0 px-3 pt-3 sm:px-5">
-          <div className="glass-bar mx-auto flex h-[54px] max-w-[1440px] items-center gap-2.5 rounded-[18px] px-4 sm:px-6">
+          <div className="glass-bar mx-auto flex max-w-[920px] items-center gap-2.5 rounded-[18px] py-3 pl-5 pr-3.5">
             {topRow}
           </div>
-          {/* The one navigation pill: four stops, centred. */}
           <nav
             aria-label="App"
-            className="glass-bar mx-auto mt-3 flex w-fit max-w-[calc(100vw-24px)] gap-0.5 rounded-full p-[5px]"
+            className="glass-bar mx-auto mt-5 flex w-fit max-w-[calc(100vw-24px)] gap-0.5 rounded-full p-[5px]"
           >
             {tabButtons}
           </nav>
         </header>
-
-        {effective.name === 'home' && statusCells && (
-          <div className="relative z-30 mx-auto w-full max-w-[788px] shrink-0 px-4 pt-3 sm:px-6">
-            {/* The status line: one glass panel, the lime dot (the
-                accent's third spend), and the short picture the home
-                reports — real numbers, nothing decorative. */}
-            <div className="glass-bar flex items-center gap-4 rounded-[20px] px-5">
-              <span className="zt-status-dot" aria-hidden="true" />
-              <StatusRow cells={statusCells} inGlass />
-            </div>
-          </div>
-        )}
 
         <main
           ref={scrollRef}
@@ -503,6 +492,7 @@ function ConsoleApp({ onHome, authMe = null }) {
           >
             <div key={`${effective.name}:${effective.id || ''}`} className="cv-page">
             {effective.name === 'home' && <Home />}
+            {effective.name === 'talk' && <Talk />}
             {effective.name === 'decisions' && <DecisionsPage />}
             {effective.name === 'mail' && <MailPage />}
             {effective.name === 'courses' && <CoursesPage />}
@@ -564,11 +554,40 @@ function ConsoleApp({ onHome, authMe = null }) {
             className="absolute inset-0 z-0 bg-panel/85 backdrop-blur-2xl backdrop-saturate-150 transition-opacity duration-200"
             style={{ opacity: awayFromBottom ? 1 : 0 }}
           />
-          {effective.name === 'home' && (
-            <div
-              ref={setDockEl}
-              className="pointer-events-auto relative z-10 mx-auto w-full max-w-[788px] px-4 pb-3 sm:px-6"
-            />
+          {(effective.name === 'home' || effective.name === 'talk') && (
+            <div className="relative z-10 mx-auto w-full max-w-[920px] px-4 pb-3 sm:px-6">
+              {effective.name === 'talk' ? (
+                <div ref={setDockEl} className="pointer-events-auto" />
+              ) : (
+                /* The home's composer (beta.36, the approved mock):
+                   one glass pill, the mock's own words in the
+                   placeholder, the dark round send button with the
+                   white arrow. No starter chips, no sentence under
+                   it — sending moves to the conversation view with
+                   the words as the first message. */
+                <div className="glass-composer pointer-events-auto flex h-[64px] items-center pl-7 pr-2">
+                  <form onSubmit={submitHomeDraft} className="flex w-full items-center gap-2">
+                    <label htmlFor="zt-home-composer" className="sr-only">
+                      Ask ZeroTape, or give it a job
+                    </label>
+                    <input
+                      id="zt-home-composer"
+                      value={homeDraft}
+                      onChange={(e) => setHomeDraft(e.target.value)}
+                      placeholder="Ask ZeroTape, or give it a job..."
+                      className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-50 outline-none placeholder:text-slate-500"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Send"
+                      className="zt-userbubble sh-press flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
+                    >
+                      <ArrowUp size={19} strokeWidth={2.2} />
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>

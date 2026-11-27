@@ -826,7 +826,7 @@ body {
   background: transparent;
   border-radius: 999px;
   min-height: 44px;
-  padding: 10px 22px;
+  padding: 10px 26px;
   font-size: 15px;
   font-weight: 550;
   color: rgb(var(--zt-slate-300));
@@ -846,7 +846,7 @@ body {
 
 @media (max-width: 640px) {
   .zt-navbtn {
-    padding: 10px 16px;
+    padding: 10px 17px;
     font-size: 14.5px;
   }
 }
@@ -936,4 +936,231 @@ body {
 .zt-app.zt-dark .zt-userbubble {
   background: rgba(245, 242, 233, 0.94);
   color: #201d15;
+}
+
+/* ===== The home composition (v2.0.0-beta.36) =====
+   beta.35 shipped the approved glass mock's COLOURS; the owner's
+   live-test catch was that the homes did not match the mock's
+   COMPOSITION. These are the mock's own values, taken from the
+   approved file element for element: the seat switch in the top
+   bar, the greeting at 32px with the person's name, the one
+   status sentence in a glass panel with the lime dot, the large
+   calm needs-you cards (one quiet move line, ONE white pill
+   button at the bottom right), and the What's happening feed —
+   all in a centred 920px column with the mock's vertical rhythm.
+   The chat thread no longer lives on the home; it is its own
+   view, reached from the composer. */
+
+/* The seat switch: a quiet track, the current seat as the white
+   pill segment — the mock's segmented control, carrying the
+   console's role select so every seat stays one tap away. */
+.seatswitch {
+  display: flex;
+  padding: 4px;
+  background: rgba(32, 29, 21, 0.055);
+  border-radius: 999px;
+}
+.zt-dark .seatswitch {
+  background: rgba(255, 255, 255, 0.08);
+}
+.seatswitch select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  cursor: pointer;
+  background: rgb(var(--zt-raise));
+  color: rgb(var(--zt-slate-50));
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow:
+    0 1px 3px rgba(74, 66, 38, 0.14),
+    0 6px 16px -6px rgba(74, 66, 38, 0.18);
+  outline: none;
+}
+
+/* The mock's glass, as classes (its .glass recipe verbatim):
+   white at 60%, the 20px blur with the saturation lift, the
+   one-pixel white edge, radius 20px, the soft shadow. The deep
+   variant carries the mock's stronger shadow — the status panel
+   and the feed sit one level up from the cards. */
+.mock-glass {
+  background: rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.45);
+  backdrop-filter: blur(20px) saturate(1.45);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgba(74, 66, 38, 0.04),
+    0 10px 28px -12px rgba(74, 66, 38, 0.12);
+}
+.mock-glass-deep {
+  box-shadow:
+    0 1px 2px rgba(74, 66, 38, 0.05),
+    0 18px 42px -14px rgba(74, 66, 38, 0.16);
+}
+.zt-dark .mock-glass {
+  background: rgba(34, 32, 27, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 10px 28px -12px rgba(0, 0, 0, 0.55);
+}
+.zt-dark .mock-glass-deep {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 18px 42px -14px rgba(0, 0, 0, 0.6);
+}
+
+.home-h1 {
+  font-size: 32px;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+  line-height: 1.15;
+  color: rgb(var(--zt-slate-50));
+}
+.home-day {
+  margin-top: 9px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: rgb(var(--zt-slate-300));
+}
+.home-status {
+  margin-top: 34px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 26px;
+}
+.home-status .zt-status-dot {
+  margin-top: 9px;
+}
+.home-status-text {
+  font-size: 19px;
+  font-weight: 560;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: rgb(var(--zt-slate-50));
+}
+.home-group {
+  margin-top: 40px;
+}
+.home-h2 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  margin-bottom: 14px;
+  color: rgb(var(--zt-slate-50));
+}
+.home-card {
+  padding: 22px 26px;
+}
+.need-what {
+  font-size: 16.5px;
+  font-weight: 580;
+  line-height: 1.42;
+  letter-spacing: -0.008em;
+  color: rgb(var(--zt-slate-50));
+}
+.need-move {
+  margin-top: 7px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgb(var(--zt-slate-300));
+}
+.need-fail {
+  margin-top: 7px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgb(var(--zt-rose));
+}
+.need-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+/* The one pill button: the mock's card button — glass-strong
+   white, ink words, its own soft shadow. No filled colour
+   buttons anywhere on a home. */
+.need-btn {
+  min-height: 44px;
+  padding: 11px 22px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: rgb(var(--zt-slate-50));
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  box-shadow:
+    0 1px 2px rgba(74, 66, 38, 0.06),
+    0 8px 20px -8px rgba(74, 66, 38, 0.16);
+  transition:
+    box-shadow 0.22s ease,
+    transform 0.22s ease,
+    opacity 0.15s ease;
+}
+.need-btn:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 2px 4px rgba(74, 66, 38, 0.06),
+    0 14px 28px -8px rgba(74, 66, 38, 0.22);
+}
+.need-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.zt-dark .need-btn {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 8px 20px -8px rgba(0, 0, 0, 0.5);
+}
+.home-feed {
+  padding: 6px 26px;
+}
+.feed-line {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  padding: 15px 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgb(var(--zt-slate-100));
+}
+.feed-line + .feed-line {
+  border-top: 1px solid rgba(32, 29, 21, 0.07);
+}
+.zt-dark .feed-line + .feed-line {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+.feed-when {
+  flex: none;
+  width: 96px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(var(--zt-slate-400));
+}
+.home-more {
+  margin-top: 14px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgb(var(--zt-slate-400));
+}
+
+@media (max-width: 640px) {
+  .home-h1 {
+    font-size: 27px;
+  }
+  .feed-line {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .feed-when {
+    width: auto;
+  }
 }

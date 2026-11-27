@@ -627,22 +627,22 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
               e.preventDefault()
               send()
             }}
-            className="zt-composer-size flex items-center gap-2.5 px-2"
+            className="flex w-full items-center gap-2"
           >
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Tell ZeroTape what to do, or ask anything…"
               aria-label="Ask ZeroTape anything, or tell it what to do"
-              className="min-w-0 flex-1 bg-transparent pl-4 text-[16px] text-slate-50 outline-none placeholder:text-slate-400"
+              className="min-w-0 flex-1 bg-transparent text-[16px] text-slate-50 outline-none placeholder:text-slate-400"
             />
             <button
               type="submit"
               disabled={busy || !draft.trim()}
               aria-label="Send"
-              className={`zt-userbubble ios-send flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full transition hover:opacity-85 disabled:opacity-40 ${sentPop ? 'ios-send-pop' : ''}`}
+              className={`zt-userbubble ios-send flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition hover:opacity-85 disabled:opacity-40 ${sentPop ? 'ios-send-pop' : ''}`}
             >
-              <ArrowUp size={17} strokeWidth={2.6} />
+              <ArrowUp size={19} strokeWidth={2.6} />
             </button>
           </form>
         )
@@ -671,7 +671,7 @@ export default function Thread({ seedTurns = [], starters = DEFAULT_STARTERS, co
                 </button>
               ))}
             </div>
-            <div className="glass-composer flex h-[58px] items-center justify-center">
+            <div className="glass-composer flex h-[64px] items-center pl-7 pr-2">
               {composerForm}
             </div>
             <p className="px-6 pb-1 pt-[7px] text-center text-[11.5px] leading-[1.45] text-slate-500">

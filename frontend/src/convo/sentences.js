@@ -19,6 +19,23 @@ export function capWord(n) {
   return w.charAt(0).toUpperCase() + w.slice(1)
 }
 
+// Counts in full words up to ninety-nine ("seven of thirty students
+// are under the pass mark") — the status sentence's voice (beta.36,
+// the approved glass mock). Past ninety-nine the digits stand; a
+// class count never legitimately gets there in these sentences.
+const TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+
+export function countWords(n) {
+  const v = Math.round(Number(n) || 0)
+  if (v < 0 || v > 99) return String(v)
+  if (v <= 12) return SMALL[v]
+  if (v < 20) return TEENS[v - 10]
+  const ten = Math.floor(v / 10)
+  const rest = v % 10
+  return rest ? `${TENS[ten]}-${SMALL[rest]}` : TENS[ten]
+}
+
 export function greeting(d = new Date()) {
   const h = d.getHours()
   if (h < 12) return 'Good morning'
