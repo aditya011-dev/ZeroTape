@@ -1,25 +1,201 @@
 # Putting ZeroTape live — for free
 
-ZeroTape can run live, around the clock, for **₹0**. The plan —
-decided on 27 November 2026 — is **a free server from Oracle
-Cloud**: a real server that never sleeps, with its own disk, so
-ZeroTape's database stays exactly as it is built and the watchers
-truly run all night. A setup script does the technical work; your
-part is accounts and clicking.
+ZeroTape goes live in two steps, both for **₹0**:
+
+**Today — from your own Mac.** No card, no domain, no new
+account beyond a free Tailscale sign-in. Your Mac serves ZeroTape
+to the internet through **Tailscale Funnel**, at a **stable**
+HTTPS address that never changes between restarts — so Google
+sign-in works and stays working. This is the front door, and the
+first section below is its steps.
+
+**The permanent home — Oracle Cloud Always Free.** A real server
+that never sleeps, with its own disk, so the database stays
+exactly as it is built and the watchers truly run all night. It
+is the plan of record, **deferred until a card is available** for
+Oracle's identity check (the card is asked for later, from
+family — nothing is charged). When that day comes, **nothing
+rebuilds**: the same settings values and the same database file
+move to the server, and only the address changes.
 
 Two Render shapes exist as **alternatives, not the plan** — they
 are written down in the Appendix at the end, in short, for the day
-they are ever wanted. Nothing below the Oracle steps is needed to
-go live.
+they are ever wanted.
 
 *The free-tier facts on this page were checked against the
-providers' own pages on **27 November 2026**. Free tiers change;
-if a number here ever disagrees with what a provider shows you,
+providers' own pages on **27 November 2026** — Oracle, Render,
+UptimeRobot, Neon and Tailscale alike. Free tiers change; if a
+number here ever disagrees with what a provider shows you,
 believe the provider.*
 
 ---
 
-# The plan — Oracle Cloud Always Free
+# Live today from your own Mac — Tailscale Funnel
+
+**The honest line first: ZeroTape is live while your Mac is
+awake and online.** Shut the lid and it sleeps with the Mac; open
+it and everything — the watchers included — runs again. Nothing
+is lost while it sleeps; the work simply waits.
+
+What Funnel gives you (checked 27 November 2026): it is part of
+Tailscale's **free Personal plan** (up to 6 users, personal use —
+ZeroTape's class use fits); your address is
+**https://<your-mac>.<your-tailnet>.ts.net** and it is **stable**
+— the same after every restart, which is exactly what Google
+sign-in needs; the HTTPS certificate is automatic; and **visitors
+need nothing installed** — the address opens in any browser, like
+any website. Funnel can share on three public doors (443, 8443,
+10000) — ZeroTape uses two of them, one for the console and one
+for the brain behind it. Tailscale does limit funnel speed
+(they do not publish the number); for a class-sized console it
+is not something you will feel.
+
+## Step A — Install Tailscale on your Mac
+
+1. Go to **tailscale.com/download**, install Tailscale for Mac,
+   and open it.
+2. Sign in (signing in with Google is fine) and let it connect.
+   Your Mac now has a name in your private Tailscale network —
+   the menu-bar icon shows it.
+3. In Terminal, teach the short command once:
+
+   ```
+   echo 'alias tailscale="/Applications/Tailscale.app/Contents/MacOS/Tailscale"' >> ~/.zshrc
+   source ~/.zshrc
+   ```
+
+## Step B — Open the two funnels, and read your address
+
+1. In Terminal:
+
+   ```
+   tailscale funnel --bg 5173
+   tailscale funnel --bg --https=8443 8000
+   ```
+
+   The first run opens a web page asking you to allow Funnel on
+   your network — approve it; that is a one-time door. `--bg`
+   means the funnels come back on their own after a restart.
+   (Nothing needs to be running yet — a funnel with nothing
+   behind it simply waits.)
+2. Read your address:
+
+   ```
+   tailscale funnel status
+   ```
+
+   It shows your two public addresses, shaped like
+   `https://adityas-macbook.tail1234.ts.net` (the console) and
+   the same with `:8443` added (the brain). Write both down —
+   the steps below call them **your console address** and **your
+   brain address**.
+
+## Step C — Put the live settings in once
+
+In your ZeroTape clone, open (or make) the file
+**`backend/.env`** — the same file your mail settings already
+live in — and make sure these lines are in it, with your own
+values where the words are in brackets:
+
+```
+ZT_AUTH=on
+ZT_AUTH_PROVIDER=google
+ZT_COOKIE_SECURE=on
+ZT_SESSION_SECRET=[one long line of random letters and numbers that you make up once and keep]
+ZT_DEVELOPER_EMAILS=[your own Gmail address]
+ZT_CORS_ORIGINS=[your console address]
+ZT_CONSOLE_URL=[your console address]
+```
+
+`ZT_GOOGLE_CLIENT_ID` and `ZT_GOOGLE_CLIENT_SECRET` join this
+file in Step D. Your mail lines (`ZT_MAIL_*`) stay exactly as
+they are.
+
+## Step D — Make the Google sign-in keys
+
+1. Go to **console.cloud.google.com** and make a project (any
+   name — "ZeroTape" is fine).
+2. Open **APIs & Services → OAuth consent screen** and fill the
+   short form (app name ZeroTape, your email as the contact).
+3. Open **APIs & Services → Credentials → Create Credentials →
+   OAuth client ID**, choose **Web application**.
+4. Under **Authorized redirect URIs**, add your brain address
+   with this exact ending:
+
+   ```
+   [your brain address]/auth/google/callback
+   ```
+
+   (it looks like
+   `https://adityas-macbook.tail1234.ts.net:8443/auth/google/callback`)
+5. Google shows a **Client ID** and a **Client secret**. Add
+   them to `backend/.env`:
+
+   ```
+   ZT_GOOGLE_CLIENT_ID=[the Client ID]
+   ZT_GOOGLE_CLIENT_SECRET=[the Client secret]
+   ```
+
+## Step E — Build the console once, with your brain address
+
+In Terminal:
+
+```
+cd ZeroTape/frontend
+VITE_API_BASE=[your brain address] npm run build
+```
+
+This bakes your brain address into the console, one time. (If
+your address ever changes, this one command is the rebuild.)
+
+## Step F — Start ZeroTape, in two Terminal windows
+
+Window one — the brain:
+
+```
+cd ZeroTape/backend
+python3 -m uvicorn app.main:app --port 8000
+```
+
+Window two — the console:
+
+```
+cd ZeroTape/frontend
+npx vite preview --port 5173
+```
+
+Leave both windows open while people are using ZeroTape.
+
+## Step G — Your first sign-in, and the first Dean key
+
+1. Open **your console address** in the browser. Choose
+   **Continue with Google** and sign in with the address in
+   `ZT_DEVELOPER_EMAILS`. You land as **Developer**.
+2. Open the **Developer setup** panel and issue the **first Dean
+   key** for the first department.
+3. From there the Dean's own door takes over: she signs in,
+   enters her key (or claims her part and is approved), names
+   her department, adds her classes and courses, and her people
+   get in from her setup screen.
+
+**The no-account alternative — Cloudflare quick tunnel.** If you
+would rather not make even a Tailscale account: install
+Cloudflare's `cloudflared` program (no card, no account) and run
+`cloudflared tunnel --url http://localhost:5173` for the console
+and the same with port 8000 for the brain. It works the same
+way, with one real catch — **the address is new every time it
+restarts**, so the Google return address (Step D) and the
+console build (Step E) must be redone each time. That is why
+Funnel, with its stable address, leads this page.
+
+---
+
+# The permanent home — Oracle Cloud Always Free
+
+**Activate this when a card is available; nothing rebuilds —
+only the address changes.** Your settings and your database file
+carry over as they are; the setup script below does the
+technical work, and your part is accounts and clicking.
 
 ## What you get
 
@@ -40,7 +216,9 @@ believe the provider.*
 
 ## About the card
 
-Oracle asks for a **credit card, or a debit card that works like
+This is the one thing this section waits for — a card will be
+arranged later, and these steps are ready for that day. Oracle
+asks for a **credit card, or a debit card that works like
 one**, when you sign up. This is only to prove you are a real
 person: Oracle places a **small temporary hold (about $1, roughly
 ₹100)**, which your bank releases within a few days. **Nothing is
@@ -218,34 +396,17 @@ that sign-in is not connected yet — nothing breaks.
 
 ---
 
-## No card?
+## No card yet?
 
-If the Oracle sign-up's card check is a wall — no card it
-accepts, or you would rather not hand one over — ZeroTape can
-still go live today, from **your own Mac**, with no card anywhere:
-
-1. Run ZeroTape on your Mac the usual way (backend, then the
-   console), with the same settings from the table below —
-   sign-in on, your Google values in, your address as Developer.
-2. Put it on the internet with a **free Cloudflare Tunnel**
-   (Cloudflare's `cloudflared` program; the free tier needs no
-   card). The tunnel gives your Mac a real **HTTPS** address —
-   the kind Google sign-in asks for — and you put that address in
-   the Google settings as the return address, exactly as Step 8
-   describes for the Oracle names.
-3. That is all. People sign in at that address, the watchers run,
-   mail flows — the whole thing, from your desk.
-
-The honest limit: **it is live while your Mac is awake and
-online.** Shut the lid and ZeroTape sleeps with it; the watchers
-watch again when it wakes. The Oracle path above stays the plan
-of record for the true always-on brain — and moving later needs
-**no rebuild**: the same settings values, the same database file,
-carried to the server, and Step 6's script does the rest.
+That is the case today, and it is already answered: the
+**Mac + Tailscale Funnel path at the top of this page** is the
+front door — no card anywhere, a stable address, live while the
+Mac is awake. This Oracle section wakes up the day a card is
+available, and moving over needs no rebuild.
 
 ---
 
-# The settings (the Oracle plan uses this list)
+# The settings (every path uses this same list)
 
 | Setting | What it is | What to put |
 |---|---|---|
