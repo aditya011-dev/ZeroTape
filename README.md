@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **366 pytest tests, all passing · 105 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.32** — the official frontend lives in `frontend/`:
+- **388 pytest tests, all passing · 109 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.33** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,36 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.33 (2026-11-27) — The fix round and the always-on
+  engine.** Two builds in one. **The fix round** — the owner's
+  three live-test catches from beta.32: the footer line can no
+  longer read through the floating tab bar while scrolling
+  (near-opaque scroll-up mask, footer spacing re-measured on
+  route change, resize and fonts-ready; the footer rests clear
+  of the dock and fades while scrolled up); a question about a
+  meeting is answered from the meeting record itself — who it
+  is waiting on, since when, what happens next — and when no
+  meeting exists the answer says so plainly, never decision
+  counts; the Decisions tab is rebuilt as live work first
+  (Being fixed, Needs you, Being worked on, then Settled),
+  each row carrying its own facts and its asked date instead
+  of one repeated line. **The always-on engine**
+  (`services/watchers.py`) — ZeroTape now acts when no one is
+  around: an in-process sweep loop (every 15 minutes by
+  default, `ZT_WATCHERS` master switch) runs four watchers —
+  deadlines closing in on students below the line, a course
+  crossing its failing count, two deadlines clashing for one
+  class on one day, and jobs waiting too long on a person —
+  each acting only through the governed paths that already
+  exist (mail through the tray with its quiet hours, caps and
+  opt-outs; needs-you rows on the task list; the meeting
+  nudge path), each firing written into the proof chain, and
+  a dedupe ledger claimed before the action so the same gap
+  never fires twice. The watched numbers live in settings the
+  Dean can change. Honest limit: it acts while the backend
+  runs; round-the-clock watching arrives with hosting.
+  388 pytest green in both trees, frontend build green in
+  both trees.
 - **beta.32 (2026-11-25) — The fixing pass, the Brain Lab, and
   the demo class.** Three builds in one: **the fixing pass** —
   machinery gibberish swept from every user view behind a

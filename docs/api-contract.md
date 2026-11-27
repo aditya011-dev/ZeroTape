@@ -196,6 +196,20 @@ the seed writes none):
 | PATCH /departments/{id}/people/{pid} {email} | Write down (or clear, with null/empty) a person's email address; held mail for them is tried again | dean |
 | PATCH /students/{id}/email {email} | Write down (or clear) a student's email address; held mail for them is tried again | dean, assistant, developer |
 
+## The always-on engine (2026-11-27; built, unshipped)
+
+The watchers act on their own through the governed paths; these are
+only their controls and their record. The numbers are seeded from
+the owner's watcher law (failing_count 5, deadline_hours 48,
+job_wait_hours 24) and live in `watcher_settings`.
+
+| Method & path | Purpose | Roles |
+|---|---|---|
+| GET /watchers/settings | The numbers the watchers fire on, plus whether the master switch (ZT_WATCHERS) is on | dean, developer |
+| PATCH /watchers/settings {failing_count?, deadline_hours?, job_wait_hours?} | Change the watcher numbers; out-of-range values are refused with a 422 and nothing changes; every change is written into the proof chain | dean, developer |
+| POST /watchers/run | Run one sweep pass now and return what fired ({enabled, fired, counts}); when ZT_WATCHERS is off, nothing fires and the answer says so | developer |
+| GET /watchers/log | What the watchers have fired on, newest first, in plain words (the developer's view also carries each row's dedupe key) | dean, developer |
+
 ## Contract object
 ```json
 {"contract_id":"k-1042","proposer":"Dean","action":"request_tas",

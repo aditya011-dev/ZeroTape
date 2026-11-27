@@ -147,20 +147,37 @@ function ConsoleApp({ onHome }) {
   // bottom and then while we scroll up it makes a translucent
   // blurry background"), and fades out again at the bottom.
   const chromeRef = useRef(null)
-  const [dockPad, setDockPad] = useState(232)
+  const [dockPad, setDockPad] = useState(246)
   const [awayFromBottom, setAwayFromBottom] = useState(false)
   useEffect(() => {
     const el = chromeRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    if (!el) return undefined
     const measure = () => {
-      const h = Math.ceil(el.getBoundingClientRect().height) + 16
+      // beta.33: the clearance is the measured chrome height PLUS
+      // footer spacing (28px) — the footer rests a clear gap above
+      // the dock, never within touch of it.
+      const h = Math.ceil(el.getBoundingClientRect().height) + 28
       setDockPad((prev) => (Math.abs(prev - h) > 1 ? h : prev))
     }
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
     measure()
-    return () => ro.disconnect()
-  }, [])
+    let ro
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure)
+      ro.observe(el)
+    }
+    // Re-measure whenever the chrome can have changed shape: a view
+    // change mounts or unmounts the composer, a resize reflows the
+    // chips, and late webfonts change line heights. A stale measure
+    // is what let content sit under the dock at rest.
+    window.addEventListener('resize', measure)
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(measure).catch(() => {})
+    }
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [routeKey])
   const noteScroll = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
@@ -170,6 +187,22 @@ function ConsoleApp({ onHome }) {
   useEffect(() => {
     const t = requestAnimationFrame(noteScroll)
     return () => cancelAnimationFrame(t)
+  }, [routeKey, noteScroll])
+
+  // beta.33 — the scroll state must follow the CONTENT, not just
+  // the scroll events: when a page's data arrives the content grows
+  // taller without any scroll happening, and the state computed at
+  // route time goes stale (a barely-taller page then shows its
+  // footer over the dock with the backdrop off). Watching the stage
+  // re-runs the check whenever the content changes height, so the
+  // footer fade and the backdrop always match the real geometry.
+  const stageRef = useRef(null)
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(noteScroll)
+    ro.observe(stage)
+    return () => ro.disconnect()
   }, [routeKey, noteScroll])
 
   // View changes crossfade (motion language: fades): the stage fades
@@ -395,6 +428,7 @@ function ConsoleApp({ onHome }) {
               keyed page fades the new view in. */}
           <div
             key={role}
+            ref={stageRef}
             className={`cv-stage mx-auto w-full ${pageWidth} ${leaving ? 'cv-stage-out' : ''}`}
           >
             <div key={`${effective.name}:${effective.id || ''}`} className="cv-page">
@@ -416,7 +450,16 @@ function ConsoleApp({ onHome }) {
             )}
             {effective.name === 'stream' && <Telemetry />}
 
-            <footer className="mt-14 border-t border-line pt-4 text-center text-[11px] leading-relaxed text-slate-600">
+            {/* beta.33 — the footer only shows when the reader is
+                at the bottom, where it rests a clear gap above the
+                dock. Scrolled up, it fades out instead of sliding
+                under the dock as a half-clipped line: on a page
+                barely taller than the screen it used to peek into
+                the dock band, legible above the frosted edge. */}
+            <footer
+              style={{ opacity: awayFromBottom ? 0 : 1 }}
+              className="mt-14 border-t border-line pt-4 text-center text-[11px] leading-relaxed text-slate-600 transition-opacity duration-200"
+            >
               Synthetic demo data · students get mail and texts — ZeroTape never calls a student.
             </footer>
             </div>
@@ -430,18 +473,24 @@ function ConsoleApp({ onHome }) {
             glides beneath both. The wrapper lets pointer events pass
             through everywhere except on the chrome itself. beta.29.1:
             the scroll region's bottom padding is this wrapper's
-            measured height (see chromeRef above), and the frosted
-            backdrop behind the dock appears only while scrolled up. */}
+            measured height PLUS footer spacing (see chromeRef above),
+            and the frosted backdrop behind the dock appears only while scrolled up. */}
         <div ref={chromeRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-40">
-          {/* The scroll-up backdrop (beta.29.1): present only while
-              the reader is up in history — content passing beneath
-              the dock reads as soft frosted blur, never as sharp
-              doubled text. At the bottom it fades away completely
-              and the dock is its plain glass self. The tint is the
-              panel token, so light and dark each get their own. */}
+          {/* The scroll-up backdrop (beta.29.1, hardened beta.33):
+              present only while the reader is up in history — content
+              passing beneath the dock reads as soft frosted blur,
+              never as sharp doubled text. At the bottom it fades away
+              completely and the dock is its plain glass self. The
+              tint is the panel token, so light and dark each get
+              their own. beta.33: the tint is near-opaque (85%) rather
+              than 55% — on the owner's machine the blur alone did
+              not mask the text passing beneath, and the footer line
+              read straight through the tab bar onto the Decisions
+              button. A mask must hide text even where the blur
+              fails; the fade law itself is unchanged. */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-0 border-t border-line/50 bg-panel/55 backdrop-blur-2xl backdrop-saturate-150 transition-opacity duration-200"
+            className="absolute inset-0 z-0 border-t border-line/50 bg-panel/85 backdrop-blur-2xl backdrop-saturate-150 transition-opacity duration-200"
             style={{ opacity: awayFromBottom ? 1 : 0 }}
           />
           {effective.name === 'home' && (

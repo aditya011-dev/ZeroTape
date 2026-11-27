@@ -266,3 +266,53 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
   students carry an additive `roll_no` column, shown on the
   student's own seat chip. **Tested:** `tests/test_demo_class.py` —
   roster, rolls, seats, computed fail rates, bands, clash day.
+
+### 21. The always-on engine — watchers (owner's order, 2026-11-27; built, unshipped)
+- **What:** ZeroTape now acts when no one is around. An asyncio
+  sweep loop runs in the app's lifespan (interval
+  `ZT_WATCH_INTERVAL_SECONDS`, default 900; master switch
+  `ZT_WATCHERS`, default on) and runs four sweeps over the real
+  record, each acting only through the governed paths that already
+  exist — mail through the communication tray with all its gates,
+  needs-you items on the task list, home lines through the proof
+  chain into the briefing, meeting follow-ups through the spine's
+  own nudge path. Every firing is audit-chained (kinds
+  `watcher_deadline` / `watcher_failing` / `watcher_clash` /
+  `watcher_job_wait`) and entered in a `watcher_log` dedupe ledger
+  whose UNIQUE key is claimed before the action — a sweep never
+  fires twice for the same gap.
+- **The sweeps:** (a) deadlines within the watched hours where a
+  student is below the pass line → the owning teacher gets a
+  needs-you task and a tray letter, each affected student their
+  warning; dedupe `deadline:<module>:<title>:<due date>`.
+  (b) more than the set number of students failing one course,
+  counted from the per-question record (the owner's watcher law,
+  his own example) → that course's teacher is mailed through the
+  tray and a line lands in the Dean's home; dedupe
+  `failing:<module>:<count>`. (c) two or more deadlines for the
+  same class on the same day within 7 days → a needs-you task for
+  the class mentor and the clash line in each affected student's
+  home; dedupe `clash:<class>:<date>`. (d) a job waiting past the
+  set hours → the counterpart is followed up through the meet
+  nudge path (its bound respected); still waiting past 48 hours →
+  the job is named in its owner's home; dedupe
+  `jobwait:<job>:<step>:<wait-start>`.
+- **The numbers** live in `watcher_settings`, seeded from the
+  owner's watcher law (failing 5, deadline 48 hours, job wait 24
+  hours); the Dean can change them. **Endpoints:**
+  `GET /watchers/settings`, `PATCH /watchers/settings` (dean +
+  developer), `POST /watchers/run` (developer), `GET /watchers/log`
+  (dean + developer; the Dean's view is plain words only).
+- **Code:** `app/services/watchers.py`; scheduler hooks in
+  `app/main.py`; two new tray purposes in `app/services/mail.py`
+  (`deadline_close_teacher`, `failing_count_teacher`); home-line
+  audience routing in `app/services/briefing.py`; tables
+  `watcher_settings` + `watcher_log` in `app/db.py`. **Tested:**
+  `tests/test_watchers.py` — every sweep fires on staged data with
+  its audit + log rows, a second identical sweep fires nothing,
+  kill-switch and opt-out holds proven against a Gmail capture
+  double, the off switch reports disabled, settings role gates,
+  the scheduler loop on a short interval starting and stopping
+  cleanly. Deciding stays deterministic — no provider is consulted
+  in any sweep. **Honest limit: the engine acts while the backend
+  runs; round-the-clock needs the v3 hosting step.**
