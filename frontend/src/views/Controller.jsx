@@ -7,6 +7,7 @@ import PageHead from '../components/PageHead'
 import AgentsAtWork from '../components/AgentsAtWork'
 import { TwinPanel } from '../components/UniversityPanels'
 import HandbookWriter from '../components/HandbookWriter'
+import DeveloperSetup from './DeveloperSetup'
 import { actionWord, humanize, statusWord } from '../plain'
 
 const SCENARIOS = [
@@ -26,6 +27,7 @@ export default function Controller({ health, healthError, refreshHealth }) {
         intro="Everything in full — services, controls, the record chain, the brain's tests, the spending guard. The one place clutter may live."
       />
       <ServicesPanel health={health} healthError={healthError} refreshHealth={refreshHealth} />
+      <DeveloperSetup />
       <AgentsAtWork kicker="02 · The swarm" />
       <ControlsPanel health={health} healthError={healthError} refreshHealth={refreshHealth} />
       <ScenariosPanel />

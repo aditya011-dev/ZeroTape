@@ -90,6 +90,7 @@ async function request(path, { method = 'GET', body, role } = {}) {
     res = await fetch(API_BASE + path, {
       method,
       headers,
+      credentials: 'include',
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch (e) {

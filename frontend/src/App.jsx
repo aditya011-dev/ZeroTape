@@ -23,6 +23,14 @@ import Challenges from './views/Challenges'
 import RuleBook from './views/RuleBook'
 import ReceiptChecker from './views/ReceiptChecker'
 import DepartmentSetup from './views/DepartmentSetup'
+import {
+  ConsentScreen,
+  HeldScreen,
+  KeyEntryScreen,
+  SignInScreen,
+  authCall,
+  signOut,
+} from './views/AuthScreens'
 
 // The front door is the default face of the app. From it you can step
 // into the Experience (a separate scroll-world) or straight into the
@@ -37,13 +45,61 @@ export default function App() {
       />
     )
   }
-  if (screen === 'console') return <ConsoleApp onHome={() => setScreen('landing')} />
+  if (screen === 'console') return <ConsoleGate onHome={() => setScreen('landing')} />
   return (
     <Landing
       onEnter={() => setScreen('console')}
       onExperience={() => setScreen('experience')}
     />
   )
+}
+
+// The way in (beta.34): when sign-in is switched on for this copy,
+// the console stands behind it — sign in, then a key (asked for, or
+// handed over), then the one consent question — and the person who
+// comes through is who the console is for. When sign-in is off, or
+// the server cannot be reached to ask, the console opens exactly as
+// it always has.
+function ConsoleGate({ onHome }) {
+  const [gate, setGate] = useState({ phase: 'loading' })
+
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      try {
+        const status = await authCall('/auth/status')
+        if (!live) return
+        if (status.auth !== 'on') return setGate({ phase: 'console', me: null })
+        if (!status.signed_in) return setGate({ phase: 'signin', status })
+        const me = await authCall('/auth/me')
+        if (!live) return
+        if (me.hold) return setGate({ phase: 'held', me })
+        if (!me.roles || me.roles.length === 0) return setGate({ phase: 'key', me })
+        const consent = await authCall('/auth/consent')
+        if (!live) return
+        if (!consent.asked) return setGate({ phase: 'consent', me })
+        return setGate({ phase: 'console', me })
+      } catch {
+        if (live) setGate({ phase: 'console', me: null })
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
+
+  if (gate.phase === 'loading') {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-ink font-grotesk text-slate-400">
+        <p className="text-[15px]">Opening ZeroTape…</p>
+      </div>
+    )
+  }
+  if (gate.phase === 'signin') return <SignInScreen status={gate.status} />
+  if (gate.phase === 'held') return <HeldScreen me={gate.me} />
+  if (gate.phase === 'key') return <KeyEntryScreen me={gate.me} />
+  if (gate.phase === 'consent') return <ConsentScreen me={gate.me} />
+  return <ConsoleApp onHome={onHome} authMe={gate.me} />
 }
 
 const ROLE_LABELS = {
@@ -66,8 +122,10 @@ const ROLE_LABELS = {
 // with the role's real needs-you count) · Courses · More. Every page
 // opens as a sheet inside the frame, with its own "‹ ZeroTape" head,
 // and the tab bar never leaves.
-function ConsoleApp({ onHome }) {
-  const [role, setRole] = useState(getRole)
+function ConsoleApp({ onHome, authMe = null }) {
+  // With sign-in on, the seat is the signed-in person's own part —
+  // the session decides, and the demo seat switch is not offered.
+  const [role, setRole] = useState(() => (authMe?.active_role ? authMe.active_role : getRole()))
   const [route, setRoute] = useState({ name: 'home' })
   const [health, setHealth] = useState(null)
   const [healthError, setHealthError] = useState(null)
@@ -327,21 +385,36 @@ function ConsoleApp({ onHome }) {
       >
         {dark ? <Sun size={17} /> : <Moon size={17} />}
       </button>
-      <label>
-        <span className="sr-only">Viewing as role</span>
-        <select
-          value={role}
-          onChange={(e) => changeRole(e.target.value)}
-          title="The system checks what each role is allowed to do — this only changes whose eyes you are looking through."
-          className="cursor-pointer appearance-none rounded-full bg-panel2 py-[6px] pl-3 pr-6 text-[14px] font-medium text-slate-100 outline-none"
-        >
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_LABELS[r]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {authMe ? (
+        <span className="flex items-center gap-2.5">
+          <span className="hidden max-w-[180px] truncate text-[13.5px] text-slate-400 sm:block">
+            {authMe.user?.name}
+          </span>
+          <button
+            type="button"
+            onClick={signOut}
+            className="sh-press rounded-full bg-panel2 px-3.5 py-[6px] text-[13.5px] font-medium text-slate-100"
+          >
+            Sign out
+          </button>
+        </span>
+      ) : (
+        <label>
+          <span className="sr-only">Viewing as role</span>
+          <select
+            value={role}
+            onChange={(e) => changeRole(e.target.value)}
+            title="The system checks what each role is allowed to do — this only changes whose eyes you are looking through."
+            className="cursor-pointer appearance-none rounded-full bg-panel2 py-[6px] pl-3 pr-6 text-[14px] font-medium text-slate-100 outline-none"
+          >
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </>
   )
 

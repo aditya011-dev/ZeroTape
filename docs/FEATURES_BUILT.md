@@ -267,7 +267,7 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
   student's own seat chip. **Tested:** `tests/test_demo_class.py` —
   roster, rolls, seats, computed fail rates, bands, clash day.
 
-### 21. The always-on engine — watchers (owner's order, 2026-11-27; built, unshipped)
+### 21. The always-on engine — watchers (owner's order, 2026-11-27; shipped in v2.0.0-beta.33)
 - **What:** ZeroTape now acts when no one is around. An asyncio
   sweep loop runs in the app's lifespan (interval
   `ZT_WATCH_INTERVAL_SECONDS`, default 900; master switch
@@ -316,3 +316,79 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
   cleanly. Deciding stays deterministic — no provider is consulted
   in any sweep. **Honest limit: the engine acts while the backend
   runs; round-the-clock needs the v3 hosting step.**
+
+### 22. The real ecosystem — sign-in, keys, claims, consent (v2.0.0-beta.34, 2026-11-27)
+- **What:** ZeroTape now knows who is at the door. Google sign-in
+  (OAuth2 authorization-code flow, standard library only) opens an
+  HMAC-signed, httpOnly session cookie carrying the account id and
+  the active part — nothing else. `ZT_AUTH` switches the whole
+  layer (off by default, so the demo doors and every earlier test
+  behave exactly as before); `ZT_AUTH_PROVIDER=google|test` picks
+  the real Google endpoints or an in-repo double that walks the
+  same flow code, so the whole way in is proven by
+  `tests/test_auth_ecosystem.py` with no Google credential anywhere.
+- **The claim is the main door (owner's amendment, 2026-11-27).**
+  A signed-in person with no part asks for one — students pick
+  their class, staff their department. An **exact normalised name
+  match** against an unclaimed name on that class's roster or the
+  department's staff list confirms the claim on the spot (a
+  near-match or a name shared by two people never does); anything
+  else becomes an approval job on the job spine for the class
+  mentor (students), the Dean (staff), or the Developer (a first
+  Dean — a Dean claim where a Dean already sits goes to that
+  Dean). On either yes, the key is generated and **mailed to the
+  sign-in Gmail** through the mail tray (new purpose
+  `role_key_delivery`; the letter's body is composed in code, never
+  by the writing provider, so the key arrives character-perfect).
+  A decline ends the job with a plain note to the claimant. A
+  person who holds a part cannot claim another; a second claim
+  while one waits is refused plainly. Nothing is granted silently.
+- **Keys.** Single-use, hashed at rest (SHA-256), shown in plain
+  text exactly once when the Dean or Developer makes one by hand,
+  or inside the delivery letter. A key carries its parts (teacher
+  and mentor are two flags on one person, one home), its
+  department, an optional class (a student invitation lands the
+  student in that class only) and an optional person it was made
+  for; it dies as it is spent, and unused keys run out of time
+  after a set window (7 days unless the maker sets otherwise).
+  The Dean sees her department's keys with their standing and can
+  **pause** (an unspent key cannot be entered; a spent key's
+  person is held at the door with a plain message), **resume**,
+  **retire**, and **upgrade** a person (mentor → teacher + mentor)
+  from her setup screen. Only the Developer makes Dean keys; the
+  Dean never makes one, not even for her own department.
+- **The bootstrap.** Google accounts named in `ZT_DEVELOPER_EMAILS`
+  sign in as Developer with no key. The Developer setup panel (in
+  the Controller) shows sign-in state and counts — never a secret
+  value — and makes the **first Dean key** for a new department;
+  redeeming it opens that department with the redeemer as its
+  Dean, straight into Department Setup.
+- **Consent, once.** Right after a part goes live, one plain
+  screen asks how ZeroTape may reach the person — email, text
+  messages, and (staff only) phone calls. A student answer naming
+  calls is refused by the server, in words. The first answer
+  stands, is never asked again, and is fed into the mail tray's
+  gates: a person who did not choose email has their letters held
+  with the reason said plainly.
+- **The address-book law, kept.** The Gmail a person signs in
+  with is written onto their record — it is the address ZeroTape
+  writes to and recognises replies by. No address is ever typed
+  by hand at sign-in.
+- **Hard isolation.** With sign-in on, the server replaces any
+  client-sent role headers with the session's own; the demo seat
+  switch is not offered; department reads are fenced to the
+  signed-in person's own department (the Developer excepted), and
+  the per-person scoping that already existed does the rest.
+  Tests prove a signed-in student cannot read another department
+  or another student's record, and a teacher cannot read another
+  department — even while sending a Dean role header.
+- **Hosting, free (owner's decision, 2026-11-27).** `docs/DEPLOY.md`
+  is free-first with **Oracle Cloud Always Free as the plan**:
+  `deploy/oracle-setup.sh` (idempotent) installs the stack on the
+  free server, writes the settings file with blanks for the
+  owner's secrets, runs the backend as a service on the server's
+  own disk, builds the console, and puts both behind Caddy
+  automatic HTTPS on free DuckDNS names. `render.yaml` (two
+  services, persistent disk) and the Render-free shape survive in
+  DEPLOY.md's appendix as alternatives, not the plan. A plain
+  `GET /health` serves the host's checks.

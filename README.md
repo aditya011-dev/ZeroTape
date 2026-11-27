@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **388 pytest tests, all passing · 109 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.33** — the official frontend lives in `frontend/`:
+- **407 pytest tests, all passing · 133 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.34** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,31 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.34 (2026-11-27) — The real ecosystem: sign-in, keys,
+  and the free road live.** ZeroTape now knows who is at the
+  door. **Google sign-in** (a signed session; a test double of
+  Google's own pages proves the whole flow in the test suite,
+  so no Google credential exists anywhere in this build) stands
+  in front of the console when switched on — and stays off by
+  default, so the demo doors are untouched. The main door is a
+  **claim**: a signed-in person names their part and their class
+  or department; an exact name match on the roster or staff list
+  confirms it on the spot, anything else becomes one question
+  for the person who can confirm it (the class mentor, the
+  Dean, or the Developer), and the **key is mailed to the
+  sign-in Gmail** — the address-book law made real. Keys are
+  single-use and hashed at rest; the Dean issues, pauses,
+  resumes, retires and upgrades them from her setup screen; the
+  Developer makes the first Dean key from the Developer setup
+  panel. **Consent is asked once** — email, text messages, and
+  calls for staff only; the server itself refuses calls for
+  students — and the answer feeds the mail tray's gates. With
+  sign-in on, the session is the only identity: worlds are
+  hard-isolated, proven by tests. And the road live is **free**:
+  `docs/DEPLOY.md` walks the owner through Oracle Cloud Always
+  Free (the decided path) with a setup script that does the
+  technical work; the Render shapes are an appendix. 407 pytest
+  green in both trees, frontend build green in both trees.
 - **beta.33 (2026-11-27) — The fix round and the always-on
   engine.** Two builds in one. **The fix round** — the owner's
   three live-test catches from beta.32: the footer line can no

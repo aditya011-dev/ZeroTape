@@ -196,7 +196,7 @@ the seed writes none):
 | PATCH /departments/{id}/people/{pid} {email} | Write down (or clear, with null/empty) a person's email address; held mail for them is tried again | dean |
 | PATCH /students/{id}/email {email} | Write down (or clear) a student's email address; held mail for them is tried again | dean, assistant, developer |
 
-## The always-on engine (2026-11-27; built, unshipped)
+## The always-on engine (2026-11-27; shipped in v2.0.0-beta.33)
 
 The watchers act on their own through the governed paths; these are
 only their controls and their record. The numbers are seeded from
@@ -209,6 +209,43 @@ job_wait_hours 24) and live in `watcher_settings`.
 | PATCH /watchers/settings {failing_count?, deadline_hours?, job_wait_hours?} | Change the watcher numbers; out-of-range values are refused with a 422 and nothing changes; every change is written into the proof chain | dean, developer |
 | POST /watchers/run | Run one sweep pass now and return what fired ({enabled, fired, counts}); when ZT_WATCHERS is off, nothing fires and the answer says so | developer |
 | GET /watchers/log | What the watchers have fired on, newest first, in plain words (the developer's view also carries each row's dedupe key) | dean, developer |
+
+## Sign-in, keys and claims (v2.0.0-beta.34, 2026-11-27)
+
+Sign-in is switched by `ZT_AUTH` (off by default — every row above
+then behaves exactly as before). With it on, a signed cookie session
+is the only identity: the server replaces any client-sent role
+headers with the session's own, and every read is scoped to the
+signed-in person's department and part. Keys are stored hashed
+only; the plain key is shown once when made, or carried inside the
+one letter that delivers it.
+
+| Method & path | Purpose | Roles |
+|---|---|---|
+| GET /health | The host's check: the service is up, its version, and the database answers. No sign-in, no record data | public |
+| GET /auth/status | What the console's front door needs: sign-in on or off, the provider, whether Google is connected, and who is signed in | public |
+| GET /auth/google/login | Begin sign-in: sends the person to Google (or to the test double's consent page when ZT_AUTH_PROVIDER=test) | public |
+| GET /auth/test/consent | The test double's consent page — stands in for Google's in tests and practice runs; never registered when the provider is google | public |
+| GET /auth/google/callback | Google's return address: exchanges the code for the profile, opens the session, sends the person to the console | public |
+| GET /auth/me | The signed-in person's own identity: parts, department, the door hold if one applies, consent state, their claims | signed-in |
+| POST /auth/seat {role} | A person with two parts (teacher + mentor) chooses which one they are wearing; the seat must be one of their own parts | signed-in |
+| POST /auth/logout | End the session | signed-in |
+| POST /auth/redeem {key} | Enter a key: it dies as it is spent, and the person record is created or upgraded with the key's part in its department; a student key scoped to a class lands the student in that class only | signed-in, no part yet |
+| GET /auth/directory | Department and class names for the claim screen — names only, no record | signed-in |
+| POST /auth/claims {claimed_role, class_id? or department_id?} | Ask for a part: an exact name match on the roster or staff list confirms it on the spot and the key is mailed; anything else becomes an approval job for the class mentor (students), the Dean (staff), or the Developer (a first Dean) | signed-in, no part yet |
+| GET /auth/claims/mine | The signed-in person's own claims and where each stands | signed-in |
+| GET /auth/claims/waiting | The claims waiting on this person's word | mentor, dean, developer |
+| POST /auth/claims/{id}/approve | Say yes: the key is made and mailed to the claimant's sign-in Gmail | the claim's approver |
+| POST /auth/claims/{id}/decline {note} | Say no, with a plain note the claimant reads; no key is made and the job closes | the claim's approver |
+| GET /auth/consent | Whether the one consent question has been asked, and the answer on record | signed-in |
+| POST /auth/consent {channels} | Answer the consent question once — mail, text, and (staff only) calls; a student answer naming calls is refused; the first answer stands and feeds the mail tray's gates | signed-in |
+| POST /keys {roles, department_id?, class_id?, person_id?, department_name?, expires_days?} | Make a key (hashed at rest, shown once). The Dean makes keys for her own department, never a Dean key; only the Developer makes Dean keys | dean, developer |
+| GET /keys | The keys the caller may see, with their standing — never a hash, never a plain key | dean (own department), developer (all) |
+| POST /keys/{id}/pause | Pause a key: an unspent one cannot be entered; a spent one's person is held at the door with a plain message | dean, developer |
+| POST /keys/{id}/resume | Lift a pause; the key returns to the standing it had | dean, developer |
+| POST /keys/{id}/retire | Retire a key for good | dean, developer |
+| POST /keys/upgrade {person_id, add_role} | Give a person another part (mentor → teacher + mentor) on the record they already have | dean (own department), developer |
+| GET /developer/setup | The bootstrap panel's facts: sign-in state, counts, whether Google is connected — never a secret value | developer |
 
 ## Contract object
 ```json

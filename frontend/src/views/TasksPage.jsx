@@ -2,6 +2,7 @@ import { getRole } from '../api'
 import TasksPanel from '../components/TasksPanel'
 import JobsPanel from '../components/JobsPanel'
 import PageHead from '../components/PageHead'
+import { ClaimApprovals } from './AuthScreens'
 
 // Tasks (beta.29): the old role desks — "The university", "Teaching
 // desk", "Office tools", one route wearing three names — dissolved
@@ -27,6 +28,7 @@ export default function TasksPage() {
           intro="Hand-done work across the department — opened by the helpers, checked before it counts as done."
         />
         <TasksPanel title="Tasks across the department" />
+        <ClaimApprovals />
         <JobsPanel />
       </div>
     )
@@ -40,6 +42,7 @@ export default function TasksPage() {
           intro="Your office tasks. Decisions are made in the conversation and kept in Decisions."
         />
         <TasksPanel title="Your office tasks" ownerFilter="assistant" />
+        <ClaimApprovals />
         <JobsPanel />
       </div>
     )
@@ -53,6 +56,7 @@ export default function TasksPage() {
         intro="Teaching tasks the helpers opened, finished by hand. Deadlines and notes live in each course."
       />
       <TasksPanel title="Teaching tasks" />
+      <ClaimApprovals />
       <JobsPanel />
     </div>
   )

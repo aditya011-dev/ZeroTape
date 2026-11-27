@@ -1,0 +1,89 @@
+# ZeroTape on Render — two services from this one repository.
+#
+#   1. zerotape-api — the backend (FastAPI). The database lives on a
+#      persistent disk, so the record, the sign-ins and the role keys
+#      survive restarts and new deploys.
+#   2. zerotape-web — the console (a static site built from frontend/).
+#      It talks to the backend at the address in VITE_API_BASE.
+#
+# Why two services: the backend is a standalone program with no
+# frontend inside it (see backend/app/main.py), and the console is a
+# Vite app that already takes its backend address from VITE_API_BASE.
+# This file matches the repository as it really is.
+#
+# Set-up, click by click: docs/DEPLOY.md. Values marked
+# "sync: false" are secrets or personal values — Render asks for them
+# in its dashboard and they never live in this file or in git.
+services:
+  - type: web
+    name: zerotape-api
+    env: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: zerotape-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      # The database file, on the persistent disk.
+      - key: ZT_DB_PATH
+        value: /var/data/zerotape.db
+      # The always-on engine: on, sweeping every 15 minutes.
+      - key: ZT_WATCHERS
+        value: "on"
+      - key: ZT_WATCH_INTERVAL_SECONDS
+        value: "900"
+      # Advisory providers only (the deciding core is deterministic).
+      # "local" runs fully offline; a live provider name plus its key
+      # can be set later without any code change.
+      - key: ZT_AI_PROVIDER
+        value: local
+      # The console's address — replace with the real one after the
+      # first deploy (docs/DEPLOY.md, step 5), then redeploy.
+      - key: ZT_CORS_ORIGINS
+        value: https://zerotape-web.onrender.com
+      # Where the backend sends a person after Google sign-in.
+      - key: ZT_CONSOLE_URL
+        value: https://zerotape-web.onrender.com
+      # Sign-in (Google) — on for the live site.
+      - key: ZT_AUTH
+        value: "on"
+      - key: ZT_AUTH_PROVIDER
+        value: google
+      - key: ZT_COOKIE_SECURE
+        value: "on"
+      - key: ZT_GOOGLE_CLIENT_ID
+        sync: false
+      - key: ZT_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: ZT_SESSION_SECRET
+        sync: false
+      # The Google addresses that sign in as Developer (comma-separated).
+      - key: ZT_DEVELOPER_EMAILS
+        sync: false
+      # Real Gmail — the ZeroTape sender account and its App Password.
+      - key: ZT_MAIL_ADDRESS
+        sync: false
+      - key: ZT_MAIL_APP_PASSWORD
+        sync: false
+      - key: ZT_MAIL_SENDER_NAME
+        value: ZeroTape
+
+  - type: web
+    name: zerotape-web
+    env: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      # The console is one page that routes itself.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      # The backend's address — replace with the real one after the
+      # first deploy (docs/DEPLOY.md, step 5), then redeploy.
+      - key: VITE_API_BASE
+        value: https://zerotape-api.onrender.com

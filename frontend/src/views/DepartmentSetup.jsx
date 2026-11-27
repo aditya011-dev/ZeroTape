@@ -3,6 +3,7 @@ import { api, getRole } from '../api'
 import { PanelState } from '../components/ui'
 import PageHead from '../components/PageHead'
 import { SectionHead } from '../convo/Watching'
+import { ClaimApprovals } from './AuthScreens'
 
 // Department setup (beta.22, Part C — first version). Each department
 // has its own Dean, and the Dean sets THEIR department up here: its
@@ -106,12 +107,14 @@ export default function DepartmentSetup() {
 
       {dept && (
         <div className="space-y-14">
+          <ClaimApprovals />
           <NameSection dept={dept} act={act} />
           <CeilingsSection dept={dept} act={act} />
           <ClassesSection dept={dept} mentors={mentors} act={act} />
           <PeopleSection dept={dept} act={act} />
           <StudentsSection dept={dept} act={act} />
           <SubjectsSection dept={dept} teachers={teachers} mentors={mentors} act={act} />
+          <KeysSection dept={dept} />
           <NewDepartment act={act} load={load} />
         </div>
       )}
@@ -359,6 +362,220 @@ function SubjectsSection({ dept, teachers, mentors, act }) {
         about a subject waits on its teacher, and deadlines for a subject are its teacher&rsquo;s
         own job.
       </p>
+    </section>
+  )
+}
+
+// Keys (beta.34): the Dean's other door. People can ask for their
+// own key after signing in — the claim at the top of this page — and
+// the Dean can also hand a key to a person directly. A key works
+// once, is shown once, and can be paused, carried on, or retired.
+const KEY_STATUS_WORDS = {
+  live: 'Waiting to be used',
+  used: 'Used — the part is live',
+  paused: 'Paused — the door is held',
+  expired: 'Run out of time',
+  retired: 'Retired',
+}
+
+function KeysSection({ dept }) {
+  const [keys, setKeys] = useState(null)
+  const [part, setPart] = useState('teacher')
+  const [personId, setPersonId] = useState('')
+  const [classId, setClassId] = useState('')
+  const [days, setDays] = useState(7)
+  const [plainKey, setPlainKey] = useState('')
+  const [error, setError] = useState('')
+  const [upgradePerson, setUpgradePerson] = useState('')
+  const [upgradePart, setUpgradePart] = useState('teacher')
+  const [upgradeNote, setUpgradeNote] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const out = await api.get(`/keys?department_id=${dept.id}`)
+      setKeys(out.keys || [])
+    } catch {
+      setKeys([]) // sign-in off on this copy — the section stays empty and honest
+    }
+  }, [dept.id])
+
+  useEffect(() => { load() }, [load])
+
+  async function issue() {
+    setError('')
+    setPlainKey('')
+    try {
+      const out = await api.post('/keys', {
+        roles: [part],
+        department_id: dept.id,
+        person_id: part !== 'student' && personId ? personId : null,
+        class_id: part === 'student' && classId ? classId : null,
+        expires_days: Number(days) || 7,
+      })
+      setPlainKey(out.plain_key)
+      load()
+    } catch (e) {
+      setError(e.body?.detail || e.message)
+    }
+  }
+
+  async function keyAct(id, action) {
+    try {
+      await api.post(`/keys/${id}/${action}`, {})
+      load()
+    } catch (e) {
+      setError(e.body?.detail || e.message)
+    }
+  }
+
+  async function upgrade() {
+    setUpgradeNote('')
+    try {
+      const out = await api.post('/keys/upgrade', {
+        person_id: upgradePerson,
+        add_role: upgradePart,
+      })
+      setUpgradeNote(
+        `${out.name} now holds: ${out.roles.map((r) => roleWord(r)).join(' and ')}.`,
+      )
+    } catch (e) {
+      setUpgradeNote(e.body?.detail || e.message)
+    }
+  }
+
+  const peopleById = Object.fromEntries((dept.people || []).map((p) => [p.id, p]))
+  const classesById = Object.fromEntries((dept.classes || []).map((c) => [c.id, c]))
+
+  return (
+    <section aria-label="Keys">
+      <SectionHead kicker="Keys" title="The keys for this department." tone="text-zt-cyan" />
+      <p className="mb-5 max-w-[640px] text-[15px] leading-relaxed text-slate-400">
+        A person signs in with Google, then enters a key once to take up their part.
+        Most people ask for their own key after signing in and get it by email — a key
+        you make here is the other door, for a person you hand it to yourself.
+      </p>
+
+      <div className="flex max-w-[860px] flex-wrap items-center gap-3">
+        <select value={part} onChange={(e) => setPart(e.target.value)}
+          className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-2 text-[13.5px] text-slate-100 outline-none focus:border-zt-cyan/60"
+          aria-label="The part this key gives">
+          <option value="teacher">Teacher</option>
+          <option value="mentor">Mentor</option>
+          <option value="assistant">Dean&rsquo;s Assistant</option>
+          <option value="student">Student</option>
+        </select>
+        {part !== 'student' ? (
+          <select value={personId} onChange={(e) => setPersonId(e.target.value)}
+            className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-2 text-[13.5px] text-slate-100 outline-none focus:border-zt-cyan/60"
+            aria-label="The person this key is for">
+            <option value="">For whoever enters it</option>
+            {(dept.people || []).map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        ) : (
+          <select value={classId} onChange={(e) => setClassId(e.target.value)}
+            className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-2 text-[13.5px] text-slate-100 outline-none focus:border-zt-cyan/60"
+            aria-label="The class this key joins">
+            <option value="">Choose the class</option>
+            {(dept.classes || []).map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        )}
+        <label className="flex items-center gap-2 text-[13.5px] text-slate-400">
+          Days it stays good
+          <input type="number" min="1" max="90" value={days}
+            onChange={(e) => setDays(e.target.value)}
+            className="w-20 rounded-md border border-line bg-ink px-2.5 py-2 text-[14px] text-slate-100 outline-none focus:border-zt-cyan/60" />
+        </label>
+        <button type="button" onClick={issue}
+          disabled={part === 'student' && !classId}
+          className="rounded-full border border-zt-teal/50 px-4 py-2 text-[13.5px] font-semibold text-zt-teal transition hover:bg-zt-teal/10 disabled:opacity-40">
+          Make a key
+        </button>
+      </div>
+      {plainKey && (
+        <div className="mt-4 max-w-[640px] rounded-md border border-zt-teal/40 bg-panel px-4 py-3">
+          <p className="text-[14px] leading-relaxed text-slate-300">
+            Here is the key. It is shown once and never kept anywhere it can be read
+            again — hand it to the person now.
+          </p>
+          <p className="mt-2 select-all text-[19px] font-semibold tracking-[0.08em] text-slate-50">
+            {plainKey}
+          </p>
+        </div>
+      )}
+      {error && <p className="mt-3 text-[14px] text-zt-rose">{error}</p>}
+
+      {keys === null ? (
+        <p className="mt-6 text-[14.5px] text-slate-400">Reading the keys…</p>
+      ) : keys.length === 0 ? (
+        <p className="mt-6 text-[14.5px] text-slate-400">No keys have been made for this department yet.</p>
+      ) : (
+        <ul className="mt-6 max-w-[860px] divide-y divide-line/70">
+          {keys.map((k) => (
+            <li key={k.id} className="flex flex-wrap items-center gap-3 py-3">
+              <span className="min-w-[220px] flex-1">
+                <span className="block text-[15px] text-slate-100">
+                  {k.roles.map((r) => roleWord(r)).join(' and ')}
+                  {k.person_id && peopleById[k.person_id] ? ` — for ${peopleById[k.person_id].name}` : ''}
+                  {k.class_id && classesById[k.class_id] ? ` — ${classesById[k.class_id].name}` : ''}
+                </span>
+                <span className="block text-[13px] text-slate-500">
+                  {KEY_STATUS_WORDS[k.status] || k.status}
+                  {k.status === 'live' && k.expires_at ? ` · good until ${k.expires_at.slice(0, 10)}` : ''}
+                </span>
+              </span>
+              {(k.status === 'live' || k.status === 'used') && (
+                <button type="button" onClick={() => keyAct(k.id, 'pause')}
+                  className="rounded-full border border-line px-3.5 py-1.5 text-[12.5px] font-medium text-slate-200 transition hover:text-slate-50">
+                  Pause
+                </button>
+              )}
+              {k.status === 'paused' && (
+                <button type="button" onClick={() => keyAct(k.id, 'resume')}
+                  className="rounded-full border border-zt-teal/50 px-3.5 py-1.5 text-[12.5px] font-semibold text-zt-teal transition hover:bg-zt-teal/10">
+                  Carry on
+                </button>
+              )}
+              {k.status !== 'retired' && k.status !== 'used' && (
+                <button type="button" onClick={() => keyAct(k.id, 'retire')}
+                  className="rounded-full border border-line px-3.5 py-1.5 text-[12.5px] font-medium text-slate-400 transition hover:text-zt-rose">
+                  Retire
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h3 className="mt-10 text-[16px] font-semibold text-slate-100">Give a person another part</h3>
+      <p className="mt-1 max-w-[640px] text-[14px] leading-relaxed text-slate-500">
+        A mentor who also teaches, a teacher who takes on a class — the person keeps one
+        sign-in and one home; the part is added to who they already are.
+      </p>
+      <div className="mt-4 flex max-w-[860px] flex-wrap items-center gap-3">
+        <select value={upgradePerson} onChange={(e) => setUpgradePerson(e.target.value)}
+          className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-2 text-[13.5px] text-slate-100 outline-none focus:border-zt-cyan/60"
+          aria-label="The person">
+          <option value="">Choose the person</option>
+          {(dept.people || []).map((p) => (
+            <option key={p.id} value={p.id}>{p.name} — {roleWord(p.role)}</option>
+          ))}
+        </select>
+        <select value={upgradePart} onChange={(e) => setUpgradePart(e.target.value)}
+          className="cursor-pointer rounded-full border border-line bg-panel2 px-3 py-2 text-[13.5px] text-slate-100 outline-none focus:border-zt-cyan/60"
+          aria-label="The part to add">
+          <option value="teacher">Teacher</option>
+          <option value="mentor">Mentor</option>
+        </select>
+        <button type="button" onClick={upgrade} disabled={!upgradePerson}
+          className="rounded-full border border-zt-teal/50 px-4 py-2 text-[13.5px] font-semibold text-zt-teal transition hover:bg-zt-teal/10 disabled:opacity-40">
+          Add the part
+        </button>
+      </div>
+      {upgradeNote && <p className="mt-3 text-[14px] text-slate-300">{upgradeNote}</p>}
     </section>
   )
 }
