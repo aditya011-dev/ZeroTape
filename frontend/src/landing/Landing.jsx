@@ -10,6 +10,7 @@ import {
 import { useApi } from '../hooks'
 import { contractHeadline, plainOutcome, votesSummary } from '../plain'
 import RingMark from './RingMark'
+import { APP_URL } from '../appUrl'
 import HeroCanvas from './HeroCanvas'
 import ParticlePortrait from './ParticlePortrait'
 
@@ -234,7 +235,7 @@ function HeroNotice() {
   )
 }
 
-function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
+function Hero({ health, healthError, healthLoading, onExperience }) {
   return (
     <section className="relative flex min-h-[100svh] flex-col overflow-hidden">
       <HeroCanvas className="absolute inset-0 h-full w-full" />
@@ -261,12 +262,14 @@ function Hero({ health, healthError, healthLoading, onEnter, onExperience }) {
             </Reveal>
             <Reveal delay={140}>
               <div className="mt-9 flex flex-wrap items-center gap-4">
-                <button
-                  onClick={onEnter}
+                <a
+                  href={APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="border-2 border-paper bg-signal px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-white shadow-[5px_5px_0_#0A0A0A] transition hover:bg-[#15803D] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
                 >
                   Enter the console →
-                </button>
+                </a>
                 <button
                   onClick={onExperience}
                   className="border-2 border-paper bg-white px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-paper shadow-[5px_5px_0_#0A0A0A] transition hover:bg-[#F4F2EC] focus:outline-none focus-visible:ring-2 focus-visible:ring-paper"
@@ -501,7 +504,7 @@ function ReceiptCard({ c }) {
   )
 }
 
-function Proof({ health, onEnter }) {
+function Proof({ health }) {
   const { data, error, loading, refresh } = useApi('/contracts', { intervalMs: 30000 })
   const contracts = Array.isArray(data) ? data : null
   const recent = contracts
@@ -572,12 +575,14 @@ function Proof({ health, onEnter }) {
                 >
                   Check again
                 </button>
-                <button
-                  onClick={onEnter}
+                <a
+                  href={APP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="border-2 border-paper bg-signal px-5 py-2.5 font-display text-sm font-bold uppercase tracking-[0.03em] text-white shadow-[4px_4px_0_#0A0A0A] transition hover:bg-[#15803D]"
                 >
                   Enter the console anyway →
-                </button>
+                </a>
               </div>
             </div>
           )}
@@ -767,7 +772,7 @@ function Developers() {
 
 /* ------------------------------ bar + footer ------------------------------ */
 
-function TopBar({ onEnter, onExperience }) {
+function TopBar({ onExperience }) {
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b-[3px] border-paper bg-white/85 backdrop-blur-md">
       <div className="mx-auto flex w-full max-w-[1500px] items-center justify-between px-6 py-3.5 sm:px-10 lg:px-[5vw]">
@@ -784,12 +789,14 @@ function TopBar({ onEnter, onExperience }) {
           >
             Experience ↗
           </button>
-          <button
-            onClick={onEnter}
+          <a
+            href={APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             className="border-2 border-paper bg-signal px-5 py-2.5 font-display text-sm font-bold uppercase tracking-[0.03em] text-white shadow-[4px_4px_0_#0A0A0A] transition hover:bg-[#15803D] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
           >
             Enter the console →
-          </button>
+          </a>
         </span>
       </div>
     </header>
@@ -826,7 +833,7 @@ function ExperienceBand({ onExperience }) {
   )
 }
 
-function Footer({ onEnter }) {
+function Footer() {
   return (
     <footer className="border-t-[3px] border-paper">
       <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-12 px-6 py-16 sm:px-10 lg:flex-row lg:items-end lg:justify-between lg:px-[5vw]">
@@ -843,12 +850,14 @@ function Footer({ onEnter }) {
           </p>
         </div>
         <div className="flex flex-col items-start gap-5 lg:items-end">
-          <button
-            onClick={onEnter}
+          <a
+            href={APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             className="border-2 border-paper bg-signal px-7 py-3.5 font-display text-base font-bold uppercase tracking-[0.03em] text-white shadow-[5px_5px_0_#0A0A0A] transition hover:bg-[#15803D] focus:outline-none focus-visible:ring-2 focus-visible:ring-signal"
           >
             Enter the console →
-          </button>
+          </a>
           <p className="font-mono text-[11px] tracking-[0.08em] text-paper/40">
             STUDENTS HEAR FROM ZEROTAPE BY EMAIL AND TEXT MESSAGE — NEVER A CALL.
           </p>
@@ -860,7 +869,7 @@ function Footer({ onEnter }) {
 
 /* --------------------------------- page ---------------------------------- */
 
-export default function Landing({ onEnter, onExperience }) {
+export default function Landing({ onExperience }) {
   // Arriving here (first load, or "Back to website" from the
   // Experience) always starts at the top of the website.
   useEffect(() => {
@@ -869,22 +878,21 @@ export default function Landing({ onEnter, onExperience }) {
   const healthQ = useApi('/system/health', { intervalMs: 20000 })
   return (
     <div className="zt-site min-h-screen bg-void font-sans text-paper antialiased selection:bg-signal selection:text-white">
-      <TopBar onEnter={onEnter} onExperience={onExperience} />
+      <TopBar onExperience={onExperience} />
       <main>
         <Hero
           health={healthQ.data}
           healthError={healthQ.error}
           healthLoading={healthQ.loading}
-          onEnter={onEnter}
           onExperience={onExperience}
         />
         <Latency />
         <Agents />
-        <Proof health={healthQ.data} onEnter={onEnter} />
+        <Proof health={healthQ.data} />
         <Developers />
         <ExperienceBand onExperience={onExperience} />
       </main>
-      <Footer onEnter={onEnter} />
+      <Footer />
     </div>
   )
 }

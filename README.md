@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **438 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.38** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.39** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -48,9 +48,19 @@ decision takes minutes, and can be proved later.
   cores woven from fibre that flare and burn red-orange on their beats, a
   word-by-word story, a rope-strand Z finale and a plain-words guide, all
   tracked by a film-style HUD — and a Developers section whose portraits
-  are made of particles that clear around the visitor's cursor — in front
-  of the console, wired to the real backend, built against
-  `docs/api-contract.md`.
+  are made of particles that clear around the visitor's cursor — wired
+  to the real backend, built against `docs/api-contract.md`.
+- **Two front doors (beta.39, 2026-11-30):** the website above and
+  the ZeroTape **app** are separate pages now, built from the one
+  `frontend/` tree. The website is the public face; every Enter
+  button on it is a real link that opens the app — the sign-in and
+  the console, with no website around them — in a **new tab** at
+  the app's own address. Run both locally the one simple way:
+  `npm run dev` in `frontend/` serves the website at
+  **localhost:5173** and the app at **localhost:5173/app** on the
+  same server; `npm run build` emits both (`dist/index.html` and
+  `dist/app/index.html`). The deploy story for the two doors is in
+  `docs/DEPLOY.md`.
 - **Direction C is the theme (beta.28, 2026-11-10):** the whole
   frontend is redressed in Direction C — "The
   Public Record", the direction the owner picked from three rendered
@@ -157,6 +167,31 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.39 (2026-11-30) — Two front doors: the website and the
+  app are separate pages.** On the owner's word ("we must separate
+  the website and actual zerotape app — clicking on zerotape opens
+  as standalone, another tab app of zerotape"), the one-page build
+  became a two-entry build over the same source: the website
+  (landing + Experience, Direction C, content unchanged) and the
+  app (its own page, its own title, the ring favicon, booting
+  straight into the sign-in and the glass console). Every Enter
+  button on the website — hero, proof, top bar, footer, and the
+  Experience's two — is now a real link to the app's address with
+  `target="_blank"` and `rel="noopener noreferrer"`, so the app
+  opens in a new tab and the website stays where it was. Inside
+  the app nothing points back into website pages; the one way
+  back is the More menu's "Back to the website", which leaves for
+  the website's own address. One `package.json`, one dev command:
+  `npm run dev` serves both doors (website at localhost:5173, app
+  at localhost:5173/app); the production build emits both pages.
+  The two addresses are build-time values (`VITE_APP_URL` /
+  `VITE_WEBSITE_URL`, defaults `/app/` and `/`) so a deploy can
+  give the app a name of its own — the Oracle shape does, and
+  `ZT_CONSOLE_URL` now points at the app, so a person lands in
+  the app after signing in. Verified in the real build: clicking
+  Enter on the running website opened the app in a new tab while
+  the website tab stayed put (frames in `.shotwork/split39/`);
+  backend untouched, 438 pytest green.
 - **beta.38 (2026-11-30) — The jobs mechanism: nobody checks
   work, jobs are per-seat, and every button proves itself.** The
   owner's live-test verdict on the old page: "why a dean checks

@@ -543,3 +543,49 @@ buttons neither said nor did anything clear.
   `.shotwork/jobs38/`) — Start, Mark done, I am stuck and
   Remind each pressed for real and verified in the record.
 
+
+### 26. Two front doors — the website and the app are separate pages (v2.0.0-beta.39, 2026-11-30)
+
+Ordered by the owner (2026-11-30): "we must separate the website
+and actual zerotape app, like clicking on zerotape it opens as
+standalone another tab app of zerotape." Until now the landing
+website and the console were one page that swapped its own face;
+now they are two pages built from the one `frontend/` tree.
+
+- **Two entries, one build.** Vite builds two HTML entries that
+  share the source: `index.html` (the website — landing +
+  Experience, Direction C, content unchanged) and `app/index.html`
+  (the app — its own title, "ZeroTape", the ring favicon, booting
+  straight into the sign-in and the console via `src/main-app.jsx`
+  → `ConsoleRoot`). One `package.json`, one dev command:
+  `npm run dev` serves the website at localhost:5173 and the app
+  at localhost:5173/app on the same server; `npm run build` emits
+  `dist/index.html` and `dist/app/index.html`.
+- **The door between them is a real link.** Every Enter button on
+  the website — the hero's, the proof section's, the top bar's,
+  the footer's, and the Experience's two — is now an anchor to the
+  app's address with `target="_blank"` and
+  `rel="noopener noreferrer"`: the app opens in a new tab and the
+  website stays where it was. In the built bundle the six anchors
+  read `href` (the app address) + `target:"_blank"` +
+  `rel:"noopener noreferrer"` — inspected, not assumed.
+- **The app stands alone.** No website chrome, no landing state,
+  no link back into website pages. The one way back is the More
+  menu's existing "Back to the website", which now leaves the app
+  for the website's own address. Console routes, the glass
+  language, the homes, Jobs and the auth flows are untouched.
+- **Addresses are build-time values.** `src/appUrl.js` holds the
+  two doors: `APP_URL` (`VITE_APP_URL`, default `/app/`) and
+  `WEBSITE_URL` (`VITE_WEBSITE_URL`, default `/`). A deploy can
+  give the app a name of its own without a code change — the
+  Oracle shape does (Caddy serves the app as its own site), and
+  `ZT_CONSOLE_URL` points at the app so a person lands in the app
+  after signing in. `docs/DEPLOY.md` and `render.yaml` tell the
+  two-door story on every path.
+- **Checks:** frontend build green in both trees; dev server
+  verified serving both titles (`/` → the website's, `/app/` →
+  "ZeroTape"); live click-proof on the production build — Enter
+  pressed on the running website opened the app in a new tab
+  (Dean home, no website chrome) while the website tab stayed on
+  the landing (frames in `.shotwork/split39/`); backend untouched,
+  438 pytest green.

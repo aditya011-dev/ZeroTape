@@ -3,6 +3,7 @@ import { ArrowUp, Moon, Sun } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
 import RingMark from './landing/RingMark'
 import Landing from './landing/Landing'
+import { WEBSITE_URL } from './appUrl'
 import Experience from './experience/Experience'
 import { NavContext } from './convo/nav'
 import Home, { Talk } from './views/Home'
@@ -29,24 +30,31 @@ import {
   signOut,
 } from './views/AuthScreens'
 
-// The front door is the default face of the app. From it you can step
-// into the Experience (a separate scroll-world) or straight into the
-// console below.
+// The two front doors (beta.39): the website and the app are
+// separate pages now, built from this one tree. This default export
+// is the WEBSITE — the landing, with the Experience (a separate
+// scroll-world) one step inside it. Every way in from here is a
+// real link to the app's own address, opened in a new tab (the
+// anchors live in Landing and Experience themselves). The app's
+// entry (src/main-app.jsx) renders ConsoleRoot below — the
+// sign-in and the console, with no website around them.
 export default function App() {
   const [screen, setScreen] = useState('landing')
   if (screen === 'experience') {
-    return (
-      <Experience
-        onEnter={() => setScreen('console')}
-        onHome={() => setScreen('landing')}
-      />
-    )
+    return <Experience onHome={() => setScreen('landing')} />
   }
-  if (screen === 'console') return <ConsoleGate onHome={() => setScreen('landing')} />
+  return <Landing onExperience={() => setScreen('experience')} />
+}
+
+// The app's root: the console gate, standing on its own page. Its
+// one way back — the More menu's "Back to the website" — leaves the
+// app for the website's own address, the way it always read.
+export function ConsoleRoot() {
   return (
-    <Landing
-      onEnter={() => setScreen('console')}
-      onExperience={() => setScreen('experience')}
+    <ConsoleGate
+      onHome={() => {
+        window.location.href = WEBSITE_URL
+      }}
     />
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import RingMark from '../landing/RingMark'
+import { APP_URL } from '../appUrl'
 import { createWorld, defaultTargets } from './world'
 import { proceduralBrain, loadBrainFromURL } from './brain-source'
 
@@ -352,7 +353,7 @@ function wordStyle(f, b, p, j, phraseCount) {
 }
 
 /* ------------------------------ component ---------------------------- */
-export default function Experience({ onEnter, onHome }) {
+export default function Experience({ onHome }) {
   const canvasRef = useRef(null)
   const worldRef = useRef(null)
   const blockRefs = useRef([])
@@ -535,12 +536,14 @@ export default function Experience({ onEnter, onHome }) {
               ZeroTape<span className="text-signal">.</span>
             </span>
           </button>
-          <button
-            onClick={onEnter}
+          <a
+            href={APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             className="rounded-full bg-[#C9A227] px-5 py-2.5 text-sm font-semibold text-[#241B0E] transition hover:bg-[#DDB84A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
           >
             Enter the console →
-          </button>
+          </a>
         </div>
       </header>
 
@@ -650,12 +653,14 @@ export default function Experience({ onEnter, onHome }) {
                   ref={ctaRef}
                   className="pointer-events-none mt-10 flex flex-wrap items-center justify-center gap-4"
                 >
-                  <button
-                    onClick={onEnter}
+                  <a
+                    href={APP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="rounded-full bg-[#C9A227] px-7 py-3.5 text-base font-semibold text-[#241B0E] transition hover:bg-[#DDB84A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A227]"
                   >
                     Enter the console →
-                  </button>
+                  </a>
                   <button
                     onClick={onHome}
                     className="rounded-full border px-7 py-3.5 text-base font-medium backdrop-blur-[2px] transition focus:outline-none"

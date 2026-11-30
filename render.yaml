@@ -3,8 +3,10 @@
 #   1. zerotape-api — the backend (FastAPI). The database lives on a
 #      persistent disk, so the record, the sign-ins and the role keys
 #      survive restarts and new deploys.
-#   2. zerotape-web — the console (a static site built from frontend/).
-#      It talks to the backend at the address in VITE_API_BASE.
+#   2. zerotape-web — the website and the app (one static site built
+#      from frontend/, two pages since beta.39: the website at the
+#      root, the app — sign-in and console — at /app). Both talk to
+#      the backend at the address in VITE_API_BASE.
 #
 # Why two services: the backend is a standalone program with no
 # frontend inside it (see backend/app/main.py), and the console is a
@@ -44,9 +46,10 @@ services:
       # first deploy (docs/DEPLOY.md, step 5), then redeploy.
       - key: ZT_CORS_ORIGINS
         value: https://zerotape-web.onrender.com
-      # Where the backend sends a person after Google sign-in.
+      # Where the backend sends a person after Google sign-in —
+      # the app's own address (beta.39), not the website's root.
       - key: ZT_CONSOLE_URL
-        value: https://zerotape-web.onrender.com
+        value: https://zerotape-web.onrender.com/app
       # Sign-in (Google) — on for the live site.
       - key: ZT_AUTH
         value: "on"
@@ -78,7 +81,14 @@ services:
     buildCommand: npm install && npm run build
     staticPublishPath: dist
     routes:
-      # The console is one page that routes itself.
+      # Two pages since beta.39: the app stands at /app (its page
+      # routes itself from there), the website at the root.
+      - type: rewrite
+        source: /app
+        destination: /app/index.html
+      - type: rewrite
+        source: /app/*
+        destination: /app/index.html
       - type: rewrite
         source: /*
         destination: /index.html

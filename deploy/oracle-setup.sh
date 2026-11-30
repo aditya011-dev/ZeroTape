@@ -11,17 +11,17 @@
 #      made fresh on your server and never leaves it.
 #   4. Installs a system service that runs the backend all the time
 #      and brings it back if it ever stops.
-#   5. Builds the console and puts Caddy in front of both halves,
-#      so the site gets a real secure (HTTPS) address — Google
-#      sign-in will only work over HTTPS.
+#   5. Builds the website and the app and puts Caddy in front of
+#      all of it, so every door gets a real secure (HTTPS) address
+#      — Google sign-in will only work over HTTPS.
 #
 # Safe to re-run: every step checks before it changes anything, and
 # a re-run simply updates the code, rebuilds, and restarts.
 #
 # Run it over SSH on the server:
 #   sudo bash oracle-setup.sh
-# If your two DuckDNS names differ from the defaults, say so first:
-#   WEB_DOMAIN=yourname.duckdns.org API_DOMAIN=yourname-api.duckdns.org sudo -E bash oracle-setup.sh
+# If your three DuckDNS names differ from the defaults, say so first:
+#   WEB_DOMAIN=yourname.duckdns.org APP_DOMAIN=yourname-app.duckdns.org API_DOMAIN=yourname-api.duckdns.org sudo -E bash oracle-setup.sh
 # The repository is private: export a read-only GitHub token for the
 # download (docs/DEPLOY.md, Step 5) —
 #   GITHUB_TOKEN=xxxxx sudo -E bash oracle-setup.sh
@@ -29,6 +29,7 @@
 set -euo pipefail
 
 WEB_DOMAIN="${WEB_DOMAIN:-zerotape.duckdns.org}"
+APP_DOMAIN="${APP_DOMAIN:-zerotape-app.duckdns.org}"
 API_DOMAIN="${API_DOMAIN:-zerotape-api.duckdns.org}"
 REPO_PLAIN="https://github.com/aditya011-dev/ZeroTape.git"
 APP_DIR="/opt/zerotape"
@@ -96,9 +97,12 @@ asapp python3 -m venv "$APP_DIR/backend/.venv"
 asapp "$APP_DIR/backend/.venv/bin/pip" install --quiet --upgrade pip
 asapp "$APP_DIR/backend/.venv/bin/pip" install --quiet -r "$APP_DIR/backend/requirements.txt"
 
-say "Building the console"
+say "Building the website and the app"
 (cd "$APP_DIR/frontend" && asapp npm install --no-audit --no-fund \
-  && VITE_API_BASE="https://$API_DOMAIN" asapp npm run build)
+  && VITE_API_BASE="https://$API_DOMAIN" \
+     VITE_APP_URL="https://$APP_DOMAIN/" \
+     VITE_WEBSITE_URL="https://$WEB_DOMAIN/" \
+     asapp npm run build)
 
 # ------------------------------------------------------------- 5. settings file
 say "Writing the settings file"
@@ -125,9 +129,12 @@ ZT_LLM_BASE_URL=
 ZT_LLM_MODEL=
 ZT_GEMINI_API_KEY=
 
-# This site's own addresses (set by the setup script).
-ZT_CORS_ORIGINS=https://$WEB_DOMAIN
-ZT_CONSOLE_URL=https://$WEB_DOMAIN
+# This site's own addresses (set by the setup script). The brain
+# accepts calls from the website's and the app's names alike, and
+# after Google sign-in a person lands in the app (beta.39: the
+# website and the app are separate pages, on separate names here).
+ZT_CORS_ORIGINS=https://$WEB_DOMAIN,https://$APP_DOMAIN
+ZT_CONSOLE_URL=https://$APP_DOMAIN
 
 # Sign-in with Google — on. The two Google values come from your
 # own Google Cloud project (docs/DEPLOY.md, Step 7).
@@ -179,11 +186,21 @@ systemctl restart zerotape
 # ----------------------------------------------------------------- 7. Caddy
 say "Putting Caddy in front, for the secure address"
 cat > /etc/caddy/Caddyfile <<EOF
-# The console: the built site, with its own routing.
+# The website: the built site, with its own routing.
 $WEB_DOMAIN {
     root * $APP_DIR/frontend/dist
     encode gzip
     try_files {path} /index.html
+    file_server
+}
+
+# The app (beta.39): the same built site standing on its own name.
+# Its files serve as they are; every other path answers with the
+# app's page, which routes itself from there.
+$APP_DOMAIN {
+    root * $APP_DIR/frontend/dist
+    encode gzip
+    try_files {path} /app/index.html
     file_server
 }
 
@@ -214,7 +231,7 @@ ufw allow 443/tcp >/dev/null 2>&1 || true
 # DUCKDNS_TOKEN, this keeps your free names pointed at this server.
 DUCKDNS_TOKEN="$(grep -E '^DUCKDNS_TOKEN=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d ' \r')"
 if [ -n "$DUCKDNS_TOKEN" ]; then
-  NAMES="$(echo "$WEB_DOMAIN" | sed 's/\.duckdns\.org$//'),$(echo "$API_DOMAIN" | sed 's/\.duckdns\.org$//')"
+  NAMES="$(echo "$WEB_DOMAIN" | sed 's/\.duckdns\.org$//'),$(echo "$APP_DOMAIN" | sed 's/\.duckdns\.org$//'),$(echo "$API_DOMAIN" | sed 's/\.duckdns\.org$//')"
   cat > /etc/cron.d/zerotape-duckdns <<EOF
 */5 * * * * root curl -s "https://www.duckdns.org/update?domains=$NAMES&token=$DUCKDNS_TOKEN&ip=" >/dev/null 2>&1
 EOF
@@ -225,7 +242,8 @@ say "Done"
 cat <<EOF
 ZeroTape is installed and running.
 
-  Console:  https://$WEB_DOMAIN
+  Website:  https://$WEB_DOMAIN
+  App:      https://$APP_DOMAIN
   Brain:    https://$API_DOMAIN/health   (answers {"status": "ok", ...} when up)
 
 Next, in this order:
@@ -234,7 +252,7 @@ Next, in this order:
      then restart:  sudo systemctl restart zerotape
   2. In your Google Cloud project, add this exact redirect address:
        https://$API_DOMAIN/auth/google/callback
-  3. Open the console, sign in with your Developer Google account,
+  3. Open the app, sign in with your Developer Google account,
      and issue the first Dean key from Developer setup.
 
 The full walk-through is docs/DEPLOY.md in the repository.

@@ -45,10 +45,18 @@ ZeroTape's class use fits); your address is
 sign-in needs; the HTTPS certificate is automatic; and **visitors
 need nothing installed** — the address opens in any browser, like
 any website. Funnel can share on three public doors (443, 8443,
-10000) — ZeroTape uses two of them, one for the console and one
-for the brain behind it. Tailscale does limit funnel speed
+10000) — ZeroTape uses two of them, one for the front doors and
+one for the brain behind them. Tailscale does limit funnel speed
 (they do not publish the number); for a class-sized console it
 is not something you will feel.
+
+**Two front doors, since beta.39.** ZeroTape has a **website**
+(the public page) and an **app** (the sign-in and the console),
+and they are separate pages now: the website's Enter buttons open
+the app in a new tab, at the app's own address. On this Mac path
+the two share the one funnel address — the website is the address
+itself, and the app is the same address with **`/app`** on the
+end. One server program (the preview in Step F) serves both.
 
 ## Step A — Install Tailscale on your Mac
 
@@ -85,10 +93,13 @@ is not something you will feel.
    ```
 
    It shows your two public addresses, shaped like
-   `https://adityas-macbook.tail1234.ts.net` (the console) and
+   `https://adityas-macbook.tail1234.ts.net` (the front doors) and
    the same with `:8443` added (the brain). Write both down —
    the steps below call them **your console address** and **your
-   brain address**.
+   brain address**. Your **app address** needs no writing down:
+   it is your console address with `/app` on the end, like
+   `https://adityas-macbook.tail1234.ts.net/app` — the website
+   lives at the console address itself, and the app lives there.
 
 ## Step C — Put the live settings in once
 
@@ -104,8 +115,16 @@ ZT_COOKIE_SECURE=on
 ZT_SESSION_SECRET=[one long line of random letters and numbers that you make up once and keep]
 ZT_DEVELOPER_EMAILS=[your own Gmail address]
 ZT_CORS_ORIGINS=[your console address]
-ZT_CONSOLE_URL=[your console address]
+ZT_CONSOLE_URL=[your app address]
 ```
+
+One line deserves a word: `ZT_CONSOLE_URL` is the **app**
+address on purpose. Google returns a person to the brain (Step D
+sets that address), and the brain then lands them in the app —
+so this line names the app, not the website. `ZT_CORS_ORIGINS`
+stays the console address: the app shares its origin here (it is
+the same address with `/app` on the end), so the one line covers
+both doors.
 
 `ZT_GOOGLE_CLIENT_ID` and `ZT_GOOGLE_CLIENT_SECRET` join this
 file in Step D. Your mail lines (`ZT_MAIL_*`) stay exactly as
@@ -136,7 +155,7 @@ they are.
    ZT_GOOGLE_CLIENT_SECRET=[the Client secret]
    ```
 
-## Step E — Build the console once, with your brain address
+## Step E — Build the website and the app once, with your brain address
 
 In Terminal:
 
@@ -145,8 +164,9 @@ cd ZeroTape/frontend
 VITE_API_BASE=[your brain address] npm run build
 ```
 
-This bakes your brain address into the console, one time. (If
-your address ever changes, this one command is the rebuild.)
+One build makes both pages — the website and the app — and bakes
+your brain address into them, one time. (If your address ever
+changes, this one command is the rebuild.)
 
 ## Step F — Start ZeroTape, in two Terminal windows
 
@@ -157,7 +177,8 @@ cd ZeroTape/backend
 python3 -m uvicorn app.main:app --port 8000
 ```
 
-Window two — the console:
+Window two — the website and the app (the one preview server
+serves both doors):
 
 ```
 cd ZeroTape/frontend
@@ -168,8 +189,9 @@ Leave both windows open while people are using ZeroTape.
 
 ## Step G — Your first sign-in, and the first Dean key
 
-1. Open **your console address** in the browser. Choose
-   **Continue with Google** and sign in with the address in
+1. Open **your app address** in the browser (the website's Enter
+   buttons open it too, in a new tab). Choose **Continue with
+   Google** and sign in with the address in
    `ZT_DEVELOPER_EMAILS`. You land as **Developer**.
 2. Open the **Developer setup** panel and issue the **first Dean
    key** for the first department.
@@ -181,11 +203,12 @@ Leave both windows open while people are using ZeroTape.
 **The no-account alternative — Cloudflare quick tunnel.** If you
 would rather not make even a Tailscale account: install
 Cloudflare's `cloudflared` program (no card, no account) and run
-`cloudflared tunnel --url http://localhost:5173` for the console
-and the same with port 8000 for the brain. It works the same
+`cloudflared tunnel --url http://localhost:5173` for the website
+and the app (the one server carries both, the app at `/app`) and
+the same with port 8000 for the brain. It works the same
 way, with one real catch — **the address is new every time it
 restarts**, so the Google return address (Step D) and the
-console build (Step E) must be redone each time. That is why
+website and app build (Step E) must be redone each time. That is why
 Funnel, with its stable address, leads this page.
 
 ---
@@ -274,11 +297,13 @@ firewall — this step is only Oracle's outer gate.)
 Your server's address is a bare number; Google sign-in needs a
 real name with HTTPS. **DuckDNS** gives free names.
 
-1. Go to **duckdns.org**, sign in, and create **two** names:
-   - `zerotape` → your console lives at **zerotape.duckdns.org**
+1. Go to **duckdns.org**, sign in, and create **three** names —
+   one for each door (website, app and brain, since beta.39):
+   - `zerotape` → your website lives at **zerotape.duckdns.org**
+   - `zerotape-app` → your app lives at **zerotape-app.duckdns.org**
    - `zerotape-api` → the brain lives at **zerotape-api.duckdns.org**
 
-   (If those names are taken, pick your own pair and tell the
+   (If those names are taken, pick your own three and tell the
    setup script in Step 6 — it takes the names from you.)
 2. For each name, set the address to your server's **Public IP**
    from Step 2.
@@ -321,17 +346,21 @@ If your DuckDNS names are not the defaults, name them as the
 script starts:
 
 ```
-WEB_DOMAIN=yourname.duckdns.org API_DOMAIN=yourname-api.duckdns.org sudo -E bash oracle-setup.sh
+WEB_DOMAIN=yourname.duckdns.org APP_DOMAIN=yourname-app.duckdns.org API_DOMAIN=yourname-api.duckdns.org sudo -E bash oracle-setup.sh
 ```
 
 The script (it is `deploy/oracle-setup.sh` in the repository, and
 you can read every line) installs the tools, downloads the code,
 writes the settings file with blanks for your secrets, starts the
-backend as an always-on service, builds the console, and puts
-**Caddy** in front of both — Caddy is a small free program that
-gets the secure HTTPS certificates on its own, so within a few
-minutes `https://zerotape.duckdns.org` answers with a proper lock
-icon. It is safe to re-run: a re-run updates the code and restarts.
+backend as an always-on service, builds the website and the app,
+and puts **Caddy** in front of all three names — the website and
+the app as separate sites, the brain as a pass-through — Caddy
+is a small free program that gets the secure HTTPS certificates
+on its own, so within a few minutes `https://zerotape.duckdns.org`
+answers with a proper lock icon. The build tells the website
+where the app lives (`VITE_APP_URL` = the app name) and the app
+where the website lives, so each door points at the other's own
+address. It is safe to re-run: a re-run updates the code and restarts.
 
 ## Step 7 — Fill in the settings
 
@@ -384,9 +413,10 @@ that sign-in is not connected yet — nothing breaks.
 
 ## Step 9 — Your first sign-in, and the first Dean key
 
-1. Open **https://zerotape.duckdns.org**. Choose **Continue with
-   Google** and sign in with the address in `ZT_DEVELOPER_EMAILS`.
-   You land as **Developer**.
+1. Open **https://zerotape-app.duckdns.org** — the app's own
+   address (the website's Enter buttons open it too, in a new
+   tab). Choose **Continue with Google** and sign in with the
+   address in `ZT_DEVELOPER_EMAILS`. You land as **Developer**.
 2. Open the **Developer setup** panel and choose **issue the
    first Dean key** for the first department.
 3. From there the Dean's own door takes over: she signs in,
@@ -416,7 +446,7 @@ available, and moving over needs no rebuild.
 | `ZT_AI_PROVIDER` | The advisory AI provider | `local` to start (fully offline); the deciding core is deterministic either way |
 | `ZT_AUTH` | The sign-in switch | `on` for the live site; `off` keeps the open demo doors |
 | `ZT_AUTH_PROVIDER` | How people sign in | `google` on the live site; `test` is the practice double used by the tests |
-| `ZT_COOKIE_SECURE` | Lets the sign-in work across the two web names | `on` on the live site (set by the script) |
+| `ZT_COOKIE_SECURE` | Lets the sign-in work across the web names | `on` on the live site (set by the script) |
 | `ZT_GOOGLE_CLIENT_ID` | Half of the Google sign-in keys | From your Google Cloud project |
 | `ZT_GOOGLE_CLIENT_SECRET` | The other half — keep it private | From your Google Cloud project |
 | `ZT_SESSION_SECRET` | The secret that signs each sign-in session | Written fresh by the setup script; on Render, any long random line only you know |
@@ -424,9 +454,11 @@ available, and moving over needs no rebuild.
 | `ZT_MAIL_ADDRESS` | The Gmail account ZeroTape sends from | `zerotape.ai@gmail.com` |
 | `ZT_MAIL_APP_PASSWORD` | That account's App Password (the 16-letter one) | The App Password you already use locally |
 | `ZT_MAIL_SENDER_NAME` | The name on ZeroTape's letters | `ZeroTape` |
-| `ZT_CORS_ORIGINS` | The console's address, so the brain accepts its calls | Your console address |
-| `ZT_CONSOLE_URL` | Where a person lands after signing in | Your console address |
-| `VITE_API_BASE` | The backend's address (console build only) | Set by the setup script, or on the Render web service |
+| `ZT_CORS_ORIGINS` | The website's and the app's addresses, so the brain accepts their calls | Your console address on the Mac path (one origin covers both doors); both names, comma-separated, on Oracle (set by the script) |
+| `ZT_CONSOLE_URL` | Where a person lands after signing in | Your **app** address (set by the setup script on Oracle; the Render value carries `/app`) |
+| `VITE_API_BASE` | The backend's address (website and app build) | Set by the setup script, or on the Render web service |
+| `VITE_APP_URL` | The app's address, which the website's Enter buttons open in a new tab (build only) | `/app/` by default — right for the dev server, the Mac funnel and Render; the app's own name on Oracle (set by the setup script) |
+| `VITE_WEBSITE_URL` | The website's address, which the app's one way back points at (build only) | `/` by default; the website's own name on Oracle (set by the setup script) |
 
 ---
 
@@ -450,8 +482,8 @@ Kept for the record only. **The plan is the Oracle path above.**
   says its free tier is not for production.
 - **Paid Render, for later.** If a paid host is ever wanted,
   `render.yaml` already describes it: the backend as a web
-  service with a **persistent disk** for the database, the console
-  as a static site, the same settings table above, deployed with
+  service with a **persistent disk** for the database, the website
+  and the app as one static site, the same settings table above, deployed with
   **New → Blueprint** in Render and the Google redirect address
   set to the backend's `/auth/google/callback`. Nothing about the
   app changes — only where it lives.
