@@ -1,6 +1,7 @@
 import { CanDoPanel } from '../components/Seamless'
 import { WatchingStrip } from '../convo/Watching'
 import PageHead from '../components/PageHead'
+import D2LConnect from './D2LConnect'
 
 // What ZeroTape does for you (beta.29): the breadth, on its own page.
 // Until now two brochure blocks — "what ZeroTape is watching" and
@@ -18,6 +19,7 @@ export default function DoesForYou() {
       <div className="space-y-10">
         <WatchingStrip />
         <CanDoPanel openByDefault />
+        <D2LConnect />
       </div>
     </div>
   )

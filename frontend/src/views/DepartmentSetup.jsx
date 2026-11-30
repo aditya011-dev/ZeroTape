@@ -4,6 +4,7 @@ import { PanelState } from '../components/ui'
 import PageHead from '../components/PageHead'
 import { SectionHead } from '../convo/Watching'
 import { ClaimApprovals } from './AuthScreens'
+import D2LConnect from './D2LConnect'
 
 // Department setup (beta.22, Part C — first version). Each department
 // has its own Dean, and the Dean sets THEIR department up here: its
@@ -115,6 +116,7 @@ export default function DepartmentSetup() {
           <StudentsSection dept={dept} act={act} />
           <SubjectsSection dept={dept} teachers={teachers} mentors={mentors} act={act} />
           <KeysSection dept={dept} />
+          <D2LConnect />
           <NewDepartment act={act} load={load} />
         </div>
       )}

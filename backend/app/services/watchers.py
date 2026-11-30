@@ -159,6 +159,21 @@ def log_rows(limit: int = 100) -> list[dict]:
 
 # ------------------------------------------------------------- the record
 
+def _d2l_below_line(student_id: str, module: str) -> bool | None:
+    """The D2L marks record's word on one student in one course:
+    the mean of their grade-item shares, below the line under one
+    half. None when D2L holds no marks for them — a grade on a
+    grade item is not per-question answers, so the two records
+    are read separately and never blended (services/d2l_sync)."""
+    with db.conn() as c:
+        r = c.execute("SELECT COUNT(*) n, AVG(pct) a FROM d2l_marks "
+                      "WHERE student_id=? AND module_id=? AND pct "
+                      "IS NOT NULL", (student_id, module)).fetchone()
+    if not r or not r["n"]:
+        return None
+    return r["a"] < PASS_LINE
+
+
 def _below_line(student_id: str, module: str) -> bool:
     """Is this student below the pass line in this course, on the
     record? The per-question results are the record of the work:
@@ -172,6 +187,9 @@ def _below_line(student_id: str, module: str) -> bool:
                       "AND module=?", (student_id, module)).fetchone()
         if r["n"]:
             return (r["s"] / r["n"]) < PASS_LINE
+        d2l_word = _d2l_below_line(student_id, module)
+        if d2l_word is not None:
+            return d2l_word
         s = c.execute("SELECT grade_drop_pct FROM students WHERE id=?",
                       (student_id,)).fetchone()
     return bool(s and (s["grade_drop_pct"] or 0) >= 10)
@@ -180,13 +198,23 @@ def _below_line(student_id: str, module: str) -> bool:
 def failing_count(module: str) -> int:
     """How many students are failing one course, counted from the
     real record: every student with results in the course whose
-    correct share is under one half."""
+    correct share is under one half — plus, for students whose
+    only record is D2L's marks, the D2L record's own word."""
     with db.conn() as c:
         rows = c.execute("SELECT student_id, COUNT(*) n, "
                          "COALESCE(SUM(correct),0) s FROM "
                          "question_results WHERE module=? "
                          "GROUP BY student_id", (module,)).fetchall()
-    return sum(1 for r in rows if (r["s"] / r["n"]) < PASS_LINE)
+        counted = {r["student_id"] for r in rows}
+        d2l_rows = c.execute("SELECT DISTINCT student_id FROM d2l_marks "
+                             "WHERE module_id=? AND student_id IS NOT NULL",
+                             (module,)).fetchall()
+    total = sum(1 for r in rows if (r["s"] / r["n"]) < PASS_LINE)
+    for r in d2l_rows:
+        if r["student_id"] not in counted \
+                and _d2l_below_line(r["student_id"], module):
+            total += 1
+    return total
 
 
 def _days_words(days: int) -> str:

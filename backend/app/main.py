@@ -24,7 +24,7 @@ from . import envload as _envload
 _envload.load_env_files()
 from . import db, seed, telemetry
 from .core.policy import POLICY, BANNED_FEATURES, find_banned
-from .core.plain import action_words, trait_words
+from .core.plain import action_words, count_words, trait_words
 from .core.load_score import cognitive_load
 from .services import negotiation, evidence as ev_service
 from .services import receipts as receipt_service, trust as trust_service, caps, shadow as shadow_service
@@ -42,6 +42,8 @@ from .services import routine as routine_service
 from .services import watchers as watchers_service
 from .services import auth as auth_service
 from .services import keys as keys_service
+from .services import d2l as d2l_service
+from .services import d2l_sync as d2l_sync_service
 from .services.twin import simulate as twin_simulate
 from .brain import evaluate as brain_lab_evaluate
 from .brain import shadow as brain_lab_shadow
@@ -121,7 +123,12 @@ async def _auth_gate(request: Request, call_next):
     if not auth_service.auth_enabled():
         return await call_next(request)
     path = request.url.path
-    if path == "/health" or path.startswith("/auth/"):
+    if path == "/health" or path.startswith("/auth/") \
+            or path.startswith("/d2l/"):
+        # /d2l answers for itself: its endpoints resolve the
+        # signed-in person from the session on their own, so a
+        # person can connect D2L before they hold any part — the
+        # identity still never comes from a client-sent header.
         return await call_next(request)
     user = auth_service.user_from_request(request)
     if user is None:
@@ -1711,8 +1718,16 @@ def demo_trigger(scenario: str, x_zt_role: str | None = Header(default=None)):
     if scenario == "failing-module":
         mods = modules("developer")
         mod = next((m for m in mods if m["id"] == "CS201"), mods[0])
+        _total = mod.get("students") or 0
+        _below = round((mod["fail_rate"] or 0) * _total)
+        _reason = (f"Too many students are failing {mod['id']} — "
+                   f"{count_words(_below)} of {count_words(_total)} students "
+                   f"are under the pass mark, past the failing line"
+                   if _total else
+                   f"Too many students are failing {mod['id']} — it is past "
+                   f"its failing line")
         out = negotiation.run_negotiation("Dean", "request_tas", {"module": mod["id"], "tas": 2, "weeks": 8},
-                                          f"Too many students are failing {mod['id']} — {round(mod['fail_rate'] * 100)} out of 100, past the limit of {round(mod['threshold'] * 100)} out of 100",
+                                          _reason,
                                           contract_id=f"k-demo-{uuid.uuid4().hex[:5]}")
         return {"scenario": scenario, "trigger": f"module_failure_rate_high ({mod['id']} at {mod['fail_rate']})", "contract": out}
     if scenario == "grade-drop":
@@ -2466,3 +2481,126 @@ def developer_setup(request: Request,
                           if counts["keys_live"] + counts["keys_used"] == 0
                           else "The doors are in use. Keys and claims "
                                "are counted above.")}
+
+
+# ---------------- D2L (Brightspace) connection (2026-11-27) ----------------
+# Read-first: services/d2l.py holds the Valence client and the
+# token store, services/d2l_sync.py holds what a sync brings
+# across. Each person connects their OWN D2L account, so D2L's
+# own permissions bound what a sync can see. Nothing here — or
+# anywhere in the D2L build — writes anything back to D2L.
+# Until the institution's host and app keys are in the
+# environment, every endpoint answers the same honest state:
+# D2L is not connected yet (docs/D2L.md).
+
+def _d2l_person(request: Request, role, student_id) -> dict:
+    return d2l_sync_service.current_person(request, role, student_id)
+
+
+@app.get("/d2l/status")
+def d2l_status(request: Request,
+               x_zt_role: str | None = Header(default=None),
+               x_zt_student_id: str | None = Header(default=None)):
+    """Where this person stands with D2L: whether the connection
+    exists at all, whether THEY are connected, and what their last
+    sync brought across."""
+    person = _d2l_person(request, x_zt_role, x_zt_student_id)
+    return d2l_sync_service.status_for(person)
+
+
+@app.get("/d2l/connect")
+def d2l_connect(request: Request,
+                x_zt_role: str | None = Header(default=None),
+                x_zt_student_id: str | None = Header(default=None)):
+    """The door, for a direct visit: sends the person to D2L's own
+    sign-in page. The console uses /d2l/connect-url instead, so it
+    can carry the person's seat with the request."""
+    if not d2l_service.configured():
+        return {"configured": False, "connected": False,
+                "message": d2l_service.not_connected_message()}
+    person = _d2l_person(request, x_zt_role, x_zt_student_id)
+    state = d2l_service.make_state(person["person_key"])
+    return RedirectResponse(d2l_service.authorize_url(state))
+
+
+@app.get("/d2l/connect-url")
+def d2l_connect_url(request: Request,
+                    x_zt_role: str | None = Header(default=None),
+                    x_zt_student_id: str | None = Header(default=None)):
+    if not d2l_service.configured():
+        return {"configured": False,
+                "message": d2l_service.not_connected_message()}
+    person = _d2l_person(request, x_zt_role, x_zt_student_id)
+    state = d2l_service.make_state(person["person_key"])
+    return {"configured": True,
+            "authorize_url": d2l_service.authorize_url(state)}
+
+
+@app.get("/d2l/callback")
+def d2l_callback(request: Request, code: str = "", state: str = ""):
+    """D2L sends the person back here with a code; the code is
+    swapped for tokens, D2L says who they belong to, and the
+    tokens are stored under that person's own key."""
+    if not d2l_service.configured():
+        return {"configured": False, "connected": False,
+                "message": d2l_service.not_connected_message()}
+    person_key = d2l_service.pop_state(state)
+    if not code or not person_key:
+        raise HTTPException(400, "That D2L sign-in did not come back "
+                                 "cleanly. Please try connecting again.")
+    try:
+        tokens = d2l_service.exchange_code(code)
+        client = d2l_service.D2LClient(tokens["access_token"])
+        me = client.whoami()
+    except d2l_service.D2LError as e:
+        raise HTTPException(502, e.plain)
+    name = " ".join(x for x in [me.get("FirstName"),
+                                me.get("LastName")] if x).strip() \
+        or me.get("UniqueName")
+    d2l_service.save_tokens(person_key, tokens,
+                            d2l_user_id=str(me.get("UserId") or ""),
+                            d2l_name=name)
+    db.audit_append({"kind": "d2l_connected", "person_key": person_key,
+                     "d2l_name": name})
+    return RedirectResponse(
+        auth_service.console_url() + "/?d2l=connected")
+
+
+@app.post("/d2l/sync")
+def d2l_sync(request: Request,
+             x_zt_role: str | None = Header(default=None),
+             x_zt_student_id: str | None = Header(default=None)):
+    """Bring this person's D2L world across: courses, deadlines,
+    submissions with their evidence reports, and marks — all read
+    on their own token, all reported in plain words."""
+    if not d2l_service.configured():
+        raise HTTPException(503, d2l_service.not_connected_message())
+    person = _d2l_person(request, x_zt_role, x_zt_student_id)
+    try:
+        return d2l_sync_service.run_sync(person)
+    except d2l_service.D2LError as e:
+        raise HTTPException(502, e.plain)
+
+
+@app.post("/d2l/disconnect")
+def d2l_disconnect(request: Request,
+                   x_zt_role: str | None = Header(default=None),
+                   x_zt_student_id: str | None = Header(default=None)):
+    person = _d2l_person(request, x_zt_role, x_zt_student_id)
+    d2l_service.drop_tokens(person["person_key"])
+    db.audit_append({"kind": "d2l_disconnected",
+                     "person_key": person["person_key"]})
+    return {"connected": False}
+
+
+@app.post("/d2l/import-marks")
+async def d2l_import_marks(request: Request,
+                           x_zt_role: str | None = Header(default=None),
+                           x_zt_student_id: str | None = Header(default=None)):
+    """The interim bridge: a gradebook CSV a person exported from
+    D2L by hand, read into the same marks record a sync fills. The
+    file's own bytes are the request body — no upload machinery,
+    no new dependency."""
+    person = _d2l_person(request, x_zt_role, x_zt_student_id)
+    data = await request.body()
+    return d2l_sync_service.import_marks_csv(person, data)

@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **407 pytest tests, all passing · 133 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.36** — the official frontend lives in `frontend/`:
+- **425 pytest tests, all passing · 147 API routes** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.37** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,35 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.37 (2026-11-27) — D2L folds in, and the card headline
+  learns to count.** The D2L (Brightspace) connection built
+  earlier in the day ships: each person connects their OWN D2L
+  account (sign-in happens on D2L's own page; ZeroTape never
+  sees the password), and a sync brings across their courses,
+  the assignment folders' deadlines, the submissions (readable
+  ones flow into the evidence engine) and the marks (which the
+  watchers read) — only ever what D2L already lets that person
+  see, so the York space's ZeroTape is assembled from York
+  people's connections and the other partnership spaces stay
+  invisible. Read-first: nothing is graded by a machine and
+  nothing is sent back to D2L. A CSV bridge reads D2L's own
+  gradebook export into the same marks record while the
+  institution's app registration is pending — the one gate no
+  code can open; the full account is in `docs/D2L.md`. The
+  Connect D2L panel now stands in Department Setup and on the
+  person's own page ("What ZeroTape does for you"). And the
+  headline fix: the Dean's needs-you card said "23 out of 100
+  students are failing it" — a percentage dressed as a count —
+  while the status panel above it already spoke in real counts.
+  Every home composer now speaks the panel's voice (the
+  check-in proposal, the briefing recommendation and check, the
+  demo proposal reason, the console's alert sentence): "SCM
+  (Source Code Management) is past its failing line — seven of
+  thirty students are under the pass mark", pinned by a
+  regression sweep that fails if any home or briefing sentence
+  says "out of 100". 425 pytest green in both trees (6 new),
+  frontend build green in both trees, routes recounted from
+  the running app.
 - **beta.36 (2026-11-27) — The homes, rebuilt to the approved
   mock's composition.** beta.35 matched the approved glass
   mock's colours; the owner's live-test catch was that the

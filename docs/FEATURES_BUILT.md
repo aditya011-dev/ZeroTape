@@ -437,3 +437,53 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
   no overflow). Frames from the real running app on the
   demo-class database at 1440×900: all five seat homes, the Dean
   in dark glass, and Decisions with live cases.
+
+### 24. D2L connected, and home sentences that count in words (v2.0.0-beta.37, 2026-11-27)
+- **What:** The D2L (Brightspace) connection ships, and the
+  console's Connect D2L panel is wired in. Full account:
+  `docs/D2L.md`.
+- **Per-person connection:** `GET /d2l/connect-url` sends the
+  person to D2L's own sign-in page (OAuth; the token exchange
+  and refresh live in `services/d2l.py`, stdlib only); tokens
+  are stored per person and never logged. Because D2L answers
+  as the person who connected, a sync can only bring across
+  what that person may already see — a student token physically
+  cannot read another student's marks.
+- **The sync** (`services/d2l_sync.py`, `POST /d2l/sync`):
+  courses link to the module record (created through the
+  catalogue rules; unmapped courses are reported, never dropped
+  quietly); assignment folders become deadlines on D2L-owned
+  rows only — re-syncs are idempotent and seed or hand-made
+  deadlines are never touched; submissions are saved as files
+  and readable ones (`.py`/`.txt`/`.md`/`.ipynb`) flow into the
+  evidence engine, whose report attaches to the folder's
+  records; marks land in their own `d2l_marks` record, which
+  the watchers' failing count reads when no per-question record
+  exists. Every sync writes a proof-chain entry and answers in
+  plain words: what arrived, what was skipped and why.
+  **Read-first:** no write-back to D2L exists anywhere, and no
+  auto-grading — checking still means the evidence engine's
+  separate similarity evidence for a human to judge.
+- **The CSV bridge:** `POST /d2l/import-marks` reads D2L's own
+  gradebook export shape into the same `d2l_marks` record, so
+  marks can flow while the institution's app registration —
+  the one gate only the D2L administrator can open — is
+  pending.
+- **The panel:** `frontend/src/views/D2LConnect.jsx` (honest
+  not-connected state, connect, connected-as with last-sync
+  counts, Sync now, Disconnect) now mounts in Department Setup
+  and on the person's own page, "What ZeroTape does for you".
+- **Counts in words:** the home composers that still spoke in
+  shares out of 100 — the routine check-in's assignment
+  proposal, the briefing recommendation, the briefing check,
+  the demo proposal reason, and the console's alert sentence —
+  now speak in real counts in words out of the real class size
+  ("seven of thirty students are under the pass mark"), from a
+  shared `count_words` helper (`app/core/plain.py`) mirroring
+  the console's own. `tests/test_beta37.py` sweeps the real
+  home and briefing payloads on both datasets and fails on any
+  "out of 100".
+- **Checks:** 425 pytest green in both trees (12 D2L tests
+  against the in-repo Valence double, 6 new beta.37 tests);
+  frontend build green in both trees; routes recounted from
+  the running app: 147.

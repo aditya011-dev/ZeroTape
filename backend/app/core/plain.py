@@ -4,7 +4,9 @@ Every string the UI, a receipt, an Ask answer or a telemetry line shows a
 Dean / Teacher / Mentor / Student goes through here (or is written plain
 at its source). Rules (owner, 2026-11-05): simplest everyday English, NO
 short forms or abbreviations ("TA" means nothing to a normal person —
-it is "teaching assistant"), percentages as "34 out of 100", machine ids
+it is "teaching assistant"), a course's failing students as a real
+count in words ("seven of thirty students are under the pass mark" —
+never a share dressed up as "23 out of 100"), machine ids
 (action names, rule ids, raw dicts) never shown. Developer-only surfaces
 (raw Details data) are exempt by design.
 """
@@ -131,6 +133,36 @@ def votes_words(votes: dict) -> str:
         return "no votes were taken"
     return ", ".join(f"{agent} {VOTE_WORDS.get(v, str(v).replace('_', ' '))}"
                      for agent, v in votes.items())
+
+
+_COUNT_SMALL = ["no", "one", "two", "three", "four", "five", "six",
+                "seven", "eight", "nine", "ten", "eleven", "twelve"]
+_COUNT_TEENS = ["ten", "eleven", "twelve", "thirteen", "fourteen",
+                "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+_COUNT_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty",
+               "seventy", "eighty", "ninety"]
+
+
+def count_words(n) -> str:
+    """A count in full words up to ninety-nine ("seven", "thirty",
+    "twenty-three") — the home sentences' voice (beta.36/37, the
+    approved glass mock): a course's failing students are spoken as
+    the real count out of the real class size, never as a share out
+    of 100. Past ninety-nine the digits stand; a class count never
+    legitimately gets there in these sentences. Mirrors the
+    console's own countWords exactly."""
+    try:
+        v = int(round(float(n)))
+    except (TypeError, ValueError):
+        v = 0
+    if v < 0 or v > 99:
+        return str(v)
+    if v <= 12:
+        return _COUNT_SMALL[v]
+    if v < 20:
+        return _COUNT_TEENS[v - 10]
+    ten, rest = divmod(v, 10)
+    return f"{_COUNT_TENS[ten]}-{_COUNT_SMALL[rest]}" if rest else _COUNT_TENS[ten]
 
 
 import hashlib

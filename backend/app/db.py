@@ -197,6 +197,44 @@ CREATE TABLE IF NOT EXISTS role_claims(id TEXT PRIMARY KEY, user_id TEXT,
   note TEXT, created_at TEXT, decided_at TEXT);
 CREATE TABLE IF NOT EXISTS contact_prefs(user_id TEXT PRIMARY KEY,
   person_key TEXT, channels TEXT, note TEXT, created_at TEXT);
+-- D2L (Brightspace) connection pack (2026-11-27) — read-first sync.
+-- d2l_tokens: one row per connected person (person_key is the same
+-- key the mail layer uses: "person:<id>", "student:<id>", or a demo
+-- seat's "role:<role>"). Tokens live only here — never logged, never
+-- sent anywhere but D2L itself. d2l_links maps a D2L course (org
+-- unit) to a ZeroTape course (module); module_id is NULL when the
+-- D2L course code could not become a ZeroTape course code — the
+-- course is then listed honestly in sync reports, never dropped.
+-- d2l_deadline_links marks which deadline rows came from D2L (the
+-- row id itself also carries the "d2l-" prefix); re-sync touches
+-- only those rows. d2l_submissions is one downloaded file's record,
+-- with the evidence engine's report attached where the file was
+-- readable. d2l_marks is the marks record for D2L grade values —
+-- kept apart from question_results on purpose: a D2L grade is one
+-- score on one grade item, not per-question answers, and the two
+-- must never be blended into each other.
+CREATE TABLE IF NOT EXISTS d2l_tokens(person_key TEXT PRIMARY KEY,
+  d2l_user_id TEXT, d2l_name TEXT, access_token TEXT, refresh_token TEXT,
+  expires_at REAL, scope TEXT, connected_at TEXT, updated_at TEXT,
+  last_sync_at TEXT, last_sync TEXT);
+CREATE TABLE IF NOT EXISTS d2l_links(org_unit_id TEXT PRIMARY KEY,
+  org_unit_code TEXT, org_unit_name TEXT, module_id TEXT,
+  created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS d2l_deadline_links(deadline_id TEXT PRIMARY KEY,
+  org_unit_id TEXT, folder_id TEXT, module_id TEXT);
+CREATE TABLE IF NOT EXISTS d2l_submissions(id TEXT PRIMARY KEY,
+  org_unit_id TEXT, folder_id TEXT, module_id TEXT,
+  d2l_submission_id TEXT, d2l_user_id TEXT, student_id TEXT,
+  submitter_name TEXT, file_name TEXT, file_path TEXT,
+  received_at TEXT, readable INTEGER NOT NULL DEFAULT 0,
+  kind TEXT, evidence TEXT, synced_by TEXT, created_at TEXT,
+  UNIQUE(org_unit_id, folder_id, d2l_submission_id, file_name));
+CREATE TABLE IF NOT EXISTS d2l_marks(id TEXT PRIMARY KEY,
+  org_unit_id TEXT, module_id TEXT, grade_object_id TEXT,
+  grade_object_name TEXT, d2l_user_id TEXT, student_id TEXT,
+  points REAL, max_points REAL, pct REAL,
+  is_final INTEGER NOT NULL DEFAULT 0, updated_at TEXT,
+  UNIQUE(org_unit_id, grade_object_id, d2l_user_id));
 """
 
 AGENT_NAMES = ["Dean", "Student", "Mentor", "Assistant", "Auditor", "Developer"]
@@ -271,7 +309,8 @@ def reset_db():
                   "policy_versions","shadow_contracts","chaos_runs","appeals","question_results","micro_lessons","student_prefs","brain_runs","rule_proposals","directives",
                   "departments","classes","people","subject_teachers","department_policy","student_notes",
                   "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs","brain_shadow",
-                  "watcher_settings","watcher_log","users","role_keys","role_claims","contact_prefs"]:
+                  "watcher_settings","watcher_log","users","role_keys","role_claims","contact_prefs",
+                  "d2l_tokens","d2l_links","d2l_deadline_links","d2l_submissions","d2l_marks"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a

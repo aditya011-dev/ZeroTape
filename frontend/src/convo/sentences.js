@@ -2,8 +2,9 @@
 // sentence here is built from real API fields — the same discipline as
 // plain.js: a few simple words that say what was asked and what
 // happened, and nothing invented. Small counts are spelled out ("three
-// things need you"); student counts keep the record's own "34 out of
-// 100" phrasing, exactly as the receipts say it.
+// things need you"); a course's failing students are the real count in
+// words out of the real class size ("seven of thirty students are
+// under the pass mark") — never a share dressed up as "34 out of 100".
 
 const SMALL = [
   'no', 'one', 'two', 'three', 'four', 'five', 'six',
@@ -47,12 +48,15 @@ export function todayLine(d = new Date()) {
   return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
-// A failing course, in the record's own words (mirrors the backend's
-// plain phrasing: "34 out of 100, past the limit of 20 out of 100").
+// A failing course, in the record's own words: the real count of
+// students under the pass mark out of the real class size, in words
+// (beta.37) — the same voice as the home status sentence.
 export function moduleAlertSentence(m) {
-  const out = Math.round((m.fail_rate || 0) * 100)
-  const limit = Math.round((m.threshold ?? 0.2) * 100)
-  return `${out} out of 100 students are failing ${m.id} — past the limit of ${limit} out of 100.`
+  const total = m.students || 0
+  if (!total) return `${m.id} is past its failing line.`
+  const below = Math.round((m.fail_rate || 0) * total)
+  const line = `${countWords(below)} of ${countWords(total)} students are under the pass mark in ${m.id} — past the failing line.`
+  return line.charAt(0).toUpperCase() + line.slice(1)
 }
 
 // One finished piece of work, for the "What ZeroTape did" section.

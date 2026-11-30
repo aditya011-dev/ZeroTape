@@ -29,7 +29,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from .. import db
-from ..core.plain import date_words, pick_variant
+from ..core.plain import count_words, date_words, pick_variant
 from . import departments as departments_service
 from . import meets as meets_service
 
@@ -343,8 +343,9 @@ def checkins_for(identity: dict, role: str, student_id: str | None,
         world = profile["own_modules"]
         try:
             with db.conn() as c:
-                rows = c.execute("SELECT id, name, fail_rate, threshold "
-                                 "FROM modules ORDER BY fail_rate DESC").fetchall()
+                rows = c.execute("SELECT id, name, fail_rate, threshold, "
+                                 "students FROM modules ORDER BY "
+                                 "fail_rate DESC").fetchall()
         except Exception:
             rows = []
         for r in rows:
@@ -378,14 +379,24 @@ def checkins_for(identity: dict, role: str, student_id: str | None,
                 continue
             due = today + timedelta(days=2)
             due_words = date_words(due.isoformat())
-            out_pct = round((r["fail_rate"] or 0) * 100)
+            # The failing students as the real count in words out of
+            # the real class size (beta.37) — the status panel's own
+            # voice; never a share dressed up as "23 out of 100".
+            total = r["students"] or 0
+            if total:
+                below = round((r["fail_rate"] or 0) * total)
+                say = (f"{module} ({r['name']}) is past its failing line — "
+                       f"{count_words(below)} of {count_words(total)} "
+                       f"students are under the pass mark, and nobody "
+                       f"holds the follow-up work yet.")
+            else:
+                say = (f"{module} ({r['name']}) is past its failing line, "
+                       f"and nobody holds the follow-up work yet.")
             send = (f"Assign the {module} teacher to prepare a support "
                     f"plan for {module} by {due.strftime('%A')}")
             out.append({
                 "key": key, "kind": "assignment_proposal",
-                "say": (f"{module} ({r['name']}) is past its failing line — "
-                        f"{out_pct} out of 100 students are failing it, "
-                        f"and nobody holds the follow-up work yet."),
+                "say": say,
                 "move": (f"I can ask {teacher['name']} to prepare a "
                          f"support plan for {module}, due {due_words}. "
                          "Nothing is assigned unless you say yes."),

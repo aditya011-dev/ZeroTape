@@ -34,7 +34,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from .. import db
-from ..core.plain import pick_variant, status_word
+from ..core.plain import count_words, pick_variant, status_word
 from . import ask as ask_service
 from . import directives as directives_service
 from . import meets as meets_service
@@ -290,7 +290,8 @@ def recommendation_for(identity: dict, role: str,
     if role != "student":
         try:
             with db.conn() as c:
-                rows = c.execute("SELECT id, fail_rate, threshold FROM modules").fetchall()
+                rows = c.execute("SELECT id, fail_rate, threshold, students "
+                                 "FROM modules").fetchall()
             world = routine_service.world_modules(identity)
             worst = None
             for r in rows:
@@ -301,10 +302,17 @@ def recommendation_for(identity: dict, role: str,
                     worst = (over, r)
             if worst:
                 r = worst[1]
-                out = round((r["fail_rate"] or 0) * 100)
-                line = round((r["threshold"] or 0) * 100)
-                return (f"{prefix}look at {r['id']} — {out} out of 100 "
-                        f"students are failing it, past the line of {line}.")
+                # Real counts in words (beta.37), never a share out
+                # of 100 dressed as a count of students.
+                total = r["students"] or 0
+                if total:
+                    below = round((r["fail_rate"] or 0) * total)
+                    return (f"{prefix}look at {r['id']} — "
+                            f"{count_words(below)} of {count_words(total)} "
+                            f"students are under the pass mark, past the "
+                            f"failing line.")
+                return (f"{prefix}look at {r['id']} — it is past its "
+                        f"failing line.")
         except Exception:
             pass
     sid = ask_service._resolve_student_id(student_id) if role == "student" else None
@@ -577,18 +585,24 @@ def check_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
     if role != "student":
         try:
             with db.conn() as c:
-                rows = c.execute("SELECT id, fail_rate, threshold FROM modules "
-                                 "ORDER BY fail_rate DESC").fetchall()
+                rows = c.execute("SELECT id, fail_rate, threshold, students "
+                                 "FROM modules ORDER BY fail_rate DESC").fetchall()
             world = routine_service.world_modules(identity)
             over = [r for r in rows
                     if (r["fail_rate"] or 0) > (r["threshold"] or 0)
                     and (world is None or r["id"] in world)]
             for r in over[:3]:
-                out = round((r["fail_rate"] or 0) * 100)
-                line = round((r["threshold"] or 0) * 100)
-                problems.append(f"{r['id']} is past its failing line — "
-                                f"{out} out of 100 students are failing "
-                                f"it (the line is {line}).")
+                # Real counts in words (beta.37), as the home status
+                # panel speaks them — never "N out of 100 students".
+                total = r["students"] or 0
+                if total:
+                    below = round((r["fail_rate"] or 0) * total)
+                    problems.append(f"{r['id']} is past its failing line — "
+                                    f"{count_words(below)} of "
+                                    f"{count_words(total)} students are "
+                                    f"under the pass mark.")
+                else:
+                    problems.append(f"{r['id']} is past its failing line.")
             checked.append("your courses against their failing lines"
                            if world is not None else
                            "every course against its failing line")

@@ -246,6 +246,13 @@ one letter that delivers it.
 | POST /keys/{id}/retire | Retire a key for good | dean, developer |
 | POST /keys/upgrade {person_id, add_role} | Give a person another part (mentor → teacher + mentor) on the record they already have | dean (own department), developer |
 | GET /developer/setup | The bootstrap panel's facts: sign-in state, counts, whether Google is connected — never a secret value | developer |
+| GET /d2l/status | Where this person's D2L connection stands: whether D2L is set up at all, who they are connected as, when they last synced and what it brought. Honest "not connected yet" when the institution's settings are absent | the person themselves |
+| GET /d2l/connect | Begin connecting: sends the person to D2L's own sign-in page | the person themselves |
+| GET /d2l/connect-url | The same address as data, for the console panel to send the person itself | the person themselves |
+| GET /d2l/callback | D2L's return address: exchanges the code, stores the person's tokens (never logged), sends them back to the console | public (state-checked) |
+| POST /d2l/sync | Bring across the connected person's courses, deadlines, submissions and marks — only what D2L lets that person see; answers with the plain-words report and writes a proof-chain entry | the connected person |
+| POST /d2l/disconnect | Drop the stored connection; nothing already brought across is deleted | the connected person |
+| POST /d2l/import-marks (raw CSV body) | The bridge while registration is pending: D2L's own gradebook export, read into the same marks record a sync fills | the person themselves |
 
 ## Contract object
 ```json
