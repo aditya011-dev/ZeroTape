@@ -302,6 +302,49 @@ def init_db():
             c.execute("ALTER TABLE people ADD COLUMN roles TEXT")
         if "user_id" not in student_cols:
             c.execute("ALTER TABLE students ADD COLUMN user_id TEXT")
+        # Jobs mechanism pack (v2.0.0-beta.38) — a data rewrite, not a
+        # column: the task workflow loses its checking states for good
+        # (the Dean never checks work; nobody verifies another person's
+        # task). Rows written by the old machine are rewritten honestly
+        # the first time a database carrying them is opened:
+        #   New / Triaged / Planned / AwaitingApproval -> Open
+        #   ResolvedPendingVerification ("needs a check") -> Open,
+        #     held by its owner again — the work was never the
+        #     checker's to finish;
+        #   Resolved ("done & checked") -> Done;
+        #   Blocked / Escalated -> Open with the stuck flag set (that
+        #     is what those states always meant: the holder cannot
+        #     move until something changes).
+        # The rewrite is counted and written into the proof chain
+        # below, once, so the change of the record is itself recorded.
+        migrated: dict[str, int] = {}
+        rows = c.execute(
+            "SELECT id, status, data FROM tasks WHERE status IN "
+            "('New','Triaged','Planned','AwaitingApproval',"
+            "'ResolvedPendingVerification','Resolved','Blocked',"
+            "'Escalated')").fetchall()
+        for r in rows:
+            old = r["status"]
+            if old in ("Blocked", "Escalated"):
+                data = jload(r["data"], {}) or {}
+                if not isinstance(data, dict):
+                    data = {}
+                data.setdefault("stuck", {
+                    "reason": "", "by": None, "by_name": None,
+                    "at": None, "from": old})
+                c.execute("UPDATE tasks SET status='Open', data=? "
+                          "WHERE id=?", (jdump(data), r["id"]))
+            else:
+                new = "Done" if old == "Resolved" else "Open"
+                c.execute("UPDATE tasks SET status=? WHERE id=?",
+                          (new, r["id"]))
+            migrated[old] = migrated.get(old, 0) + 1
+    if migrated:
+        audit_append({"kind": "task_states_migrated",
+                      "counts": migrated,
+                      "text": "Task states rewritten to the jobs "
+                              "mechanism (beta.38): no task waits for a "
+                              "check any more."})
 
 def reset_db():
     with conn() as c:

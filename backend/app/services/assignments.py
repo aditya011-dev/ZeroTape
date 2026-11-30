@@ -103,7 +103,7 @@ def clash_picture(assignee: dict, due_iso: str | None) -> str | None:
                 bits.append(f"{n} deadlines land for their classes that day")
         open_tasks = c.execute(
             "SELECT COUNT(*) n FROM tasks WHERE owner_role=? AND "
-            "status NOT IN ('Resolved','Cancelled')",
+            "status NOT IN ('Done','Cancelled')",
             (assignee.get("role"),)).fetchone()["n"]
     if open_tasks:
         bits.append(f"{open_tasks} pieces of work are already on their list")
@@ -199,8 +199,9 @@ def _job_event(job: dict, action: str, actor: dict, words: str = "",
 
 def complete(task_id: str, by: dict) -> dict:
     """The assignee finished the work: the task walks its legal path
-    to Resolved (the same walk the Centre's complete_task uses) and
-    the job closes with a callback entry for the assigner."""
+    to Done (the same walk the Centre's complete_task uses) and the
+    job closes with a callback entry for the assigner. Done is final
+    because the holder says so — nobody checks it afterwards."""
     job = job_for_task(task_id)
     if not job:
         raise AssignError("That work is not on the assignment spine.")
@@ -212,21 +213,21 @@ def complete(task_id: str, by: dict) -> dict:
         r = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
     if not r:
         raise AssignError("That task is no longer there.")
-    current = r["status"]
-    if current != "Resolved":
+    current = m._norm_state(r["status"])
+    if current != "Done":
         from collections import deque
         flow = m.TASK_FLOW
         prev, queue = {current: None}, deque([current])
-        while queue and "Resolved" not in prev:
+        while queue and "Done" not in prev:
             node = queue.popleft()
             for nxt in sorted(flow.get(node, ())):
                 if nxt not in prev:
                     prev[nxt] = node
                     queue.append(nxt)
-        if "Resolved" not in prev:
+        if "Done" not in prev:
             raise AssignError(f"\u201c{r['title']}\u201d cannot be finished "
                               f"from where it stands ({current}).")
-        path, node = [], "Resolved"
+        path, node = [], "Done"
         while node != current:
             path.append(node)
             node = prev[node]
@@ -236,6 +237,32 @@ def complete(task_id: str, by: dict) -> dict:
                               x_zt_role=by["role"])
     _job_event(job, "done", by, words="The work is done.", status="DONE")
     db.audit_append({"kind": "assignment_done", "job_id": job["id"],
+                     "task_id": task_id, "by": by["key"]})
+    return get_job(job["id"])
+
+
+def cancel(task_id: str, by: dict) -> dict:
+    """The assigner calls the work off: the task is cancelled and the
+    job closes as CANCELLED, with the callback in the history.
+    Calling off belongs to the person who asked — the holder who
+    cannot do the work flags a problem instead (flag_problem)."""
+    job = job_for_task(task_id)
+    if not job:
+        raise AssignError("That work is not on the assignment spine.")
+    if by.get("key") != job["owner_key"]:
+        raise AssignError("Only the person who assigned this work can "
+                          "call it off. If you hold it and cannot do "
+                          "it, say you are stuck instead.")
+    m = _main()
+    with db.conn() as c:
+        r = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+    if r and m._norm_state(r["status"]) not in ("Done", "Cancelled"):
+        m.transition_task(task_id, m.Transition(to="Cancelled",
+                                                by=by["name"]),
+                          x_zt_role=by["role"])
+    _job_event(job, "cancelled", by, words="The work was called off.",
+               status="CANCELLED")
+    db.audit_append({"kind": "assignment_cancelled", "job_id": job["id"],
                      "task_id": task_id, "by": by["key"]})
     return get_job(job["id"])
 

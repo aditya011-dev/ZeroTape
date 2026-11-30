@@ -910,7 +910,7 @@ def _staff_pack() -> tuple[str, list[str]]:
     dg = learning_service.digest()
     with db.conn() as c:
         notes = c.execute("SELECT learning_note, attached_to FROM appeals WHERE learning_note IS NOT NULL AND learning_note != '' ORDER BY created_at DESC LIMIT 3").fetchall()
-        task_rows = c.execute("SELECT title, owner_role, status, priority FROM tasks WHERE status NOT IN ('done', 'DONE', 'completed', 'COMPLETED') ORDER BY created_at DESC LIMIT 8").fetchall()
+        task_rows = c.execute("SELECT title, owner_role, status, priority FROM tasks WHERE status NOT IN ('Done', 'Cancelled') ORDER BY created_at DESC LIMIT 8").fetchall()
         mod_rows = c.execute("SELECT id, name, fail_rate, threshold, students FROM modules ORDER BY id").fetchall()
         inc_open = c.execute("SELECT message FROM incidents WHERE status != 'resolved' ORDER BY created_at DESC LIMIT 3").fetchall()
         totals = {t: c.execute(f"SELECT COUNT(*) n FROM {t}").fetchone()["n"] for t in ("contracts", "tasks", "audit")}

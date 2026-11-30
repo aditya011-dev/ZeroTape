@@ -468,7 +468,7 @@ def test_assignment_end_to_end_with_callback(client):
     assert done and done[0]["plain_status"] == "Done"
     task = client.get("/tasks", headers=DEAN).json()
     t = next(t for t in task if t["type"] == "assignment")
-    assert t["status"] == "Resolved" and t["plain_status"] == "Done"
+    assert t["status"] == "Done" and t["plain_status"] == "Done"
     b = client.get("/briefing", headers=DEAN).json()
     assert any(e["kind"] == "task_done" for e in b["events"])
 
@@ -488,7 +488,7 @@ def test_assignment_problem_flag_reaches_assigner(client):
     assert dean_view["plain_status"] == "Needs you"
     assert "marks file is locked" in dean_view["next_line"]
     b = client.get("/briefing", headers=DEAN).json()
-    assert any("blocked" in line for line in b["lines"])
+    assert any("stuck" in line for line in b["lines"])
 
 
 def test_assignment_no_yes_nothing_created(client):

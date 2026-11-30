@@ -15,7 +15,7 @@ There is deliberately no call code yet (calls are v4, staff only).
 """
 from __future__ import annotations
 import base64, os, tempfile, uuid, asyncio
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from fastapi import FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -24,7 +24,7 @@ from . import envload as _envload
 _envload.load_env_files()
 from . import db, seed, telemetry
 from .core.policy import POLICY, BANNED_FEATURES, find_banned
-from .core.plain import action_words, count_words, trait_words
+from .core.plain import action_words, count_words, date_words, trait_words
 from .core.load_score import cognitive_load
 from .services import negotiation, evidence as ev_service
 from .services import receipts as receipt_service, trust as trust_service, caps, shadow as shadow_service
@@ -1066,26 +1066,102 @@ def collision_radar(x_zt_role: str | None = Header(default=None)):
             "note": "Worked out from the deadline calendar and the workload score only."}
 
 # ---------------- tasks ----------------
-TASK_STATES = ["New", "Triaged", "Planned", "AwaitingApproval", "InProgress", "Blocked", "Escalated", "ResolvedPendingVerification", "Resolved", "Cancelled"]
-TASK_FLOW = {"New": {"Triaged", "Cancelled"}, "Triaged": {"Planned", "Cancelled"},
-             "Planned": {"AwaitingApproval", "InProgress", "Cancelled"},
-             "AwaitingApproval": {"InProgress", "Planned", "Cancelled"},
-             "InProgress": {"Blocked", "Escalated", "ResolvedPendingVerification", "Cancelled"},
-             "Blocked": {"InProgress", "Escalated", "Cancelled"},
-             "Escalated": {"InProgress", "ResolvedPendingVerification", "Cancelled"},
-             "ResolvedPendingVerification": {"Resolved", "InProgress"}, "Resolved": set(), "Cancelled": set()}
+# The jobs mechanism (v2.0.0-beta.38): a task is work one person
+# holds. It is Open until they start it, In progress while they work,
+# Done when they say it is done — and that is the whole machine. There
+# is no check at the end and nobody verifies another person's work:
+# permission is asked at the FRONT, when work is assigned (the
+# assignment loop), never as an end-check. A holder who cannot move
+# sets the stuck flag with one short reason; the flag, not a state,
+# carries it. Databases written by the old ten-state machine are
+# rewritten at open time (db.init_db's jobs mechanism pack).
+TASK_STATES = ["Open", "InProgress", "Done", "Cancelled"]
+TASK_FLOW = {"Open": {"InProgress", "Done", "Cancelled"},
+             "InProgress": {"Done", "Cancelled"},
+             "Done": set(), "Cancelled": set()}
+# The old machine's words, kept only so an old caller (or an old
+# database row that has not been rewritten yet) is understood and
+# answered in the new language — never emitted.
+_OLD_TASK_STATES = {"New": "Open", "Triaged": "Open", "Planned": "Open",
+                    "AwaitingApproval": "Open", "Blocked": "Open",
+                    "Escalated": "Open",
+                    "ResolvedPendingVerification": "Open",
+                    "Resolved": "Done"}
 def _norm_state(s: str) -> str:
     squashed = s.replace(" ", "").replace("_", "").lower()
     for st in TASK_STATES:
         if st.lower() == squashed: return st
+    for old, new in _OLD_TASK_STATES.items():
+        if old.lower() == squashed: return new
     return s
-_TASK_PLAIN = {"Resolved": "Done", "Cancelled": "Closed", "Blocked": "Waiting",
-               "Escalated": "Needs you"}
+_TASK_PLAIN = {"Done": "Done", "Cancelled": "Closed"}
+
+def _ts_parse(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        out = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except Exception:
+        try:
+            out = datetime.combine(date.fromisoformat(str(value)[:10]),
+                                   datetime.min.time())
+        except Exception:
+            return None
+    return out if out.tzinfo else out.replace(tzinfo=timezone.utc)
+
+def _task_urgent(status: str, deadline, updated_at) -> tuple[bool, str | None]:
+    """A priority label exists only when the record makes the work
+    genuinely urgent (beta.38 law): due within 48 hours (or past
+    due), or open and untouched for more than 48 hours. The stored
+    priority word alone never earns a label."""
+    if status in ("Done", "Cancelled"):
+        return False, None
+    now = datetime.now(timezone.utc)
+    dl = _ts_parse(deadline)
+    if dl is not None and (dl - now) <= timedelta(hours=48):
+        return True, "due soon"
+    up = _ts_parse(updated_at)
+    if up is not None and (now - up) > timedelta(hours=48):
+        return True, "waiting a long time"
+    return False, None
+
+def _waiting_words(since_iso) -> str:
+    """How long an open thing has been waiting, in plain words."""
+    ts = _ts_parse(since_iso)
+    if ts is None:
+        return "waiting"
+    days = (datetime.now(timezone.utc).date() - ts.date()).days
+    if days <= 0:
+        return "waiting since today"
+    if days == 1:
+        return "waiting since yesterday"
+    return f"waiting for {count_words(days)} days"
+
+def _task_owner_name(r, data: dict) -> str:
+    """The NAME of the person who holds a task — an assignment names
+    its holder; a seat's task resolves to the seat's named person.
+    A bare role word is the last resort, never the headline."""
+    if isinstance(data, dict) and data.get("assignee_name"):
+        return data["assignee_name"]
+    person = meets_service.person_for_role_module(
+        r["owner_role"], (data or {}).get("module") if isinstance(data, dict) else None)
+    if person and person.get("name"):
+        return person["name"]
+    return meets_service.ROLE_LABELS.get(r["owner_role"], r["owner_role"])
+
 def _task_dict(r) -> dict:
     status = r["status"]
+    data = db.jload(r["data"], {})
+    if not isinstance(data, dict):
+        data = {}
+    stuck = data.get("stuck") if isinstance(data.get("stuck"), dict) else None
+    urgent, urgent_reason = _task_urgent(status, r["deadline"], r["updated_at"])
     return {"id": r["id"], "title": r["title"], "type": r["type"], "owner_role": r["owner_role"], "status": status,
             "plain_status": _TASK_PLAIN.get(status, "Waiting"),
-            "priority": r["priority"], "deadline": r["deadline"], "data": db.jload(r["data"], {}), "created_at": r["created_at"]}
+            "priority": r["priority"], "deadline": r["deadline"], "data": data,
+            "stuck": stuck, "urgent": urgent, "urgent_reason": urgent_reason,
+            "owner_name": _task_owner_name(r, data),
+            "created_at": r["created_at"], "updated_at": r["updated_at"]}
 
 @app.get("/tasks")
 def list_tasks(status: str | None = None, x_zt_role: str | None = Header(default=None)):
@@ -1106,10 +1182,11 @@ def create_task(body: TaskIn, x_zt_role: str | None = Header(default=None)):
     banned = find_banned({"title": body.title, "data": body.data})
     if banned: raise HTTPException(422, f"Fairness check: this task mentions {', '.join(trait_words(b) for b in banned)} — those are on the never-use list, so the task was not created")
     tid = f"t-{uuid.uuid4().hex[:6]}"
+    data = {k: v for k, v in (body.data or {}).items() if k != "stuck"}
     with db.conn() as c:
         c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                  (tid, body.title, body.type, body.owner_role, "New", body.priority, body.deadline,
-                   body.idempotency_key, db.jdump(body.data), db.now(), db.now()))
+                  (tid, body.title, body.type, body.owner_role, "Open", body.priority, body.deadline,
+                   body.idempotency_key, db.jdump(data), db.now(), db.now()))
     db.audit_append({"kind": "task_created", "task_id": tid, "title": body.title})
     with db.conn() as c: r = c.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
     return _task_dict(r)
@@ -1122,12 +1199,376 @@ def transition_task(tid: str, body: Transition, x_zt_role: str | None = Header(d
     with db.conn() as c:
         r = c.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
         if not r: raise HTTPException(404, "task not found")
-        if to not in TASK_FLOW[r["status"]]:
-            raise HTTPException(400, f"Illegal task transition {r['status']} -> {to}. Allowed: {sorted(TASK_FLOW[r['status']])}")
-        c.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (to, db.now(), tid))
+        current = _norm_state(r["status"])
+        if to not in TASK_FLOW[current]:
+            raise HTTPException(400, f"Illegal task transition {current} -> {to}. Allowed: {sorted(TASK_FLOW[current])}")
+        data = db.jload(r["data"], {})
+        if to in ("Done", "Cancelled") and isinstance(data, dict) and "stuck" in data:
+            data = {k: v for k, v in data.items() if k != "stuck"}
+            c.execute("UPDATE tasks SET status=?, data=?, updated_at=? WHERE id=?",
+                      (to, db.jdump(data), db.now(), tid))
+        else:
+            c.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (to, db.now(), tid))
         r = c.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
     db.audit_append({"kind": "task_transition", "task_id": tid, "to": to, "by": body.by})
     return _task_dict(r)
+
+# ------------- task actions (the jobs mechanism, beta.38) -------------
+# The buttons a person actually presses on their Jobs page. Each one
+# checks WHO is pressing (the holder works their own task; the person
+# who asked can call it off), moves the record, writes the proof, and
+# returns the row shaped for the presser — so the page can move the
+# row at once and the consequence line it shows next is the receipt.
+
+def _task_row(tid: str):
+    with db.conn() as c:
+        return c.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
+
+def _task_sides(r, ident: dict) -> tuple[dict, bool, bool]:
+    """(data, the caller holds this task, the caller asked for it)."""
+    data = db.jload(r["data"], {})
+    if not isinstance(data, dict):
+        data = {}
+    assignee_key = data.get("assignee_key")
+    if assignee_key:
+        is_owner = ident["key"] == assignee_key
+    else:
+        is_owner = ident["role"] == r["owner_role"] or ident["role"] == "developer"
+    is_asker = bool(data.get("assigned_by_key")) and \
+        ident["key"] == data["assigned_by_key"]
+    return data, is_owner, is_asker
+
+def _own_task_shape(r, ident: dict) -> dict:
+    """One of the caller's own tasks, shaped for their Jobs page:
+    the group it stands in, who it is with, what happens next (the
+    consequence line shown BEFORE a button is pressed — after a
+    press, the moved row and its new line are the receipt), and the
+    actions this caller may honestly take."""
+    t = _task_dict(r)
+    data, is_owner, is_asker = _task_sides(r, ident)
+    side = "owner" if is_owner else "asker"
+    stuck = t["stuck"]
+    owner_name = t["owner_name"]
+    asker_name = data.get("assigned_by_name")
+    status = t["status"]
+    if status in ("Done", "Cancelled"):
+        group = "done"
+    elif side == "owner" or stuck:
+        group = "needs"
+    else:
+        group = "waiting"
+    if status == "Done":
+        consequence = (f"Finished — {asker_name} has the news in their home."
+                       if side == "owner" and asker_name else
+                       f"Finished by {owner_name} — the news is in your home "
+                       "and in the record." if side == "asker" else
+                       "Finished and in the record.")
+    elif status == "Cancelled":
+        consequence = "Called off — nothing more is needed."
+    elif stuck:
+        reason = stuck.get("reason") or ""
+        said = f"“{reason}”" if reason else "no reason was recorded"
+        if side == "owner":
+            consequence = (f"You marked this stuck — {said}. Start it again "
+                           "when the way is clear; starting clears the "
+                           "stuck mark.")
+        else:
+            consequence = (f"{owner_name} is stuck — {said}. A word from "
+                           "you in the conversation can help clear the "
+                           "way, or it waits for them.")
+    elif side == "owner":
+        hear = (f" {asker_name} hears it in their home." if asker_name else "")
+        if status == "InProgress":
+            consequence = ("You have started this. When the work is "
+                           "finished, mark it done and it is "
+                           "done." + hear +
+                           " If something blocks it, say you are stuck" +
+                           (f" and {asker_name} hears why."
+                            if asker_name else "."))
+        else:
+            consequence = ("It is on your list. Start it when you begin; "
+                           "when you mark it done, it is done."
+                           + hear +
+                           " If something blocks it, say you are stuck" +
+                           (f" and {asker_name} hears why."
+                            if asker_name else "."))
+    else:
+        consequence = (f"With {owner_name} — their ZeroTape is carrying "
+                       "it. You will hear in your home when it is done, "
+                       "or if they get stuck.")
+    actions: list[str] = []
+    if status in ("Open", "InProgress"):
+        if side == "owner":
+            actions = ["start", "done"] if stuck else ["start", "done", "stuck"]
+            if status == "InProgress" and not stuck:
+                actions = ["done", "stuck"]
+            if not data.get("assigned_by_key"):
+                actions.append("cancel")
+        elif is_asker:
+            actions = ["cancel"]
+    return {**t, "group": group, "side": side, "asker_name": asker_name,
+            "consequence": consequence, "actions": actions,
+            "due_words": date_words(r["deadline"]) if r["deadline"] else None,
+            "waiting_words": _waiting_words(r["updated_at"])}
+
+def _spine_job_for(task_id: str):
+    return assignments_service.job_for_task(task_id)
+
+@app.post("/tasks/{tid}/start")
+def task_start(tid: str, x_zt_role: str | None = Header(default=None),
+               x_zt_student_id: str | None = Header(default=None)):
+    """The holder begins the work (or takes it up again after being
+    stuck — starting clears the stuck mark)."""
+    role = require(x_zt_role, ALL, "start a task")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    r = _task_row(tid)
+    if not r: raise HTTPException(404, "task not found")
+    data, is_owner, _ = _task_sides(r, ident)
+    if not is_owner:
+        raise HTTPException(403, "Only the person who holds this work can start it.")
+    status = _norm_state(r["status"])
+    if status in ("Done", "Cancelled"):
+        raise HTTPException(400, "That work is finished — there is nothing to start.")
+    if status == "Open":
+        transition_task(tid, Transition(to="InProgress", by=ident["name"]),
+                        x_zt_role=role)
+    if isinstance(data, dict) and data.get("stuck"):
+        data = {k: v for k, v in data.items() if k != "stuck"}
+        with db.conn() as c:
+            c.execute("UPDATE tasks SET data=?, updated_at=? WHERE id=?",
+                      (db.jdump(data), db.now(), tid))
+    db.audit_append({"kind": "task_started", "task_id": tid,
+                     "by": ident["key"], "by_name": ident["name"]})
+    return _own_task_shape(_task_row(tid), ident)
+
+@app.post("/tasks/{tid}/done")
+def task_done(tid: str, x_zt_role: str | None = Header(default=None),
+              x_zt_student_id: str | None = Header(default=None)):
+    """The holder finishes the work. On the spine, finishing closes
+    the job and writes the assigner's callback (assignments.complete);
+    off the spine, the task is simply done — nobody checks it."""
+    role = require(x_zt_role, ALL, "finish a task")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    r = _task_row(tid)
+    if not r: raise HTTPException(404, "task not found")
+    _, is_owner, _ = _task_sides(r, ident)
+    if not is_owner:
+        raise HTTPException(403, "Only the person who holds this work can mark it done.")
+    if _spine_job_for(tid):
+        try:
+            assignments_service.complete(tid, ident)
+        except assignments_service.AssignError as e:
+            raise HTTPException(403, str(e))
+    elif _norm_state(r["status"]) not in ("Done",):
+        transition_task(tid, Transition(to="Done", by=ident["name"]),
+                        x_zt_role=role)
+    return _own_task_shape(_task_row(tid), ident)
+
+class StuckIn(BaseModel):
+    reason: str = ""
+
+@app.post("/tasks/{tid}/stuck")
+def task_stuck(tid: str, body: StuckIn,
+               x_zt_role: str | None = Header(default=None),
+               x_zt_student_id: str | None = Header(default=None)):
+    """The holder says they are stuck, in one short line of their own
+    words. The flag goes on the task, and on the spine the words
+    travel to the person who asked, as their callback — never a
+    silent stall."""
+    role = require(x_zt_role, ALL, "say a task is stuck")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    r = _task_row(tid)
+    if not r: raise HTTPException(404, "task not found")
+    data, is_owner, _ = _task_sides(r, ident)
+    if not is_owner:
+        raise HTTPException(403, "Only the person who holds this work can say it is stuck.")
+    if _norm_state(r["status"]) in ("Done", "Cancelled"):
+        raise HTTPException(400, "That work is finished — it cannot be stuck now.")
+    reason = (body.reason or "").strip() or "Something is blocking this work."
+    if _spine_job_for(tid):
+        try:
+            assignments_service.flag_problem(tid, ident, reason)
+        except assignments_service.AssignError as e:
+            raise HTTPException(403, str(e))
+    data = {k: v for k, v in data.items() if k != "stuck"}
+    data["stuck"] = {"reason": reason, "by": ident["key"],
+                     "by_name": ident["name"], "at": db.now()}
+    with db.conn() as c:
+        c.execute("UPDATE tasks SET data=?, updated_at=? WHERE id=?",
+                  (db.jdump(data), db.now(), tid))
+    db.audit_append({"kind": "task_stuck", "task_id": tid,
+                     "by": ident["key"], "by_name": ident["name"],
+                     "reason": reason})
+    return _own_task_shape(_task_row(tid), ident)
+
+@app.post("/tasks/{tid}/cancel")
+def task_cancel(tid: str, x_zt_role: str | None = Header(default=None),
+                x_zt_student_id: str | None = Header(default=None)):
+    """Calling work off belongs to the person who asked for it (on
+    the spine, the assigner; off it, the holder of their own list).
+    The holder who cannot do the work says they are stuck instead —
+    cancelling someone else's ask out from under them is not a move."""
+    role = require(x_zt_role, ALL, "cancel a task")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    r = _task_row(tid)
+    if not r: raise HTTPException(404, "task not found")
+    data, is_owner, is_asker = _task_sides(r, ident)
+    job = _spine_job_for(tid)
+    if job:
+        try:
+            assignments_service.cancel(tid, ident)
+        except assignments_service.AssignError as e:
+            raise HTTPException(403, str(e))
+    else:
+        if not (is_owner or is_asker):
+            raise HTTPException(403, "Only the person who asked for this work, or who holds it, can call it off.")
+        if _norm_state(r["status"]) not in ("Cancelled",):
+            transition_task(tid, Transition(to="Cancelled", by=ident["name"]),
+                            x_zt_role=role)
+    return _own_task_shape(_task_row(tid), ident)
+
+@app.get("/jobs/tasks")
+def jobs_tasks(x_zt_role: str | None = Header(default=None),
+               x_zt_student_id: str | None = Header(default=None)):
+    """The caller's own tasks for their Jobs page (beta.38): the
+    tasks they hold or asked for, each shaped with its group, its
+    consequence line and its honest actions. Work that rides the job
+    spine (assignments) is NOT repeated here — the spine's own list
+    carries it — and a meeting follow-up note is not work, so it is
+    not listed either; the meeting itself is on the spine."""
+    role = require(x_zt_role, ALL, "see your tasks")
+    ident = meets_service.identity_for(role, x_zt_student_id)
+    with db.conn() as c:
+        spine_links = {r["link_id"] for r in c.execute(
+            "SELECT link_id FROM agent_jobs WHERE kind='task'").fetchall()}
+        rows = c.execute("SELECT * FROM tasks ORDER BY created_at").fetchall()
+    mine = []
+    for r in rows:
+        if r["id"] in spine_links or r["type"] == "meet_nudge":
+            continue
+        _, is_owner, is_asker = _task_sides(r, ident)
+        if is_owner or is_asker:
+            mine.append(_own_task_shape(r, ident))
+    return {"identity": {"role": ident["role"], "name": ident["name"],
+                         "key": ident["key"]},
+            "tasks": mine}
+
+@app.get("/jobs/oversight")
+def jobs_oversight(x_zt_role: str | None = Header(default=None)):
+    """The Dean's one oversight surface (beta.38): every open job and
+    task in the department, named by the person who HOLDS it, stuck
+    ones first, then the longest waiting. Read-only but for one
+    action — Remind (POST /jobs/remind). The Dean does not work or
+    check other people's work from here; she sees it, and she can
+    send a reminder into the holder's home."""
+    require(x_zt_role, {"dean", "developer"}, "see the department's open work")
+    items: list[dict] = []
+    with db.conn() as c:
+        task_rows = c.execute(
+            "SELECT * FROM tasks WHERE status IN ('Open','InProgress') "
+            "ORDER BY created_at").fetchall()
+        job_rows = c.execute(
+            "SELECT * FROM agent_jobs WHERE kind='meet' AND status IN "
+            "('WAITING','COUNTERED') ORDER BY created_at").fetchall()
+        meet_rows = {r["id"]: dict(r) for r in c.execute(
+            "SELECT id, nudges_used, status FROM meet_requests").fetchall()}
+    for r in task_rows:
+        if r["type"] == "meet_nudge":
+            continue  # the meeting itself is the row that matters
+        t = _task_dict(r)
+        data = t["data"]
+        items.append({"kind": "task", "id": t["id"], "title": t["title"],
+                      "holder_name": t["owner_name"],
+                      "holder_key": data.get("assignee_key")
+                      or f"role:{r['owner_role']}",
+                      "status": t["status"], "stuck": t["stuck"],
+                      "urgent": t["urgent"],
+                      "urgent_reason": t["urgent_reason"],
+                      "waiting_words": _waiting_words(r["updated_at"]),
+                      "since": r["updated_at"], "can_remind": True,
+                      "module": data.get("module")})
+    for j in job_rows:
+        meet = meet_rows.get(j["link_id"]) or {}
+        urgent, urgent_reason = _task_urgent(j["status"], None,
+                                             j["updated_at"])
+        items.append({"kind": "meet", "id": j["link_id"], "job_id": j["id"],
+                      "title": j["title"],
+                      "holder_name": j["counterpart_name"],
+                      "holder_key": j["counterpart_key"],
+                      "status": j["status"], "stuck": None,
+                      "urgent": urgent, "urgent_reason": urgent_reason,
+                      "waiting_words": _waiting_words(j["updated_at"]),
+                      "since": j["updated_at"],
+                      "can_remind": bool(
+                          j["status"] == "WAITING"
+                          and (meet.get("nudges_used") or 0)
+                          < meets_service.MAX_NUDGES),
+                      "module": None})
+    items.sort(key=lambda it: (0 if it["stuck"] else 1, it["since"]))
+    return {"items": items}
+
+class RemindIn(BaseModel):
+    kind: str
+    id: str
+
+@app.post("/jobs/remind")
+def jobs_remind(body: RemindIn,
+                x_zt_role: str | None = Header(default=None)):
+    """The Dean's one oversight action. For a task, the reminder
+    travels the watcher home-line route: a proof-chain entry whose
+    line belongs to the holder's home alone. For a meeting, it rides
+    the spine's own nudge (with its bound) in the asker's name, and
+    the Dean's press is chained beside it. Either way the press is
+    recorded and the answer says where the reminder landed."""
+    role = require(x_zt_role, {"dean", "developer"}, "send a reminder")
+    ident = meets_service.identity_for(role)
+    if body.kind == "task":
+        r = _task_row(body.id)
+        if not r:
+            raise HTTPException(404, "that task is no longer there")
+        if _norm_state(r["status"]) in ("Done", "Cancelled"):
+            raise HTTPException(400, "That work is already finished — "
+                                     "there is nothing to remind about.")
+        data = db.jload(r["data"], {})
+        if not isinstance(data, dict):
+            data = {}
+        holder_name = _task_owner_name(r, data)
+        line = (f"{ident['name']} reminded you about “{r['title']}” — "
+                "it is still open on your Jobs list.")
+        payload = {"kind": "job_reminded", "task_id": body.id,
+                   "by": ident["key"], "by_name": ident["name"],
+                   "home_line": line}
+        if data.get("assignee_key"):
+            payload["for_key"] = data["assignee_key"]
+        else:
+            payload["for_role"] = r["owner_role"]
+        db.audit_append(payload)
+        return {"ok": True,
+                "receipt": f"Reminder sent — it will be in "
+                           f"{holder_name}'s home."}
+    if body.kind == "meet":
+        with db.conn() as c:
+            jr = c.execute("SELECT * FROM agent_jobs WHERE kind='meet' "
+                           "AND link_id=?", (body.id,)).fetchone()
+        if not jr:
+            raise HTTPException(404, "that meeting ask is no longer there")
+        job = dict(jr)
+        owner = meets_service.identity_for(
+            job.get("owner_role") or "developer",
+            job.get("owner_id") if job.get("owner_role") == "student"
+            else None)
+        try:
+            meets_service.nudge(body.id, owner)
+        except meets_service.MeetError as e:
+            raise HTTPException(e.status, e.say)
+        db.audit_append({"kind": "job_reminded", "meet_id": body.id,
+                         "by": ident["key"], "by_name": ident["name"],
+                         "text": f"{ident['name']} sent a reminder about "
+                                 f"the meeting ask “{job.get('title')}”."})
+        return {"ok": True,
+                "receipt": f"Reminder sent — {job.get('counterpart_name')} "
+                           "has a follow-up on their list."}
+    raise HTTPException(400, "kind must be 'task' or 'meet'")
 
 # ---------------- cohorts ----------------
 @app.get("/cohorts")
@@ -1416,6 +1857,17 @@ def jobs_list(x_zt_role: str | None = Header(default=None),
     ident = meets_service.identity_for(role, x_zt_student_id)
     jobs = [{**j, **_job_plain(j, ident["key"])}
             for j in meets_service.jobs_for(ident)]
+    # An assignment job rides a task: the row also carries the task's
+    # own state (beta.38), so the holder's buttons — Start, Mark done,
+    # I am stuck — tell the truth about the work itself, not just the
+    # envelope around it.
+    for j in jobs:
+        if j.get("kind") == "task" and j.get("link_id"):
+            r = _task_row(j["link_id"])
+            if r:
+                t = _task_dict(r)
+                j["task_status"] = t["status"]
+                j["task_stuck"] = t["stuck"]
     return {"identity": {"role": ident["role"], "name": ident["name"],
                          "key": ident["key"]},
             "jobs": jobs}

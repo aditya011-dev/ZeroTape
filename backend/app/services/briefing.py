@@ -51,7 +51,7 @@ _MEET_KINDS = {"created": "meet_asked", "accepted": "meet_booked",
 # Assignment jobs on the same spine (fixing pass): the assigner's
 # callback and the assignee's news travel the same history.
 _TASK_KINDS = {"assigned": "task_assigned", "done": "task_done",
-               "problem": "task_problem"}
+               "problem": "task_problem", "cancelled": "task_cancelled"}
 _EVENT_KINDS = {**_MEET_KINDS, **_TASK_KINDS}
 
 
@@ -163,7 +163,8 @@ def collect_events(identity: dict, role: str,
             payload = rec.get("payload") or {}
             if payload.get("kind") not in ("watcher_failing",
                                            "watcher_clash",
-                                           "watcher_job_wait"):
+                                           "watcher_job_wait",
+                                           "job_reminded"):
                 continue
             line = payload.get("home_line")
             if not line:
@@ -244,8 +245,11 @@ def _briefing_lines(events: list[dict]) -> list[str]:
         lines.append(f"{n} {_plural(n, 'piece')} of assigned work finished.")
     n = len(by_kind.get("task_problem", []))
     if n:
-        lines.append(f"{n} {_plural(n, 'piece')} of assigned work is blocked — "
-                     "the note is with the job on the Tasks page.")
+        lines.append(f"{n} {_plural(n, 'piece')} of assigned work is stuck — "
+                     "the note is with the job on the Jobs page.")
+    n = len(by_kind.get("task_cancelled", []))
+    if n:
+        lines.append(f"{n} {_plural(n, 'piece')} of assigned work was called off.")
     # Watcher lines arrive already written in plain words by the
     # sweep that fired — they are carried as they stand.
     for e in events:
@@ -547,7 +551,7 @@ def triage_answer(q: str, role: str, student_id: str | None, base: dict) -> dict
                 with db.conn() as c:
                     n = c.execute("SELECT COUNT(*) n FROM tasks WHERE "
                                   "owner_role='assistant' AND status NOT IN "
-                                  "('Resolved','Cancelled')").fetchone()["n"]
+                                  "('Done','Cancelled')").fetchone()["n"]
             except Exception:
                 n = 0
             if n:

@@ -151,3 +151,28 @@ okay") are deterministic Centre answers over the same record
 (`services/briefing.py`). New job kinds inherit all three for
 free the moment their transitions land in the envelope — one more
 reason the envelope, not the kind, is the product.
+
+## The jobs mechanism (beta.38, 2026-11-30)
+
+The owner's law, from live-testing the Dean seat: the Dean
+never checks work. What that means on the spine and its tasks:
+
+- **Approval lives at the front.** A job is authorised when it
+  is assigned (the assignment loop's permission step). Nothing
+  at the end of a task asks anyone to verify it: task states
+  are Open → InProgress → Done, plus a stuck flag and
+  Cancelled, and the assignee's "done" is the end of the job —
+  the callback reports it, the proof chain holds it.
+- **Jobs is per-seat.** A person's Jobs page is their own
+  slice of the spine plus the tasks they hold or asked for,
+  in Needs you / Waiting / Done. There is no shared board.
+- **The Dean's oversight is read-only but for one lever.**
+  "Across your department" lists every open job with its
+  holder's name and wait; the one action, Remind, travels a
+  real channel — the spine nudge for a meet (inside its
+  bound), a proof-chain home line for a task — or the button
+  does not appear for that job.
+- **Stuck is one flag, one reason.** "I am stuck" replaces the
+  old blocked/escalated pair: one short reason line, flagged
+  to whoever asked for the work, cleared by starting again.
+

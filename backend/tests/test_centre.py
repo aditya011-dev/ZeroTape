@@ -412,7 +412,7 @@ def test_task_create_and_complete_by_words(client):
     assert _types(out) == ["done"]
     tasks = client.get("/tasks", headers=ASSISTANT).json()
     hit = next(t for t in tasks if "briefing pack" in t["title"])
-    assert hit["status"] == "Resolved"
+    assert hit["status"] == "Done"
 
 
 # ----------------------------------------------------------------- evidence

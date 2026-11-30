@@ -10,7 +10,7 @@ import DecisionsPage from './views/DecisionsPage'
 import MailPage from './views/MailPage'
 import CoursesPage from './views/CoursesPage'
 import CoursePage from './views/CoursePage'
-import TasksPage from './views/TasksPage'
+import JobsPage from './views/JobsPage'
 import DoesForYou from './views/DoesForYou'
 import MoreMenu from './views/MoreMenu'
 import EvidencePage from './views/EvidencePage'
@@ -501,7 +501,7 @@ function ConsoleApp({ onHome, authMe = null }) {
             {effective.name === 'challenges' && <Challenges />}
             {effective.name === 'evidence' && <EvidencePage />}
             {effective.name === 'more' && <MoreMenu onHome={onHome} />}
-            {effective.name === 'tasks' && <TasksPage />}
+            {effective.name === 'tasks' && <JobsPage />}
             {effective.name === 'does' && <DoesForYou />}
             {effective.name === 'receipt-check' && <ReceiptChecker />}
             {effective.name === 'setup' && <DepartmentSetup />}

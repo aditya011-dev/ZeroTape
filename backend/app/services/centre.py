@@ -219,7 +219,7 @@ def _server_candidates(kind: str, role: str, student_id: str | None) -> list[dic
                             "module": d["module"], "due_date": d["due_date"]})
         elif kind == "task":
             with db.conn() as c:
-                rows = c.execute("SELECT * FROM tasks WHERE status NOT IN ('Resolved','Cancelled') "
+                rows = c.execute("SELECT * FROM tasks WHERE status NOT IN ('Done','Cancelled') "
                                  "ORDER BY created_at").fetchall()
             for r in rows:
                 if role not in ("dean", "developer") and r["owner_role"] != role:
@@ -1539,29 +1539,29 @@ def _exec(action: str, s: dict, role: str, student_id: str | None):
     if action == "complete_task":
         m = _main()
         flow = m.TASK_FLOW
-        current = s.get("status") or "New"
-        if current == "Resolved":
+        current = s.get("status") or "Open"
+        if current == "Done":
             return (f"\u201c{s['title']}\u201d is already finished — nothing to do.", "tasks")
-        # Walk the legal path to Resolved, one honest step at a time.
+        # Walk the legal path to Done, one honest step at a time.
         from collections import deque
         prev, queue = {current: None}, deque([current])
-        while queue and "Resolved" not in prev:
+        while queue and "Done" not in prev:
             node = queue.popleft()
             for nxt in sorted(flow.get(node, ())):
                 if nxt not in prev:
                     prev[nxt] = node
                     queue.append(nxt)
-        if "Resolved" not in prev:
+        if "Done" not in prev:
             raise _Fail(f"\u201c{s['title']}\u201d cannot be finished from where it "
                         f"stands ({current}) — its path is blocked. Open the task to see why.")
-        path, node = [], "Resolved"
+        path, node = [], "Done"
         while node != current:
             path.append(node)
             node = prev[node]
         for step_state in reversed(path):
             m.transition_task(s["task_id"], m.Transition(to=step_state, by=ROLE_LABELS[role]),
                               x_zt_role=role)
-        return (f"Done. \u201c{s['title']}\u201d is finished and marked resolved.", "tasks")
+        return (f"Done. \u201c{s['title']}\u201d is finished and marked done.", "tasks")
 
     if action == "ask_person":
         m = _main()
@@ -2333,7 +2333,7 @@ def _followup_turns(text: str, role: str, hist: list[dict]) -> list[dict]:
                          f"{target} inside ZeroTape — though the record "
                          "no longer shows the task it made, so I will "
                          "not dress its state up beyond that.")
-        elif status in ("Resolved",):
+        elif status in ("Done",):
             lines.append(f"What is real: your ask is on the {target}'s "
                          "task list in ZeroTape, and it stands as "
                          "finished there — they dealt with it in the "

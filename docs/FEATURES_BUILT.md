@@ -487,3 +487,59 @@ veto. BANNED_FEATURES and the deterministic agent logic are untouched.*
   against the in-repo Valence double, 6 new beta.37 tests);
   frontend build green in both trees; routes recounted from
   the running app: 147.
+
+### 25. The jobs mechanism — no end-check, per-seat Jobs, honest Remind (v2.0.0-beta.38, 2026-11-30)
+
+Ordered by the owner's live-test verdict on the Dean seat
+(2026-11-27): the Dean was being asked to check finished work,
+every seat's Jobs page was the same department board, and the
+buttons neither said nor did anything clear.
+
+- **The verification mechanism is abolished.** Task states are
+  now Open → InProgress → Done, plus a stuck flag and
+  Cancelled. The old words (New, Triaged, AwaitingApproval,
+  InReview, ResolvedPendingVerification, Resolved, Blocked,
+  Escalated) are still understood when read — an old database
+  or an old client can never break the machine — and never
+  emitted. Approval lives at the front: the assignment loop's
+  permission step, exactly where beta.29 put it.
+- **Honest migration.** At startup, existing rows are rewritten
+  to the new states (a needs-a-check task becomes Open in its
+  holder's hands; done-and-checked becomes Done; blocked and
+  escalated become Open with the stuck flag set) and ONE
+  proof-chain entry (`task_states_migrated`) records the
+  counts. Running it twice changes nothing.
+- **Per-seat Jobs.** `GET /jobs/tasks` returns the caller's own
+  non-spine tasks (held or asked for), each shaped for its row:
+  the group it belongs in, the holder's name, who asked, the
+  due/waiting words, whether the record makes it urgent, and
+  the exact actions open to this viewer. The Jobs page merges
+  those with the spine jobs into Needs you / Waiting / Done.
+- **The buttons.** `POST /tasks/{id}/start`,
+  `POST /tasks/{id}/done`, `POST /tasks/{id}/stuck` (one short
+  reason line), `POST /tasks/{id}/cancel`. On an assignment
+  task the buttons ride the spine's own paths, so the job, its
+  callbacks and the proof chain move together; the assigner
+  can cancel an assignment (a new spine path), the assignee
+  cannot. Every press writes its proof-chain entry.
+- **Dean oversight + Remind.** `GET /jobs/oversight` (Dean and
+  Developer only): every open task and meet job, holder named,
+  waiting time in words, stuck first. `POST /jobs/remind`:
+  for a meet it rides the spine's nudge inside its bound; for
+  a task it writes the reminder into the proof chain and the
+  holder's briefing — and the staff home feed now fills its
+  spare room with briefing event lines, so the reminder is
+  seen in the holder's home, not just stored. At a channel's
+  bound the button does not appear.
+- **Priority only when real.** A label renders only for a job
+  due within 48 hours, waiting past 48 hours, or escalated —
+  computed from the record, never from a stored priority word.
+- **The board is gone.** `TasksPage`/`TasksPanel` are deleted;
+  the page is `JobsPage`, titled "Jobs". The "+ New task" form
+  leaves with it (the endpoint stays for the Developer view).
+- **Checks:** 438 pytest green in both trees (13 new in
+  `tests/test_beta38.py`); frontend build green in both trees;
+  click-proof in the real app on the demo class (frames in
+  `.shotwork/jobs38/`) — Start, Mark done, I am stuck and
+  Remind each pressed for real and verified in the record.
+

@@ -256,7 +256,7 @@ def _needs_parts(role: str) -> tuple[int, list[str]]:
             with db.conn() as c:
                 n = c.execute("SELECT COUNT(*) n FROM tasks WHERE "
                               "owner_role='assistant' AND status NOT IN "
-                              "('Resolved','Cancelled')").fetchone()["n"]
+                              "('Done','Cancelled')").fetchone()["n"]
             if n:
                 total += n
                 parts.append(f"{n} office task{'s' if n != 1 else ''} open")
@@ -436,7 +436,7 @@ def whats_coming_bits(role: str, student_id: str | None) -> list[str]:
         with db.conn() as c:
             rows = c.execute("SELECT * FROM deadlines ORDER BY due_date").fetchall()
             tasks = c.execute("SELECT * FROM tasks WHERE status NOT IN "
-                              "('Resolved','Cancelled') ORDER BY created_at").fetchall()
+                              "('Done','Cancelled') ORDER BY created_at").fetchall()
         up = [d for d in rows
               if 0 <= (date.fromisoformat(d["due_date"]) - today).days <= 14]
         if up:

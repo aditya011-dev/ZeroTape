@@ -663,7 +663,7 @@ def nudge(meet_id: str, identity: dict) -> dict:
     with db.conn() as c:
         c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                   (f"t-{uuid.uuid4().hex[:6]}", title, "meet_nudge",
-                   meet["target_role"], "New", "normal", None, None,
+                   meet["target_role"], "Open", "normal", None, None,
                    db.jdump({"meet_id": meet["id"]}), db.now(), db.now()))
     db.audit_append({"kind": "task_created", "meet_id": meet["id"],
                      "text": title})

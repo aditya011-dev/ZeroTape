@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **425 pytest tests, all passing · 147 API routes** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.37** — the official frontend lives in `frontend/`:
+- **438 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.38** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -157,6 +157,47 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.38 (2026-11-30) — The jobs mechanism: nobody checks
+  work, jobs are per-seat, and every button proves itself.** The
+  owner's live-test verdict on the old page: "why a dean checks
+  work? why are cross platform console jobs and all is literally
+  same? also these buttons in jobs are unclear what they do and
+  literally do nothing." Three changes. **The check is gone:**
+  tasks no longer end in "done — needs a check" / "done and
+  checked"; a task is open, in progress, or done, with a stuck
+  flag and a cancelled state, and approval lives where it always
+  belonged — at the front, when work is assigned. Existing
+  databases migrate honestly (waiting-for-approval and
+  needs-a-check become open in the holder's hands, done-and-
+  checked becomes done) with one proof-chain entry naming the
+  counts. **Jobs is per-seat:** the page shows the seat's own
+  jobs — spine jobs plus the tasks they hold or asked for — in
+  Needs you / Waiting / Done; the shared department board is
+  replaced, and the Dean alone gets one oversight section,
+  "Across your department": every open job with its holder's
+  NAME, how long it has waited, stuck ones first, and exactly
+  one action, Remind — which writes to the proof chain and
+  lands in the holder's home (a meeting ask rides the spine's
+  own follow-up; a task rides the briefing line, which the home
+  feed now always makes room for). **Buttons that say and
+  prove:** Start / Mark done / I am stuck (one button with one
+  short reason line, replacing "Mark blocked" and "Send up for
+  help"), Cancel only on jobs you asked for, a quiet line on
+  every row saying what a press will do and who hears about it,
+  and the row moves groups when it lands. "Plan it", the dead
+  buttons and the "+ New task" form are gone — work is created
+  by asking ZeroTape. A priority label now appears only when
+  the record makes a job urgent (due within 48 hours, waiting
+  past 48 hours, or escalated). The page is titled "Jobs", as
+  the navigation always said.
+- **Checks:** 438 pytest green in both trees (13 new in
+  `tests/test_beta38.py`, including the regression sweep that
+  no task payload or Jobs string carries a check state);
+  frontend build green in both trees; and click-proof in the
+  real running app on the demo class — a teacher pressed
+  Start, Mark done and I am stuck with a reason, the Dean
+  pressed Remind, and each press was verified in the frames
+  and in the record (frames in `.shotwork/jobs38/`).
 - **beta.37 (2026-11-27) — D2L folds in, and the card headline
   learns to count.** The D2L (Brightspace) connection built
   earlier in the day ships: each person connects their OWN D2L

@@ -266,11 +266,11 @@ def seed_demo_class() -> bool:
              f"Review the SCM marks — {below['SCM']} students are below "
              "the pass line", "admin", "teacher", "InProgress"),
             ("t-demo-2", "Book a mentor meeting for the students who are "
-             "slipping", "support", "mentor", "Triaged"),
+             "slipping", "support", "mentor", "Open"),
             ("t-demo-3", "Prepare the Dean's briefing on the Semester 1 "
-             "class", "admin", "assistant", "New"),
+             "class", "admin", "assistant", "Open"),
             ("t-demo-4", "Parents' evening — room bookings and letters "
-             "home", "event", "assistant", "New"),
+             "home", "event", "assistant", "Open"),
         ]:
             c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                       (tid, title, typ, owner, status, "high", None, None,

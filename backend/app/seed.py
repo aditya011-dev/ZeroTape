@@ -104,11 +104,11 @@ def seed_if_empty():
         # the right person.
         for tid, title, typ, owner, status in [
             ("t-001", "Review the CS201 spike in students failing", "admin", "teacher", "InProgress"),
-            ("t-002", "Book a mentor meeting for the students who are slipping", "support", "mentor", "Triaged"),
-            ("t-003", "Prepare Dean briefing on CS205", "admin", "assistant", "New"),
-            ("t-004", "Parents' evening — room bookings and letters home", "event", "assistant", "New"),
-            ("t-005", "File the term's paperwork with the university office", "paperwork", "assistant", "New"),
-            ("t-006", "Welcome desk — send students who come for help to the right person", "support", "assistant", "New"),
+            ("t-002", "Book a mentor meeting for the students who are slipping", "support", "mentor", "Open"),
+            ("t-003", "Prepare Dean briefing on CS205", "admin", "assistant", "Open"),
+            ("t-004", "Parents' evening — room bookings and letters home", "event", "assistant", "Open"),
+            ("t-005", "File the term's paperwork with the university office", "paperwork", "assistant", "Open"),
+            ("t-006", "Welcome desk — send students who come for help to the right person", "support", "assistant", "Open"),
         ]:
             c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                       (tid, title, typ, owner, status, "high", None, None, db.jdump({}), db.now(), db.now()))

@@ -3,16 +3,22 @@ import { Check } from 'lucide-react'
 import { api, getRole, getStudentId } from '../api'
 import { useApi } from '../hooks'
 
-// Jobs (beta.30): the one list of everything a person's ZeroTape is
-// carrying — grouped the only three ways a job can stand: it needs
-// you, it is waiting, or it is done. One row per job: a plain
-// title, who it is with, and a status in plain words. No machinery,
-// no channels, no feature pages — the conversation on the home is
-// the front door, and this list is its record. As job kinds grow,
-// they arrive HERE, in these three groups; a kind that needed a
-// page of its own would be a design failure (docs/JOB_SPINE.md:
-// capability grows, interface shrinks). The rows are the spine's
-// job envelopes; a meet is job-type #1, titled like any other job.
+// Jobs (beta.30, rebuilt beta.38): the one list of everything a
+// person's ZeroTape is carrying — grouped the only three ways a job
+// can stand: it needs you, it is waiting, or it is done. Two kinds of
+// rows stand in the same groups: spine jobs (meetings, assignments —
+// the envelope in agent_jobs) and the person's own tasks that do not
+// ride the spine. What the page is NOT: a shared department board.
+// Every row is the viewer's own work — theirs to do, or theirs they
+// are waiting on — and the Dean's department-wide view lives in its
+// own oversight section, read-only but for Remind.
+//
+// Every button says what it does before it is pressed (the quiet
+// consequence line under the row) and proves it after (the row moves
+// group, and the other person's home hears the callback). The holder
+// works: Start / Mark done / I am stuck. Calling work off belongs to
+// the person who asked for it. Nobody checks anybody's work — done
+// is done because the holder says so (the jobs mechanism, beta.38).
 const OPEN = ['WAITING', 'COUNTERED']
 
 function otherOf(m) {
@@ -58,25 +64,56 @@ function groupOf(m, j) {
   return 'waiting'
 }
 
-function JobRow({ m, j, first, myKey, refresh }) {
+function RowIcon({ group, done }) {
+  return (
+    <span
+      className={`mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${
+        done ? 'bg-zt-teal' : group === 'needs' ? 'bg-zt-rose' : 'bg-slate-500'
+      }`}
+      aria-hidden="true"
+    >
+      {done ? (
+        <Check size={12} strokeWidth={3.2} />
+      ) : group === 'needs' ? (
+        '!'
+      ) : (
+        <span className="block h-[7px] w-[7px] rounded-full bg-white/85" />
+      )}
+    </span>
+  )
+}
+
+const btnPrimary =
+  'rounded-md bg-zt-teal px-2.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60'
+const btnPlain =
+  'rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:text-white disabled:opacity-60'
+const btnQuiet =
+  'px-1 py-1.5 text-xs font-medium text-slate-400 transition hover:text-slate-200 disabled:opacity-60'
+
+function SpineJobRow({ m, j, first, myKey, refresh }) {
   const group = groupOf(m, j)
   const booked = m ? m.status === 'BOOKED' : j.status === 'BOOKED'
-  const [flagOpen, setFlagOpen] = useState(false)
+  const [stuckOpen, setStuckOpen] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  // Assigned work (fixing pass): the person it was given to can finish
-  // it or flag a problem right here — both write the callback the
-  // assigner's home hears.
+  // Assigned work: the person it was given to works it right here —
+  // Start, Mark done, I am stuck (the stuck words travel to the
+  // person who assigned it, as their callback). The envelope's state
+  // and the task's own state both ride the row (beta.38).
   const myAssignment =
     !m && j.kind === 'task' && j.counterpart_key === myKey && j.status === 'WAITING'
+  const taskStuck = myAssignment && j.task_stuck
+  const canStart = myAssignment && (j.task_status === 'Open' || taskStuck)
+  const canStuck = myAssignment && !taskStuck
   async function act(kind) {
     setBusy(true)
     setError(null)
     try {
-      if (kind === 'done') await api.post(`/jobs/${j.id}/done`, {})
-      else await api.post(`/jobs/${j.id}/problem`, { note })
-      setFlagOpen(false)
+      if (kind === 'start') await api.post(`/tasks/${j.link_id}/start`, {})
+      else if (kind === 'done') await api.post(`/jobs/${j.id}/done`, {})
+      else await api.post(`/tasks/${j.link_id}/stuck`, { reason: note })
+      setStuckOpen(false)
       refresh?.()
     } catch (e) {
       setError(e.message)
@@ -88,45 +125,38 @@ function JobRow({ m, j, first, myKey, refresh }) {
     <div
       className={`flex items-start gap-3 px-[14px] py-[11px] ${first ? '' : 'border-t border-line'}`}
     >
-      <span
-        className={`mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${
-          booked ? 'bg-zt-teal' : group === 'needs' ? 'bg-zt-rose' : 'bg-slate-500'
-        }`}
-        aria-hidden="true"
-      >
-        {booked ? (
-          <Check size={12} strokeWidth={3.2} />
-        ) : group === 'needs' ? (
-          '!'
-        ) : (
-          <span className="block h-[7px] w-[7px] rounded-full bg-white/85" />
-        )}
-      </span>
+      <RowIcon group={group} done={booked} />
       <div className="min-w-0 flex-1">
         <p className="text-[14.5px] leading-[1.45] text-slate-200">{plainTitle(m, j)}</p>
         <p className="text-[13px] leading-[1.4] text-slate-400">{statusLine(m, j)}</p>
-        {!m && j.next_line && (
+        {!m && j.next_line && !taskStuck && (
           <p className="mt-0.5 text-[13px] leading-[1.45] text-slate-500">{j.next_line}</p>
         )}
-        {myAssignment && !flagOpen && (
-          <p className="mt-2 flex gap-2">
-            <button
-              onClick={() => act('done')}
-              disabled={busy}
-              className="rounded-md bg-zt-teal px-2.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
-            >
-              Mark it done
-            </button>
-            <button
-              onClick={() => setFlagOpen(true)}
-              disabled={busy}
-              className="rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:text-white disabled:opacity-60"
-            >
-              Flag a problem
-            </button>
+        {taskStuck && (
+          <p className="mt-0.5 text-[13px] leading-[1.45] text-slate-400">
+            You marked this stuck
+            {j.task_stuck.reason ? ` — “${j.task_stuck.reason}”` : ''}. Start it again when
+            the way is clear; starting clears the stuck mark.
           </p>
         )}
-        {myAssignment && flagOpen && (
+        {myAssignment && !stuckOpen && (
+          <p className="mt-2 flex flex-wrap gap-2">
+            {canStart && (
+              <button onClick={() => act('start')} disabled={busy} className={btnPlain}>
+                Start
+              </button>
+            )}
+            <button onClick={() => act('done')} disabled={busy} className={btnPrimary}>
+              Mark done
+            </button>
+            {canStuck && (
+              <button onClick={() => setStuckOpen(true)} disabled={busy} className={btnPlain}>
+                I am stuck
+              </button>
+            )}
+          </p>
+        )}
+        {myAssignment && stuckOpen && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <input
               value={note}
@@ -134,17 +164,105 @@ function JobRow({ m, j, first, myKey, refresh }) {
               placeholder="What is blocking it? Your words go to the person who assigned it."
               className="min-w-[220px] flex-1 rounded-md border border-line bg-ink px-2.5 py-1.5 text-[13px] text-slate-100 outline-none"
             />
-            <button
-              onClick={() => act('problem')}
-              disabled={busy}
-              className="rounded-md bg-zt-yellow px-2.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
-            >
-              Send the flag
+            <button onClick={() => act('stuck')} disabled={busy} className={btnPrimary}>
+              Send the reason
             </button>
-            <button
-              onClick={() => setFlagOpen(false)}
-              className="text-xs font-medium text-slate-400 transition hover:text-slate-200"
-            >
+            <button onClick={() => setStuckOpen(false)} className={btnQuiet}>
+              Never mind
+            </button>
+          </div>
+        )}
+        {error && <p className="mt-1.5 text-xs font-medium text-zt-rose">{error}</p>}
+      </div>
+    </div>
+  )
+}
+
+function OwnTaskRow({ t, first, refresh }) {
+  const [stuckOpen, setStuckOpen] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const done = t.status === 'Done'
+  async function act(kind) {
+    setBusy(true)
+    setError(null)
+    try {
+      if (kind === 'stuck') await api.post(`/tasks/${t.id}/stuck`, { reason: note })
+      else await api.post(`/tasks/${t.id}/${kind}`, {})
+      setStuckOpen(false)
+      refresh?.()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const statusBits = [
+    t.side === 'owner' ? 'With you' : `With ${t.owner_name}`,
+    t.status === 'InProgress' ? 'In progress' : null,
+    t.stuck ? 'Stuck' : null,
+    t.due_words ? `Due ${t.due_words}` : null,
+  ].filter(Boolean)
+  return (
+    <div
+      className={`flex items-start gap-3 px-[14px] py-[11px] ${first ? '' : 'border-t border-line'}`}
+    >
+      <RowIcon group={t.group} done={done} />
+      <div className="min-w-0 flex-1">
+        <p className="text-[14.5px] leading-[1.45] text-slate-200">{t.title}</p>
+        <p className="text-[13px] leading-[1.4] text-slate-400">
+          {statusBits.join(' · ')}
+          {t.urgent && (
+            <span className="font-semibold text-zt-yellow">
+              {' '}
+              · {t.urgent_reason === 'due soon' ? 'Due soon' : 'Waiting a long time'}
+            </span>
+          )}
+        </p>
+        {t.consequence && (
+          <p className="mt-0.5 text-[13px] leading-[1.45] text-slate-500">{t.consequence}</p>
+        )}
+        {t.actions?.length > 0 && !stuckOpen && (
+          <p className="mt-2 flex flex-wrap gap-2">
+            {t.actions.includes('start') && (
+              <button onClick={() => act('start')} disabled={busy} className={btnPlain}>
+                Start
+              </button>
+            )}
+            {t.actions.includes('done') && (
+              <button onClick={() => act('done')} disabled={busy} className={btnPrimary}>
+                Mark done
+              </button>
+            )}
+            {t.actions.includes('stuck') && (
+              <button onClick={() => setStuckOpen(true)} disabled={busy} className={btnPlain}>
+                I am stuck
+              </button>
+            )}
+            {t.actions.includes('cancel') && (
+              <button onClick={() => act('cancel')} disabled={busy} className={btnQuiet}>
+                Cancel
+              </button>
+            )}
+          </p>
+        )}
+        {stuckOpen && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={
+                t.asker_name
+                  ? `What is blocking it? Your words go to ${t.asker_name}.`
+                  : 'What is blocking it, in one short line?'
+              }
+              className="min-w-[220px] flex-1 rounded-md border border-line bg-ink px-2.5 py-1.5 text-[13px] text-slate-100 outline-none"
+            />
+            <button onClick={() => act('stuck')} disabled={busy} className={btnPrimary}>
+              Send the reason
+            </button>
+            <button onClick={() => setStuckOpen(false)} className={btnQuiet}>
               Never mind
             </button>
           </div>
@@ -160,14 +278,30 @@ export default function JobsPanel() {
   const path = role === 'student' ? `/meets?student=${getStudentId() || ''}` : '/meets'
   const q = useApi(path)
   const jobsQ = useApi(role === 'student' ? `/jobs?student=${getStudentId() || ''}` : '/jobs')
+  const tasksQ = useApi('/jobs/tasks')
   const jobs = jobsQ.data?.jobs || q.data?.jobs || []
   const myKey = jobsQ.data?.identity?.key
   const meetsById = new Map((q.data?.all || []).map((m) => [m.id, m]))
-  const rows = jobs.map((j) => ({ j, m: meetsById.get(j.link_id) || null }))
+  const spineRows = jobs.map((j) => {
+    const m = meetsById.get(j.link_id) || null
+    return { spine: true, j, m, group: groupOf(m, j), at: j.created_at || '' }
+  })
+  const taskRows = (tasksQ.data?.tasks || []).map((t) => ({
+    spine: false,
+    t,
+    group: t.group,
+    at: t.created_at || '',
+  }))
+  const rows = [...spineRows, ...taskRows].sort((a, b) => a.at.localeCompare(b.at))
+  const refresh = () => {
+    jobsQ.refresh()
+    tasksQ.refresh()
+    q.refresh()
+  }
   const groups = [
-    { key: 'needs', label: 'Needs you', rows: rows.filter((r) => groupOf(r.m, r.j) === 'needs') },
-    { key: 'waiting', label: 'Waiting', rows: rows.filter((r) => groupOf(r.m, r.j) === 'waiting') },
-    { key: 'done', label: 'Done', rows: rows.filter((r) => groupOf(r.m, r.j) === 'done') },
+    { key: 'needs', label: 'Needs you', rows: rows.filter((r) => r.group === 'needs') },
+    { key: 'waiting', label: 'Waiting', rows: rows.filter((r) => r.group === 'waiting') },
+    { key: 'done', label: 'Done', rows: rows.filter((r) => r.group === 'done') },
   ].filter((g) => g.rows.length > 0)
 
   return (
@@ -189,9 +323,20 @@ export default function JobsPanel() {
               {g.label}
             </h3>
             <div className="ios-shadow overflow-hidden rounded-[14px] border border-line bg-panel">
-              {g.rows.map((r, i) => (
-                <JobRow key={r.j.id} j={r.j} m={r.m} first={i === 0} myKey={myKey} refresh={jobsQ.refresh} />
-              ))}
+              {g.rows.map((r, i) =>
+                r.spine ? (
+                  <SpineJobRow
+                    key={r.j.id}
+                    j={r.j}
+                    m={r.m}
+                    first={i === 0}
+                    myKey={myKey}
+                    refresh={refresh}
+                  />
+                ) : (
+                  <OwnTaskRow key={r.t.id} t={r.t} first={i === 0} refresh={refresh} />
+                ),
+              )}
             </div>
           </div>
         ))

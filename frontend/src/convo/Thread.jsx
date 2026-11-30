@@ -283,14 +283,14 @@ const DEFAULT_STARTERS = [
 
 // Where a done turn's receipt link leads, and what the link says.
 // (beta.29: the old desks dissolved — deadlines, students and tasks
-// all land on the one Tasks page now.)
+// all land on the one Jobs page now.)
 const LINK_ROUTES = {
-  deadlines: { route: { name: 'tasks' }, label: 'See the tasks' },
-  students: { route: { name: 'tasks' }, label: 'See the tasks' },
+  deadlines: { route: { name: 'tasks' }, label: 'See the jobs' },
+  students: { route: { name: 'tasks' }, label: 'See the jobs' },
   rules: { route: { name: 'rules' }, label: 'Open Rules' },
   courses: { route: { name: 'courses' }, label: 'See the courses' },
   setup: { route: { name: 'setup' }, label: 'Open Department setup' },
-  tasks: { route: { name: 'tasks' }, label: 'See the tasks' },
+  tasks: { route: { name: 'tasks' }, label: 'See the jobs' },
   meets: { route: { name: 'tasks' }, label: 'See your meets' },
   evidence: { route: { name: 'evidence' }, label: 'Open Check work' },
 }

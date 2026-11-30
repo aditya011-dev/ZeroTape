@@ -229,7 +229,7 @@ def _teacher_task(title: str, owner_role: str, data: dict):
     with db.conn() as c:
         c.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                   (f"t-{uuid.uuid4().hex[:6]}", title, "watcher",
-                   owner_role, "New", "normal", None, None,
+                   owner_role, "Open", "normal", None, None,
                    db.jdump(data), db.now(), db.now()))
     db.audit_append({"kind": "task_created", "watcher": True,
                      "text": title})

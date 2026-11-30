@@ -95,12 +95,23 @@ def test_task_transitions_valid_and_invalid(client):
     t = client.post("/tasks", json={"title": "Draft briefing", "idempotency_key": "key-1"}, headers=ASSISTANT).json()
     again = client.post("/tasks", json={"title": "Draft briefing", "idempotency_key": "key-1"}, headers=ASSISTANT).json()
     assert again["id"] == t["id"] and again.get("idempotent_replay") is True
-    bad = client.post(f"/tasks/{t['id']}/transition", json={"to": "Resolved"}, headers=ASSISTANT)
-    assert bad.status_code == 400
-    for to in ["Triaged", "Planned", "AwaitingApproval", "InProgress", "ResolvedPendingVerification", "Resolved"]:
+    # The jobs mechanism (beta.38): a task is born Open — no sorting,
+    # planning or approval states stand between the holder and the work.
+    assert t["status"] == "Open"
+    unknown = client.post(f"/tasks/{t['id']}/transition", json={"to": "Banana"}, headers=ASSISTANT)
+    assert unknown.status_code == 400
+    for to in ["InProgress", "Done"]:
         r = client.post(f"/tasks/{t['id']}/transition", json={"to": to}, headers=ASSISTANT)
         assert r.status_code == 200, (to, r.text)
-    assert r.json()["status"] == "Resolved"
+    assert r.json()["status"] == "Done"
+    # Done is final — there is no road back, and no check after it.
+    back = client.post(f"/tasks/{t['id']}/transition", json={"to": "Open"}, headers=ASSISTANT)
+    assert back.status_code == 400
+    # An old caller's word is understood and answered in the new
+    # language: "Resolved" lands as Done, never as a state of its own.
+    t2 = client.post("/tasks", json={"title": "Second briefing"}, headers=ASSISTANT).json()
+    r = client.post(f"/tasks/{t2['id']}/transition", json={"to": "Resolved"}, headers=ASSISTANT)
+    assert r.status_code == 200 and r.json()["status"] == "Done"
 
 # ---------- evidence ----------
 SIMILAR = [

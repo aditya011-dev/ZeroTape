@@ -91,12 +91,13 @@ export function didItem(c) {
   return { key: c.contract_id, text, tone: done ? 'lime' : 'rose', contractId: c.contract_id }
 }
 
-// A finished task, for the same section. "Resolved" is the backend's
-// done-and-checked state.
+// A finished task, for the same section. Done is done because the
+// person who held the work said so — nobody checks it afterwards
+// (the jobs mechanism, beta.38).
 export function taskDidItem(t) {
   return {
     key: t.id,
-    text: `The task “${t.title}” is done and checked.`,
+    text: `The task “${t.title}” is done.`,
     tone: 'lime',
     contractId: null,
   }

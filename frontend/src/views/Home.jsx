@@ -468,6 +468,17 @@ function staffFeed({ telemetry, did, notices, briefingLines }) {
   }
   if (lines.length === 0) {
     for (const text of (briefingLines || []).slice(0, 3)) lines.push({ when: 'This week', text })
+  } else {
+    // beta.38: briefing event lines (a reminder from the Dean, a
+    // job that has waited too long) fill any room left in the feed —
+    // a reminder has to reach the holder's home even on a busy day.
+    // The briefing's header line ("Since you were last here…")
+    // belongs to the briefing turn, not to this feed.
+    for (const text of briefingLines || []) {
+      if (lines.length >= 3) break
+      if (String(text).startsWith('Since you were last here')) continue
+      lines.push({ when: 'This week', text })
+    }
   }
   return lines
 }
@@ -892,7 +903,7 @@ function settledDid(contracts, tasks, lessons) {
     .filter((c) => SETTLED.includes(c.status))
     .map((c) => ({ ...didItem(c), at: c.updated_at || c.created_at || '' }))
   const fromTasks = (tasks || [])
-    .filter((t) => t.status === 'Resolved')
+    .filter((t) => t.status === 'Done')
     .map((t) => ({ ...taskDidItem(t), at: t.created_at || '' }))
   const fromLessons = (lessons || [])
     .filter((l) => l.status === 'APPROVED')
@@ -986,7 +997,7 @@ function StaffHome({ role, view }) {
       ...contracts.map(contractCtx),
       ...waiting.map((p) => ({ kind: 'rule', id: p.id, label: p.text, text: p.text })),
       ...(Array.isArray(tasksQ.data) ? tasksQ.data : [])
-        .filter((t) => !['Resolved', 'Cancelled'].includes(t.status))
+        .filter((t) => !['Done', 'Cancelled'].includes(t.status))
         .map(taskCtx),
       ...(Array.isArray(deadlinesQ.data) ? deadlinesQ.data : []).map(deadlineCtx),
     ],
@@ -1238,7 +1249,7 @@ function TeacherHome({ role, view }) {
       ...jobs.map((j) => ({ kind: 'evidence_job', id: j.job_id, label: `Comparison ${j.job_id}`, status: j.status })),
       ...(Array.isArray(deadlinesQ.data) ? deadlinesQ.data : []).map(deadlineCtx),
       ...(Array.isArray(tasksQ.data) ? tasksQ.data : [])
-        .filter((t) => !['Resolved', 'Cancelled'].includes(t.status))
+        .filter((t) => !['Done', 'Cancelled'].includes(t.status))
         .map(taskCtx),
     ],
     [directives, contracts, unread, jobs, deadlinesQ.data, tasksQ.data],

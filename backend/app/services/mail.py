@@ -900,7 +900,7 @@ def build_pack(key: str, thread: dict | None = None) -> dict:
                              "the right person.")
         with db.conn() as c:
             tasks = c.execute("SELECT title FROM tasks WHERE owner_role=? "
-                              "AND status NOT IN ('Resolved','Cancelled') "
+                              "AND status NOT IN ('Done','Cancelled') "
                               "LIMIT 3", (role,)).fetchall()
         if tasks:
             lines.append("Open work with them: " + "; ".join(
