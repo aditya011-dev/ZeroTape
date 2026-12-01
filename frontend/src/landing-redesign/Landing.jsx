@@ -18,10 +18,14 @@ import { Finale, Footer } from './components/Finale'
 // Plain JS React (no TypeScript), Vite + Tailwind repo. Drop-in folder:
 // frontend/src/landing-redesign/ (see README.md for the mapping).
 //
-// Night (dark) is the default theme. The pre-paint script in
-// frontend/index.html (see README.md) sets data-theme="dark" before
-// first paint; this component also sets it on mount as a fallback.
-// Session only — no localStorage, OS colour scheme never consulted.
+// Night (dark) is the default theme when nothing is saved. The
+// pre-paint script in frontend/index.html (see README.md) reads the
+// saved theme before first paint; this component also sets it on
+// mount as a fallback. Theme is saved in localStorage under
+// 'zerotape-theme' (values 'dark' / 'light') — the SAME key the
+// console login uses — so a Night landing opens a Night login (and
+// vice versa). Theme only is persisted; OS colour scheme is never
+// consulted.
 //
 // Motion: GSAP + ScrollTrigger + Lenis are optional enhancements loaded
 // via lib/motion.js (dynamic import, try/catch). If they fail to load,
@@ -30,8 +34,20 @@ import { Finale, Footer } from './components/Finale'
 // they are vanilla React. prefers-reduced-motion disables motion.
 const SPY_IDS = ['plain', 'negotiation', 'agents', 'proof', 'lines', 'faq']
 
+const THEME_KEY = 'zerotape-theme'
+
+function initialTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    if (saved === 'dark' || saved === 'light') return saved
+  } catch {
+    // Private mode / no storage — fall through to the landing default.
+  }
+  return 'dark' // Night is the default when nothing is saved
+}
+
 export default function Landing() {
-  const [theme, setTheme] = useState('dark') // Night is the default
+  const [theme, setTheme] = useState(initialTheme)
   const [activeId, setActiveId] = useState(null)
   const [scrolled, setScrolled] = useState(false)
   const progressRef = useRef(null)
@@ -44,8 +60,16 @@ export default function Landing() {
   }, [])
 
   // Theme is the only source of truth: data-theme on <html>.
+  // Every change is also written to localStorage under the same
+  // 'zerotape-theme' key the console login reads, so the theme
+  // carries over from landing to login (and back).
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // Ignore storage failures; the theme still applies for this session.
+    }
   }, [theme])
 
   // Scroll progress (thin green line) + top-bar shadow state.
@@ -214,8 +238,9 @@ export default function Landing() {
   // effect does nothing and the page is already in its final state.
   // NOTE: the source's GSAP pin on #negotiation is intentionally NOT
   // reproduced here — pinning a React-owned section can fight the
-  // stage-card loop; the loop itself (Machine.jsx) is the motion that
-  // matters and it runs without GSAP. Flagged in README.md.
+  // stage cards (Machine.jsx). The self-playing stage-card loop is
+  // gone in the source too (v41): cards rest all-lit, popping only
+  // on hover/focus. Flagged in README.md.
   useEffect(() => {
     let lenis = null
     let cancelled = false
@@ -325,8 +350,8 @@ export default function Landing() {
             scrollTrigger: { trigger: '#enter', start: 'top 96%', end: 'top 38%', scrub: true },
           },
         )
-        // Stage-card staggered entrance (the .on / .now loop in
-        // Machine.jsx still owns the lighting afterwards).
+        // Stage-card staggered entrance (one-time; clearProps hands
+        // back to the resting all-lit .on state — no loop after).
         gsap.from('.stage-card', {
           y: 48,
           opacity: 0,

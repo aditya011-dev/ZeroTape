@@ -35,12 +35,24 @@ motion entirely.
 ## Wire it in
 
 In `frontend/index.html`, in `<head>` **before any CSS**, add the
-pre-paint theme script (Night is the default — without this the page
-can flash Day on load):
+pre-paint theme script (Night is the default when nothing is saved —
+without this the page can flash Day on load). It reads the theme the
+landing or the login saved in localStorage under the shared key
+`zerotape-theme` (values `dark` / `light`), so the theme carries
+over between the landing and the login:
 
 ```html
-<script>document.documentElement.setAttribute("data-theme", "dark");</script>
+<script>try{var ztTheme=localStorage.getItem('zerotape-theme');if(ztTheme==='dark'||ztTheme==='light'){document.documentElement.setAttribute('data-theme',ztTheme);}else{document.documentElement.setAttribute('data-theme','dark');}}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
 ```
+
+There is no `index.html` in this folder — this script goes in the
+repo's `frontend/index.html` (the landing's entry page), NOT in
+`frontend/app/index.html` (the login already has the same script
+there, reading the same `zerotape-theme` key). The two scripts are
+identical except for the default: the landing defaults to `dark`
+(Night), the login defaults to `light` — but once either page has
+saved a theme, the saved value wins on both, so there is no flash
+and no mismatch when clicking Enter to `/app/`.
 
 Add the fonts the page uses (Archivo + Space Mono) if they are not
 already there:
@@ -69,8 +81,13 @@ Open the local URL Vite prints (usually http://localhost:5173).
 
 ## Check it worked
 
-- Page opens in **Night (dark)** theme; the top-bar toggle reads
-  "Day" (sun icon) and flips to Day, where it reads "Night".
+- Page opens in **Night (dark)** theme on first visit; if a theme
+  was saved (by the landing or by the login — same
+  `zerotape-theme` localStorage key, values `dark` / `light`), it
+  opens in that saved theme instead. The top-bar toggle reads
+  "Day" (sun icon) in Night and flips to Day, where it reads
+  "Night" — and the choice persists across reloads and carries
+  over to the login at `/app/`.
 - Nav shows six plain-text links (Why ZeroTape, The Machine, Meet The
   Table, Don’t Trust, Verify, What We Refuse, FAQ); scrolling fills
   the active one with its accent colour.
@@ -94,9 +111,13 @@ Open the local URL Vite prints (usually http://localhost:5173).
   and none were invented. `components/TapWord.jsx` ports the
   behaviour for later use.
 - The source's GSAP **pin on #negotiation is not reproduced** — pinning
-  a React-owned section can fight the stage-card loop in
-  `Machine.jsx`, which is the motion that matters and runs without
-  GSAP. The staggered card entrance is kept.
+  a React-owned section can fight the stage cards in `Machine.jsx`.
+  The staggered card entrance is kept.
+- **Stage cards, v40–v41:** all five rest fully opaque with equal
+  accent tints (`STAGE POP FIX` in `landing.css`), and the
+  self-playing loop is removed — cards rest all-lit (fill 100%, dot
+  at the end) and pop only on hover/focus (`HOVER-ONLY POP` in
+  `landing.css`). No card moves without the cursor.
 - Cursor, hero click-burst and tamper flash are re-implemented with
   the Web Animations API / rAF instead of GSAP, so they work even if
   GSAP fails to load. The finale's hollow-letter fill (which rewrote

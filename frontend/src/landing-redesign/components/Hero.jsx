@@ -428,7 +428,7 @@ export default function Hero({ theme }) {
               <span className="hc-sealed">Sealed ✓</span>
             </div>
             <div className="hero-ctas" id="hero-ctas">
-              <a className="btn btn-green magnetic" href="#enter">
+              <a className="btn btn-green magnetic" href="/app">
                 Enter the console&nbsp;→
               </a>
               <a className="btn btn-ghost magnetic" href="#negotiation">

@@ -2,7 +2,9 @@
    Converted verbatim from the exported static HTML
    (zerotape-landing-redesign.html, tape-cut removal build v38).
    Night (dark) is the default theme via [data-theme="dark"] on
-   <html>; the toggle only flips data-theme for the session.
+   <html> when nothing is saved; the toggle flips data-theme and
+   saves it in localStorage under 'zerotape-theme' — the same key
+   the console login uses, so the theme carries over to /app/.
    Imported once by Landing.jsx:  import './landing.css'
    NOTE: two intentional wording changes vs the source (see README.md):
    the source's tape-cut wording appears nowhere in the React files;
@@ -1008,4 +1010,112 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
         .aud-panel.active,.faq-item.open .faq-a{animation:none}
         .faq-q,.faq-q .fx{transition:none}
         .stage-card{transition:none}
+      }
+      /* ---------- STAGE POP FIX: all five cards pop, not just 05 ----------
+         Before this, the cards rested at opacity .38 with only an 8–17%
+         wash of their accent, so 01–04 (blue, red, amber, violet) read as
+         faded next to the deeper green 05 — and in Night the .38 opacity
+         blended them into the dark section ground. Now every card rests
+         fully opaque with a strong ink border, the hard offset shadow and
+         a deep accent tint at equal strength, in Day and Night alike.
+         Amber gets a few extra points of tint: at equal mixes yellow hues
+         read paler than blue/green, so it needs more to pop the same.
+         The loop still deepens the tint, lifts and pulses the stage that
+         is currently lit (.on / .now) on top of this base. */
+      .stage-card{
+        opacity:1;transform:none;
+        border:2.5px solid var(--ink);border-top:8px solid var(--ac,var(--green));
+        box-shadow:var(--shadow-sm);
+        background-color:color-mix(in srgb,var(--ac,var(--green)) 30%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac,var(--green)) 38%,transparent),transparent 68%);
+      }
+      .stage-card[data-stage="2"]{
+        background-color:color-mix(in srgb,var(--ac) 38%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac) 46%,transparent),transparent 68%);
+      }
+      .stage-card .num{
+        background:color-mix(in srgb,var(--ac,var(--green)) 52%,transparent);
+        color:var(--ink);font-weight:700;
+      }
+      .stage-card.on{
+        opacity:1;transform:none;border-color:var(--ink);border-top-color:var(--ac,var(--green));
+        box-shadow:var(--shadow-sm);
+        background-color:color-mix(in srgb,var(--ac,var(--green)) 37%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac,var(--green)) 45%,transparent),transparent 70%);
+      }
+      .stage-card[data-stage="2"].on{
+        background-color:color-mix(in srgb,var(--ac) 45%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac) 53%,transparent),transparent 70%);
+      }
+      .stage-card.now{
+        background-color:color-mix(in srgb,var(--ac,var(--green)) 45%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac,var(--green)) 54%,transparent),transparent 72%);
+      }
+      .stage-card[data-stage="2"].now{
+        background-color:color-mix(in srgb,var(--ac) 53%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac) 62%,transparent),transparent 72%);
+      }
+
+      /* ---------- HOVER-ONLY POP: no card moves without the cursor ----------
+         The self-playing loop is gone (see the negotiation script), so no
+         card lifts, scales or pulses on its own. At rest every card sits
+         flat and equal — fully opaque, same border, shadow and tint
+         strength. The pop now belongs to the cursor: hovering (or
+         keyboard-focusing) ONE card lifts just that card, deepens its
+         tint, sweeps its sheen and pulses its glow; moving away settles
+         it back. .now no longer pops by itself — it is kept only as a
+         tint step in case anything still sets it. */
+      .stage-card.now{
+        transform:none;animation:none;
+        box-shadow:var(--shadow-sm);
+      }
+      .stage-card.now::after{animation:none;transform:translateX(-130%)}
+      .stage-card.now .num{animation:none}
+      .stage-card:hover,.stage-card:focus-visible,.stage-card.on:hover,.stage-card.now:hover,.stage-card.on:focus-visible{
+        transform:translateY(-7px) scale(1.015) rotate(-.5deg);
+        border-color:var(--ink);
+        box-shadow:var(--shadow-sm),0 24px 44px -20px var(--ac,var(--green));
+        background-color:color-mix(in srgb,var(--ac,var(--green)) 45%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac,var(--green)) 54%,transparent),transparent 72%);
+        animation:stagePulse 1.7s ease-in-out infinite;
+        outline:none;
+      }
+      .stage-card[data-stage="2"]:hover,.stage-card[data-stage="2"]:focus-visible{
+        background-color:color-mix(in srgb,var(--ac) 53%,var(--card));
+        background-image:linear-gradient(160deg,color-mix(in srgb,var(--ac) 62%,transparent),transparent 72%);
+      }
+      .stage-card:hover::after{animation:cardSheen 1.05s var(--ease-out)}
+      .stage-card:hover .num{animation:chipPop .45s var(--ease-out)}
+      @media (prefers-reduced-motion: reduce){
+        .stage-card:hover,.stage-card:focus-visible,.stage-card.on:hover,.stage-card.now:hover,.stage-card.on:focus-visible{transform:none;animation:none}
+        .stage-card:hover::after,.stage-card:hover .num{animation:none}
+      }
+
+      /* ---------- SOFT FRAME: the thick black box is gone ----------
+         The 2.5px solid ink border plus the hard 6px offset shadow read
+         as one heavy black frame around every stage card (worst on the
+         blue Proposed card in Day). The cards now sit in a thin, soft
+         hairline in their own theme ink at low strength, with a soft
+         diffused shadow tinted by each card's accent instead of the hard
+         black offset block. The 8px accent top bar stays — that colour
+         strip is the card's identity, not part of the black frame. The
+         hover pulse keyframes are redefined too, since the old ones
+         animated the hard offset shadow back in on hover. */
+      .stage-card{
+        border:1.5px solid color-mix(in srgb,var(--ink) 26%,transparent);
+        border-top:8px solid var(--ac,var(--green));
+        box-shadow:0 14px 30px -16px color-mix(in srgb,var(--ac,var(--green)) 55%,transparent),0 2px 8px -4px color-mix(in srgb,var(--ink) 22%,transparent);
+      }
+      .stage-card.on,.stage-card.now{
+        border-color:color-mix(in srgb,var(--ink) 26%,transparent);
+        border-top-color:var(--ac,var(--green));
+        box-shadow:0 14px 30px -16px color-mix(in srgb,var(--ac,var(--green)) 55%,transparent),0 2px 8px -4px color-mix(in srgb,var(--ink) 22%,transparent);
+      }
+      .stage-card:hover,.stage-card:focus-visible,.stage-card.on:hover,.stage-card.now:hover,.stage-card.on:focus-visible{
+        border-color:color-mix(in srgb,var(--ink) 42%,transparent);
+        box-shadow:0 22px 44px -18px color-mix(in srgb,var(--ac,var(--green)) 70%,transparent),0 3px 10px -4px color-mix(in srgb,var(--ink) 25%,transparent);
+      }
+      @keyframes stagePulse{
+        0%,100%{box-shadow:0 18px 36px -16px color-mix(in srgb,var(--ac,var(--green)) 62%,transparent),0 3px 10px -4px color-mix(in srgb,var(--ink) 25%,transparent)}
+        50%{box-shadow:0 24px 50px -14px color-mix(in srgb,var(--ac,var(--green)) 80%,transparent),0 3px 10px -4px color-mix(in srgb,var(--ink) 25%,transparent)}
       }

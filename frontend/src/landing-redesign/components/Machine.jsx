@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import SplitWords from './SplitWords'
 
-// "The Machine" (#negotiation): five stage cards that light up in a
-// self-playing loop (IntersectionObserver + timeouts, vanilla — no GSAP
-// needed), plus the live mini-demo for Case 1,205.
+// "The Machine" (#negotiation): five stage cards, all lit and equal at
+// rest — the self-playing loop is GONE (removed in the artifact, v41:
+// no card lifts/pulses on its own; a card pops only on hover/focus,
+// in CSS). Plus the live mini-demo for Case 1,205.
 //
 // Demo rules, exactly as in the source: one stage at a time via
 // "Next stage" (the button names the next stage), "Play all —
@@ -30,7 +31,10 @@ const DEMO_LINES = [
 const STAGE_MS = 2000
 
 export default function Machine() {
-  const [lit, setLit] = useState(-1) // stage-card loop: -1 = none lit
+  // Static all-lit rest state, exactly as in the artifact (v41): every
+  // card carries "on", none carries "now" (Sealed must not read deeper
+  // than the rest), fill 100%, dot at the end. No loop, no timers.
+  const lit = STAGES.length - 1
   const [current, setCurrent] = useState(-1) // demo: -1 = not started
   const [playing, setPlaying] = useState(false)
   const [lines, setLines] = useState([])
@@ -44,69 +48,6 @@ export default function Machine() {
   const reduced =
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-  // Stage-card loop: light the cards one by one while the section is
-  // on screen; hold the full row, reset, play again. Reduced motion
-  // (or no IntersectionObserver) gets the static all-lit state.
-  useEffect(() => {
-    const section = sectionRef.current
-    if (!section) return undefined
-    if (reduced || !('IntersectionObserver' in window)) {
-      setLit(STAGES.length - 1)
-      return undefined
-    }
-    let litCount = 0
-    let timer = null
-    let running = false
-    const advance = () => {
-      litCount += 1
-      if (litCount > STAGES.length) {
-        litCount = 0
-        setLit(-1)
-        timer = window.setTimeout(advance, 550)
-        return
-      }
-      setLit(litCount - 1)
-      timer = window.setTimeout(advance, litCount === STAGES.length ? 2100 : 1000)
-    }
-    const startLoop = () => {
-      if (running) return
-      running = true
-      litCount = 0
-      setLit(-1)
-      timer = window.setTimeout(advance, 500)
-    }
-    const stopLoop = () => {
-      running = false
-      if (timer) {
-        window.clearTimeout(timer)
-        timer = null
-      }
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) startLoop()
-        else stopLoop()
-      },
-      { threshold: 0.18 },
-    )
-    io.observe(section)
-    const onVisibility = () => {
-      if (document.hidden) {
-        stopLoop()
-        return
-      }
-      const r = section.getBoundingClientRect()
-      if (r.top < window.innerHeight && r.bottom > 0) startLoop()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      stopLoop()
-      io.disconnect()
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const clearTimers = () => {
     timersRef.current.forEach((id) => window.clearTimeout(id))
@@ -206,7 +147,7 @@ export default function Machine() {
             {STAGES.map((s, i) => (
               <article
                 key={s.name}
-                className={`stage-card${lit >= 0 && i <= lit ? ' on' : ''}${i === lit ? ' now' : ''}`}
+                className="stage-card on"
                 data-stage={i}
                 style={{ '--ac': s.accent }}
               >
