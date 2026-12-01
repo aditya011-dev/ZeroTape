@@ -384,7 +384,7 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       .stage-card h3 { margin: 12px 0 10px; font-size: 21px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.01em; }
       .stage-card p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink-soft); }
       .stage-card.on {
-        opacity: 1; transform: translateY(0); border-color: var(--ink); box-shadow: var(--shadow-sm);
+        opacity: 1; transform: translateY(0); border-color: var(--ink); box-shadow: 0 14px 34px -16px color-mix(in srgb, var(--ink) 35%, transparent);
       }
       .stage-card.on .num { color: var(--green-deep); }
       .neg-outcomes { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
