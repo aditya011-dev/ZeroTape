@@ -67,7 +67,7 @@ export default function Machine() {
         return
       }
       setLit(litCount - 1)
-      timer = window.setTimeout(advance, litCount === STAGES.length ? 2100 : 1000)
+      timer = window.setTimeout(advance, litCount === STAGES.length ? 2100 : 2000)
     }
     const startLoop = () => {
       if (running) return
