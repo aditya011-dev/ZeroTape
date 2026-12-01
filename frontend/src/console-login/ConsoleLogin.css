@@ -1,0 +1,872 @@
+/* ZeroTape console login + console — theme tokens, cursor, animations.
+   Ported verbatim from the exported prototype zerotape-console-prototype.html
+   (current live version). Import once, from ConsoleLogin.jsx.
+   No Tailwind dependency in this file: it is plain CSS custom properties,
+   exactly as the prototype used them. */
+*{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  button,input{min-height:2.75rem}
+  :root, [data-theme="light"]{
+    color-scheme:light;
+    /* Off-shade split — not opposite themes, just a shade apart.
+       Light theme: LEFT stays light warm paper #fdfcf7, RIGHT is a soft
+       sage-tinted off-white #e6eae0 with ink text.
+       The --* tokens drive the left/form side; the --art-* tokens drive the right panel. */
+    --paper:#fdfcf7; --paper2:#f2eee0; --panel:#0e1810;
+    --ink:#10160f; --soft:#333d33; --faint:#5a645a;
+    --line:rgba(16,22,15,.92); --hair:rgba(16,22,15,.20);
+    --green:#0a7a3e; --red:#c62f16;
+    --good:#4d7c0f; --warn:#8a5f00; --urgent:#c62f16;
+    --btn-bg:#10160f; --btn-ink:#fdfcf7;
+    --google-bg:#ffffff; --google-border:rgba(16,22,15,.48);
+    --field-bg:#ffffff; --field-border:rgba(16,22,15,.38);
+    --focus-ring:rgba(10,122,62,.26);
+    --dot:rgba(16,22,15,.08);
+    --cursor:rgba(16,22,15,.42); --cursor-hover:rgba(10,122,62,.75);
+    --urgent-bg:rgba(198,47,22,.06);
+    /* Right panel = soft sage-green paper, clearly green-tinted and a shade darker than the left — ink text stays readable */
+    --art-grad:#c8d6bd;
+    --art-ink:#10160f; --art-soft:#333d33; --art-dim:#10160f; --art-mute:#4f594f;
+    --art-dot:rgba(16,22,15,.09);
+    --art-accent:#0a7a3e; --art-edge:rgba(16,22,15,.22);
+    --art-cursor:rgba(16,22,15,.42); --art-cursor-hover:rgba(10,122,62,.75);
+  }
+  [data-theme="dark"]{
+    color-scheme:dark;
+    /* Off-shade split — Dark theme: LEFT is near-black deep green
+       (#08170e → #040a06), RIGHT is lifted deep pine #1e3023 — clearly
+       lighter than the left, paper-white text on both. */
+    --paper:#16241a; --paper2:#1e2f23; --panel:#16241a;
+    --ink:#f8f4e7; --soft:#e9e4d0; --faint:#bcc0ae;
+    --line:rgba(248,244,231,.92); --hair:rgba(248,244,231,.22);
+    --green:#3ecf7a; --red:#ff7a5c;
+    --good:#a3e635; --warn:#f0b84a; --urgent:#ff7a5c;
+    --btn-bg:#fbf9f1; --btn-ink:#0a0f0a;
+    --google-bg:#0e130e; --google-border:rgba(248,244,231,.55);
+    --field-bg:#0e130e; --field-border:rgba(248,244,231,.42);
+    --focus-ring:rgba(62,207,122,.38);
+    --dot:rgba(248,244,231,.07);
+    --cursor:rgba(248,244,231,.48); --cursor-hover:rgba(62,207,122,.85);
+    --urgent-bg:rgba(255,122,92,.10);
+    /* Right panel = lifted deep pine #1e3023, a step lighter than before */
+    --art-grad:#1e3023;
+    --art-ink:#f8f4e7; --art-soft:#e9e4d0; --art-dim:#f8f4e7; --art-mute:#b4b9a4;
+    --art-dot:rgba(248,244,231,.055);
+    --art-accent:#3ecf7a; --art-edge:rgba(248,244,231,.14);
+    --art-cursor:rgba(248,244,231,.48); --art-cursor-hover:rgba(62,207,122,.85);
+  }
+  html{background:#fdfcf7}
+  html[data-theme="dark"]{background:#040a06}
+  ::selection{background:var(--green); color:#fdfcf7}
+  [data-theme="dark"] ::selection{color:#0a0f0a}
+  /* Smooth colour cross-fade while the theme flips */
+  html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after{
+    transition:background-color .45s ease, color .45s ease, border-color .45s ease, box-shadow .45s ease, outline-color .45s ease !important;
+  }
+  /* Cursor trailer: a thin square outline that eases after the pointer, like the reference */
+  .cursor-square{
+    position:fixed; top:0; left:0; width:38px; height:38px; margin:-19px 0 0 -19px;
+    border:1.5px solid var(--cursor); border-radius:0; background:transparent;
+    pointer-events:none; z-index:9999; opacity:0; will-change:transform;
+    transition:background-color .07s ease, border-color .07s ease;
+  }
+  .cursor-square.on{border-color:var(--cursor-hover)}
+  .cursor-square.pressed{background:var(--green); border-color:var(--green); border-width:2px}
+  /* Cursor over the right panel uses the panel's own palette so it stays visible there */
+  .cursor-square.over-art{border-color:var(--art-cursor)}
+  .cursor-square.over-art.on{border-color:var(--art-cursor-hover)}
+  .cursor-square.over-art.pressed{background:var(--art-accent); border-color:var(--art-accent)}
+  @media (pointer:coarse){.cursor-square{display:none}}
+  body{
+    font-family:"Inter",system-ui,sans-serif; color:var(--ink); min-height:100vh;
+    background:var(--paper); -webkit-font-smoothing:antialiased;
+    display:flex; flex-direction:column;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px clamp(18px,4vw,44px); border-bottom:1.5px solid var(--hair);
+  }
+  .brand{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); cursor:pointer}
+  .brand svg{width:30px;height:30px;display:block}
+  .brand b{font-size:20px; font-weight:900; letter-spacing:-.03em}
+  .brand b i{font-style:normal; color:var(--red)}
+  .theme-btn{
+    display:inline-flex; align-items:center; gap:8px; height:38px; padding:0 14px;
+    border:1.5px solid var(--hair); border-radius:999px; background:transparent; color:var(--soft);
+    font:700 11.5px "Inter",sans-serif; letter-spacing:.07em; text-transform:uppercase; cursor:pointer;
+  }
+  .theme-btn:hover{border-color:var(--line); color:var(--ink)}
+  .theme-btn:focus-visible,.btn:focus-visible,.seat:focus-visible,.link-btn:focus-visible{outline:3px solid var(--green); outline-offset:2px; box-shadow:0 0 0 6px var(--focus-ring)}
+  /* Theme icon — two inline SVGs in the markup, shown/hidden purely by [data-theme] on <html>.
+     No JS innerHTML swap, no currentColor: each icon carries its own explicit hex stroke
+     (moon #10160f on light pill, sun #f8f4e7 on dark pill) so it can never match the pill
+     background, be stripped by an innerHTML rewrite, or vanish after toggling. */
+  .theme-btn svg{width:16px;height:16px;min-width:16px;min-height:16px;flex:none;display:block;overflow:visible;opacity:1;visibility:visible}
+  .theme-btn svg path,.theme-btn svg circle{fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  html[data-theme="light"] .theme-btn .icon-sun{display:none !important}
+  html[data-theme="light"] .theme-btn .icon-moon{display:block !important}
+  html[data-theme="dark"] .theme-btn .icon-moon{display:none !important}
+  html[data-theme="dark"] .theme-btn .icon-sun{display:block !important}
+  .layout{flex:1; display:grid; grid-template-columns:1.05fr .95fr; min-height:0}
+  .form-side{
+    display:flex; align-items:center; justify-content:center;
+    padding:40px clamp(20px,5vw,64px) 56px;
+    background-color:var(--paper); color:var(--ink);
+    background-image:radial-gradient(var(--dot) 1px, transparent 1px);
+    background-size:26px 26px;
+  }
+  .form-wrap{width:min(400px,100%)}
+  .kicker{font:700 11px "JetBrains Mono",monospace; letter-spacing:.16em; text-transform:uppercase; color:var(--green); margin:0 0 14px}
+  h1{font-size:clamp(34px,4.5vw,46px); line-height:.98; letter-spacing:-.035em; font-weight:900; margin:0 0 12px}
+  .sub{font-size:15px; line-height:1.55; color:var(--soft); font-weight:500; margin:0 0 30px}
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:10px; width:100%;
+    min-height:50px; padding:12px 18px; cursor:pointer;
+    font:800 13.5px "Inter",sans-serif; letter-spacing:.03em;
+    border:2px solid var(--line); background:transparent; color:var(--ink);
+    transition:transform .12s ease, box-shadow .12s ease, opacity .15s ease;
+  }
+  .btn:active{transform:translate(2px,2px)}
+  .btn-google{background:var(--google-bg); border-color:var(--google-border); box-shadow:4px 4px 0 var(--line)}
+  .btn-google:hover{border-color:var(--line)}
+  .btn-google:active{box-shadow:1px 1px 0 var(--line)}
+  .btn-primary{background:var(--btn-bg); color:var(--btn-ink); box-shadow:4px 4px 0 var(--line); text-transform:uppercase; letter-spacing:.05em}
+  .btn-primary:hover{opacity:.93}
+  .btn-primary:active{box-shadow:1px 1px 0 var(--line)}
+  .glogo{width:19px;height:19px;flex:none}
+  .divider{display:flex; align-items:center; gap:12px; margin:20px 0; font:700 10.5px "JetBrains Mono",monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--faint)}
+  .divider::before,.divider::after{content:""; flex:1; height:1px; background:var(--hair)}
+  label.flabel{display:block; font:700 10.5px "JetBrains Mono",monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin:0 0 7px}
+  .field input{
+    width:100%; background:var(--field-bg); border:1.5px solid var(--field-border); border-radius:0;
+    padding:12px 13px; color:var(--ink); font:500 15px "Inter",sans-serif; outline:none;
+  }
+  .field input::placeholder{color:var(--faint)}
+  .field input:hover{border-color:var(--line)}
+  .field input:focus{border-color:var(--green); box-shadow:0 0 0 3px var(--focus-ring)}
+  .error{display:none; font-size:13px; font-weight:700; line-height:1.45; color:var(--urgent); background:var(--urgent-bg); border:2px solid var(--urgent); padding:9px 12px; margin-top:12px}
+  .error.show{display:block}
+  .mt{margin-top:14px}
+  .fine{font-size:12.5px; color:var(--faint); line-height:1.5; margin:16px 0 0; font-weight:500}
+  .acct{display:flex; align-items:center; gap:10px; border:1.5px solid var(--field-border); padding:10px 12px; margin-bottom:20px}
+  .acct .av{width:32px;height:32px;border-radius:99px;flex:none;display:grid;place-items:center;font:800 12px "Inter",sans-serif;background:var(--paper2);border:1.5px solid var(--line)}
+  .acct .who{flex:1;min-width:0;line-height:1.3}
+  .acct .who b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .acct .who span{display:block;font-size:11.5px;color:var(--faint);font-weight:600}
+  .link-btn{background:none;border:0;cursor:pointer;padding:6px 2px;min-height:2rem;font:700 12.5px "Inter",sans-serif;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+  .seats{display:flex; flex-direction:column; gap:8px; margin-bottom:20px}
+  .seat{
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left; cursor:pointer;
+    background:transparent; color:var(--ink); border:2px solid var(--hair); border-radius:0;
+    padding:11px 14px; font:700 14.5px "Inter",sans-serif; min-height:3rem;
+  }
+  .seat:hover{border-color:var(--line)}
+  .seat .dot{width:9px;height:9px;border-radius:99px;flex:none;border:2px solid var(--hair)}
+  .seat.sel{border-color:var(--line)}
+  .seat.sel .dot{background:var(--green); border-color:var(--green)}
+  .seat .hint{margin-left:auto; font:600 11.5px "Inter",sans-serif; color:var(--faint); text-align:right}
+  .art-side{
+    background:var(--art-grad); color:var(--art-ink); position:relative; overflow:hidden;
+    display:flex; flex-direction:column; justify-content:space-between;
+    padding:clamp(28px,4vw,52px); min-height:420px;
+    border-left:1.5px solid var(--art-edge);
+  }
+  .art-side::before{
+    content:""; position:absolute; inset:0;
+    background:radial-gradient(var(--art-dot) 1px, transparent 1px);
+    background-size:26px 26px; pointer-events:none;
+  }
+  .art-top{position:relative; font:700 11px "JetBrains Mono",monospace; letter-spacing:.16em; text-transform:uppercase; color:var(--art-mute)}
+  .art-intro{position:relative; max-width:34rem; margin:auto 0; padding:40px 0}
+  .art-rule{width:30px; height:3px; background:var(--art-accent); margin-bottom:22px}
+  .art-headline{font-size:clamp(27px,3.1vw,40px); line-height:1.06; letter-spacing:-.03em; font-weight:900; margin:0 0 22px; color:var(--art-ink)}
+  .art-headline .dim{color:var(--art-dim)}
+  .art-headline .cut{color:var(--art-accent)}
+  .art-line{font-size:14.5px; line-height:1.6; font-weight:500; color:var(--art-soft); margin:0; max-width:30rem}
+  .art-line + .art-line{margin-top:13px}
+  .art-bot{position:relative; display:flex; justify-content:flex-end; gap:12px; flex-wrap:wrap; font:700 10.5px "JetBrains Mono",monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--art-mute)}
+  [hidden]{display:none !important}
+  .done-mark{width:52px;height:52px;border:2.5px solid var(--line); display:grid; place-items:center; margin-bottom:20px}
+  .done-mark svg{width:24px;height:24px}
+  .done-mark svg *{stroke:var(--good); fill:none; stroke-width:3; stroke-linecap:round; stroke-linejoin:round}
+  /* ===== Console (prototype, synthetic demo data, in-memory only) ===== */
+  .console{flex:1;background-color:var(--paper);color:var(--ink);background-image:radial-gradient(var(--dot) 1px, transparent 1px);background-size:26px 26px}
+  .console-in{max-width:1060px;margin:0 auto;padding:26px clamp(16px,4vw,40px) 64px}
+  .c-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .c-top h1{font-size:clamp(28px,4vw,38px)}
+  .role-pill{display:inline-flex;align-items:center;gap:7px;border:2px solid var(--line);padding:6px 12px;font:800 12px "Inter",sans-serif;letter-spacing:.04em;text-transform:uppercase}
+  .role-pill i{width:9px;height:9px;border-radius:99px;background:var(--green);flex:none}
+  .demo-tag{font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--warn);border:1.5px dashed var(--warn);padding:5px 9px}
+  .c-signout{margin-left:auto;background:none;border:1.5px solid var(--hair);color:var(--soft);padding:0 14px;min-height:2.5rem;font:700 12px "Inter",sans-serif;letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+  .c-signout:hover{border-color:var(--line);color:var(--ink)}
+  .c-nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 26px;border-bottom:1.5px solid var(--hair);padding-bottom:14px}
+  .c-tab{border:2px solid var(--hair);background:transparent;color:var(--ink);padding:9px 14px;min-height:2.75rem;font:800 13px "Inter",sans-serif;cursor:pointer}
+  .c-tab:hover{border-color:var(--line)}
+  .c-tab.sel{border-color:var(--line);background:var(--btn-bg);color:var(--btn-ink)}
+  .c-tab:focus-visible,.c-signout:focus-visible,.mini-btn:focus-visible,.step-btn:focus-visible{outline:3px solid var(--green);outline-offset:2px;box-shadow:0 0 0 6px var(--focus-ring)}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 22px}
+  .stat{border:2px solid var(--hair);padding:16px;background:var(--paper)}
+  .stat b{display:block;font-size:30px;font-weight:900;letter-spacing:-.03em;line-height:1}
+  .stat span{display:block;margin-top:7px;font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+  .stat .up{color:var(--good)} .stat .att{color:var(--warn)} .stat .urg{color:var(--urgent)}
+  .card{border:2px solid var(--hair);background:var(--paper);padding:20px;margin-bottom:16px}
+  .card h3{margin:0 0 8px;font-size:19px;font-weight:900;letter-spacing:-.02em}
+  .card p{margin:0 0 10px;font-size:14.5px;line-height:1.6;color:var(--soft);font-weight:500}
+  .card p:last-child{margin-bottom:0}
+  .tag{display:inline-block;font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;border:1.5px solid var(--hair);padding:3px 8px;margin:0 6px 6px 0;color:var(--soft)}
+  .tag.good{color:var(--good);border-color:var(--good)} .tag.warn{color:var(--warn);border-color:var(--warn)} .tag.urgent{color:var(--urgent);border-color:var(--urgent)} .tag.green{color:var(--green);border-color:var(--green)}
+  .stepper{display:flex;flex-wrap:wrap;gap:0;margin:18px 0 6px}
+  .step{flex:1;min-width:104px;text-align:center;padding:12px 6px;border:2px solid var(--hair);border-left:0;font:800 11.5px "Inter",sans-serif;letter-spacing:.03em;text-transform:uppercase;color:var(--faint);background:var(--paper)}
+  .step:first-child{border-left:2px solid var(--hair)}
+  .step.done{color:var(--good);border-color:var(--good)}
+  .step.now{color:var(--btn-ink);background:var(--btn-bg);border-color:var(--line)}
+  .step small{display:block;font:700 9.5px "JetBrains Mono",monospace;margin-top:4px;letter-spacing:.06em}
+  .step-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .step-btn{border:2px solid var(--line);background:var(--btn-bg);color:var(--btn-ink);padding:11px 18px;font:800 13px "Inter",sans-serif;cursor:pointer;box-shadow:3px 3px 0 var(--line)}
+  .step-btn.ghost{background:transparent;color:var(--ink);box-shadow:none}
+  .step-btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+  .rowline{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+  .rowline:last-child{border-bottom:0}
+  .rowline .grow{flex:1;min-width:180px}
+  .rowline b{font-size:15px}
+  .rowline .meta{font-size:12.5px;color:var(--faint);font-weight:600}
+  .mini-btn{border:1.5px solid var(--line);background:transparent;color:var(--ink);padding:7px 12px;min-height:2.25rem;font:800 12px "Inter",sans-serif;cursor:pointer}
+  .mini-btn:hover{background:var(--paper2)}
+  .mini-btn.done{border-color:var(--good);color:var(--good);cursor:default}
+  .hash{font:400 11px "JetBrains Mono",monospace;word-break:break-all;color:var(--faint);line-height:1.5}
+  .hash b{color:var(--soft)}
+  .c-field{width:100%;background:var(--field-bg);border:1.5px solid var(--field-border);color:var(--ink);padding:12px 13px;font:500 14.5px "Inter",sans-serif;outline:none;border-radius:0}
+  .c-field:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--focus-ring)}
+  textarea.c-field{min-height:96px;resize:vertical;font-family:"Inter",sans-serif}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+  .notice{border:2px solid var(--good);color:var(--good);font-weight:700;font-size:13.5px;padding:10px 13px;margin-top:12px;display:none}
+  .notice.show{display:block}
+  .mailbox{border:2px solid var(--line);background:var(--google-bg);padding:16px;margin-top:6px;text-align:left}
+  .mailbox .m-sub{font-weight:900;font-size:15px;margin-bottom:4px}
+  .mailbox .m-body{font-size:13.5px;color:var(--soft);line-height:1.55;font-weight:500}
+  .mailbox .m-link{display:inline-block;margin-top:10px;font:800 13px "Inter",sans-serif;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+  @media (max-width:820px){
+    .layout{grid-template-columns:1fr}
+    .art-side{order:-1; min-height:0; padding:18px 20px; border-left:0; border-bottom:1.5px solid var(--art-edge)}
+    .art-intro{display:none}
+    .art-bot{display:none}
+    .form-side{padding-top:32px}
+  }
+  /* ===== Animation system — Framer-Motion-style springs/easing, vanilla CSS/JS =====
+     Easings: --ease-out = cubic-bezier(.22,.8,.3,1) for entrances (fast out, soft land),
+     --ease-spring = cubic-bezier(.34,1.4,.64,1) for press release / pop (slight overshoot).
+     All durations 150-450ms, subtle, no looping. Cursor scale itself is driven by a
+     JS velocity spring in the rAF loop (stiffness .16, damping .74) — not a CSS transition,
+     so it tracks hover continuously and springs back on release after the 170ms press hold. */
+  :root{--ease-out:cubic-bezier(.22,.8,.3,1);--ease-spring:cubic-bezier(.34,1.4,.64,1)}
+  /* -- Hover / press: every interactive element eases bg, border, shadow, transform 150-250ms -- */
+  .btn,.theme-btn,.seat,.c-tab,.mini-btn,.step-btn,.c-signout,.link-btn,.brand,.mailbox .m-link,.tag{
+    transition:background-color .2s var(--ease-out),border-color .2s var(--ease-out),box-shadow .2s var(--ease-out),color .18s var(--ease-out),transform .18s var(--ease-out),opacity .18s var(--ease-out)}
+  .btn-google:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--line)}
+  .btn-primary:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--line)}
+  .btn:active,.step-btn:active{transform:translate(2px,2px) scale(.985);transition-duration:.07s}
+  .btn-google:active,.btn-primary:active{box-shadow:1px 1px 0 var(--line)}
+  .theme-btn:hover{transform:translateY(-1px)}
+  .theme-btn:active,.c-signout:active,.link-btn:active{transform:scale(.96);transition-duration:.07s}
+  .seat:hover{transform:translateX(3px);background:var(--paper2)}
+  .seat:active{transform:translateX(3px) scale(.99);transition-duration:.07s}
+  .seat .dot{transition:background-color .2s var(--ease-out),border-color .2s var(--ease-out),transform .25s var(--ease-spring)}
+  .seat.sel .dot{transform:scale(1.25)}
+  .c-tab:hover,.mini-btn:hover{transform:translateY(-1px)}
+  .c-tab:active,.mini-btn:active,.c-tab.sel{transition-duration:.12s}
+  .c-tab:active,.mini-btn:not(.done):active{transform:translateY(0) scale(.97);transition-duration:.07s}
+  .step-btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--line)}
+  .step-btn.ghost:hover:not(:disabled){box-shadow:3px 3px 0 var(--line)}
+  .c-signout:hover{transform:translateY(-1px)}
+  .link-btn:hover{opacity:.75}
+  .field input,.c-field{transition:border-color .2s var(--ease-out),box-shadow .25s var(--ease-out),background-color .2s var(--ease-out)}
+  .field input:focus,.c-field:focus{transition-duration:.15s}
+  .card,.stat{transition:border-color .22s var(--ease-out),box-shadow .22s var(--ease-out),transform .22s var(--ease-out)}
+  .card:hover{border-color:var(--line)}
+  .sent-line{font-size:14px;font-weight:700;color:var(--good);margin:18px 0 0}
+  #resendBtn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .notice.show{animation:popIn .32s var(--ease-spring) both}
+  .error.show{animation:popIn .28s var(--ease-out) both}
+  /* -- Keyframes -- */
+  @keyframes riseIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes crossFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes slideIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes popIn{from{opacity:0;transform:scale(.97) translateY(4px)}to{opacity:1;transform:scale(1) translateY(0)}}
+  @keyframes stepPop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
+  /* -- Entrance: login form rises once, children stagger, then stop -- */
+  /* fill-mode backwards (not both) so the finished entrance never pins a transform over hover/press transforms */
+  .form-wrap>div:not([hidden]){animation:riseIn .5s var(--ease-out) backwards}
+  .form-wrap>div:not([hidden])>*{animation:riseIn .5s var(--ease-out) backwards}
+  .form-wrap>div:not([hidden])>*:nth-child(2){animation-delay:.05s}
+  .form-wrap>div:not([hidden])>*:nth-child(3){animation-delay:.1s}
+  .form-wrap>div:not([hidden])>*:nth-child(4){animation-delay:.15s}
+  .form-wrap>div:not([hidden])>*:nth-child(5){animation-delay:.2s}
+  .form-wrap>div:not([hidden])>*:nth-child(6){animation-delay:.25s}
+  .form-wrap>div:not([hidden])>*:nth-child(7){animation-delay:.3s}
+  .step-in{animation:riseIn .45s var(--ease-out) backwards}
+  /* -- Entrance: right panel — top fades, intro lines stagger one by one, bottom fades last -- */
+  .art-top{animation:fadeIn .5s var(--ease-out) both}
+  .art-intro>*{animation:riseIn .6s var(--ease-out) both}
+  .art-intro>*:nth-child(2){animation-delay:.1s}
+  .art-intro>*:nth-child(3){animation-delay:.2s}
+  .art-intro>*:nth-child(4){animation-delay:.3s}
+  .art-bot{animation:fadeIn .6s var(--ease-out) .35s both}
+  header{animation:fadeIn .4s var(--ease-out) both}
+  /* -- Console: entrance + view cross-fades -- */
+  .console:not([hidden]) .console-in>*{animation:riseIn .45s var(--ease-out) both}
+  .console:not([hidden]) .console-in>*:nth-child(2){animation-delay:.05s}
+  .console:not([hidden]) .console-in>*:nth-child(3){animation-delay:.08s}
+  .console:not([hidden]) .console-in>*:nth-child(4){animation-delay:.11s}
+  .console:not([hidden]) .console-in>*:nth-child(5){animation-delay:.14s}
+  .tab-in{animation:crossFade .3s var(--ease-out) both}
+  .tab-in .card,.tab-in .stat{animation:riseIn .38s var(--ease-out) both}
+  .tab-in .card:nth-child(2),.tab-in .stat:nth-child(2){animation-delay:.06s}
+  .tab-in .card:nth-child(3),.tab-in .stat:nth-child(3){animation-delay:.12s}
+  .tab-in .stat:nth-child(4){animation-delay:.18s}
+  /* -- Decisions: stage text cross-fades, active step pops with a spring -- */
+  .stage-in{animation:crossFade .32s var(--ease-out) both}
+  .step{transition:background-color .3s var(--ease-out),color .3s var(--ease-out),border-color .3s var(--ease-out),transform .3s var(--ease-spring)}
+  .step.now{animation:stepPop .35s var(--ease-spring) both}
+  /* -- Audit log: entries slide in from the left, staggered; newest gets the slide -- */
+  #auditList .rowline{animation:slideIn .38s var(--ease-out) both}
+  #auditList .rowline:nth-child(2){animation-delay:.05s}
+  #auditList .rowline:nth-child(3){animation-delay:.1s}
+  #auditList .rowline:nth-child(4){animation-delay:.15s}
+  #auditList .rowline:nth-child(5){animation-delay:.2s}
+  #auditList .rowline:nth-child(n+6){animation-delay:.25s}
+  #auditList .rowline.audit-new{animation:slideIn .45s var(--ease-spring) both;background:var(--paper2)}
+  /* -- Cursor: colour eases on hover/press; scale is JS-spring driven (no CSS transform transition) -- */
+  .cursor-square{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),border-width .12s var(--ease-out)}
+  /* ===== Suggestions 1 + 2 + 4: loading, honest error, trust line ===== */
+  .trust-line{margin:22px 0 0;padding-top:14px;border-top:1px solid var(--hair);font-size:12.5px;line-height:1.55;color:var(--faint);font-weight:600}
+  .spinner{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid var(--hair);border-top-color:var(--green);animation:spin .7s linear infinite}
+  .spinner.sm{width:15px;height:15px;border-width:2.5px;display:inline-block;vertical-align:-2px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes shimmer{from{background-position:-400px 0}to{background-position:400px 0}}
+  .skl{border:2px solid var(--hair);padding:16px;margin-top:18px}
+  .skl-bar{height:12px;background:var(--paper2);margin-bottom:10px}
+  .skl-bar.w40{width:40%}.skl-bar.w70{width:70%}.skl-bar.w55{width:55%}
+  .skl-row{display:flex;gap:10px;margin-top:14px}
+  .skl-box{flex:1;height:56px;background:var(--paper2)}
+  .skl-bar,.skl-box{background-image:linear-gradient(90deg,var(--paper2) 25%,var(--paper) 50%,var(--paper2) 75%);background-size:800px 100%;animation:shimmer 1.2s ease infinite}
+  .loading-row{display:flex;align-items:center;gap:12px;margin-top:6px}
+  .loading-row b{font-size:16px}
+  .btn[disabled]{opacity:.65;cursor:wait}
+  .demo-label{display:inline-block;font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--warn);border:1.5px dashed var(--warn);padding:5px 9px;margin-bottom:14px}
+  .error-mark{width:52px;height:52px;border:2.5px solid var(--urgent);display:grid;place-items:center;margin-bottom:20px;color:var(--urgent);font:900 24px "Inter",sans-serif}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none !important;animation:none !important}}
+
+/* ===== FIT FIX — login fits 100dvh, no page scroll at desktop =====
+   Ported verbatim from the prototype (zerotape-console-prototype.html),
+   appended last so it wins the cascade exactly as it does there.
+   Only addition: the #root rules (see comment inside) — the prototype's
+   <body> is the direct parent, React's #root sits in between. */
+/* ===== FIT FIX — login fits 100dvh, no page scroll at desktop ===== */
+  html,body{height:100%;max-width:100%;overflow-x:hidden}
+  body{height:100dvh;max-height:100dvh;overflow:hidden}
+
+  /* -- React-only: #root is the Vite mount point between <body> and the
+     header / .layout / .console, so it must be a full-height flex column
+     too, or the 100dvh fit above never reaches the layout. -- */
+  #root{display:flex;flex-direction:column;height:100%;min-height:0;flex:1 1 auto}
+  button,input{min-height:2.5rem}
+  img,svg{max-width:100%}
+  header{flex:0 0 auto;padding:10px clamp(16px,3vw,32px)}
+  .brand svg{width:26px;height:26px}
+  .brand b{font-size:18px}
+  .theme-btn{height:34px;min-height:34px;padding:0 12px}
+  .layout{flex:1 1 auto;min-height:0;overflow:hidden;width:100%;max-width:100%}
+  .form-side{padding:16px clamp(16px,3.5vw,40px) 18px;min-height:0;height:100%;overflow:hidden}
+  .form-wrap{width:min(380px,100%);max-width:100%;max-height:100%;display:flex;flex-direction:column;justify-content:center}
+  .form-wrap h1{font-size:clamp(26px,2.8vw,32px);line-height:1;margin:0 0 8px}
+  .kicker{margin:0 0 8px;font-size:10px}
+  .sub{font-size:13.5px;line-height:1.45;margin:0 0 16px}
+  .btn{min-height:42px;padding:9px 14px;font-size:12.5px}
+  .btn-google,.btn-primary{box-shadow:3px 3px 0 var(--line)}
+  .divider{margin:12px 0}
+  label.flabel{margin:0 0 5px}
+  .field input{padding:9px 11px;font-size:14px;min-height:40px}
+  .fine{font-size:11.5px;line-height:1.4;margin:10px 0 0}
+  .trust-line{margin:12px 0 0;padding-top:10px;font-size:11.5px;line-height:1.4}
+  .mt{margin-top:10px}
+  .acct{padding:8px 10px;margin-bottom:12px}
+  .acct .av{width:28px;height:28px}
+  .seats{gap:6px;margin-bottom:12px}
+  .seat{padding:8px 11px;font-size:13.5px;min-height:2.4rem}
+  .art-side{padding:clamp(16px,2.5vw,28px);min-height:0;height:100%;overflow:hidden}
+  .art-intro{padding:12px 0;max-width:32rem}
+  .art-rule{margin-bottom:12px;width:24px;height:2px}
+  .art-headline{font-size:clamp(21px,2.3vw,28px);line-height:1.08;margin:0 0 12px}
+  .art-line{font-size:13px;line-height:1.5}
+  .art-line + .art-line{margin-top:8px}
+  .art-top{font-size:10px}
+  .art-bot{font-size:10px}
+  .done-mark,.error-mark{width:40px;height:40px;margin-bottom:12px}
+  .skl{padding:12px;margin-top:12px}
+  .skl-box{height:40px}
+  .console{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;max-width:100%;width:100%}
+  .console-in{padding:18px clamp(14px,3vw,32px) 32px;max-width:1020px}
+  @media (max-width:1100px){
+    .form-side{padding:14px 20px}
+    .art-side{padding:20px}
+    .art-headline{font-size:clamp(20px,2.2vw,25px)}
+    .form-wrap h1{font-size:28px}
+  }
+  @media (max-height:780px) and (min-width:821px){
+    header{padding:8px 20px}
+    .form-side{padding:10px 28px}
+    .form-wrap h1{font-size:26px;margin-bottom:6px}
+    .sub{font-size:13px;margin-bottom:12px}
+    .btn{min-height:38px;padding:7px 12px}
+    .divider{margin:8px 0}
+    .art-headline{font-size:22px;margin-bottom:8px}
+    .art-line{font-size:12.5px}
+    .trust-line{margin-top:8px;padding-top:8px}
+    .seat{padding:6px 10px;min-height:2.2rem}
+    .seats{margin-bottom:8px}
+  }
+  @media (max-width:820px){
+    body{height:auto;max-height:none;overflow-y:auto;overflow-x:hidden}
+    #root{height:auto;flex:0 0 auto}
+    .layout{overflow:visible;height:auto;display:flex;flex-direction:column}
+    .form-side{height:auto;flex:0 0 auto;overflow:visible;padding:18px 16px 22px}
+    .form-wrap{max-height:none;width:100%}
+    .art-side{height:auto;flex:0 0 auto;min-height:0;padding:14px 16px;border-left:0}
+    .form-wrap h1{font-size:28px}
+    .art-headline{font-size:22px}
+  }
+
+/* ===== LANDING SCALE MATCH — every size below is copied from the landing
+     redesign's own system (zerotape-landing-redesign) so the login and the
+     webpage read at one scale:
+       section heading  h2.big    : clamp(34px,5vw,68px) / 900 / lh 1.0 / ls -.015em
+       hero headline    h1.mega   : clamp(32px,12cqw,96px) / 900 / lh .98 / ls -.015em
+       primary button   .btn      : min-height 48px, padding 12px 22px, 800 15px, ls .04em, shadow 6px
+       body text        .agent p  : 15px / lh 1.55
+       kicker           .kicker   : JetBrains Mono 700 clamp(11px,1.4vw,13px), ls .14em
+       caption / tag    .sec-tag  : 12.5px, ls .16em, padding 7px 12px
+       top bar          .topbar   : height 68px, padding 0 clamp(16px,3vw,36px)
+       gutters          .wrap     : padding-inline clamp(16px,4vw,48px), max 1360px
+       selectable row   .scenario-tab : min-height 44px, padding 10px 14px, 13.5px
+       chip             .chip-out : padding 9px 16px, 14px
+       card             .stage-card : padding 22px 20px 24px, h3 21px/900
+       glyph box        .agent .glyph : 52px
+     The hero headline keeps the landing's exact clamp + container-relative
+     sizing (the landing sizes its hero against its column and auto-fits it);
+     here the panel is the container, and a dvh cap plays the auto-fit role
+     so the headline shrinks only as far as the 100dvh no-scroll fit needs —
+     at tall viewports it reaches the full landing size. ===== */
+  header{height:68px;padding:0 clamp(16px,3vw,36px)}
+  .brand svg{width:34px;height:34px}
+  .brand b{font-size:20px;letter-spacing:-.025em}
+  .theme-btn{height:42px;min-height:42px;padding:0 15px;font-size:12px;letter-spacing:.06em}
+  .layout{flex:1 1 auto;min-height:0}
+  .form-side{padding:24px clamp(16px,4vw,48px)}
+  .form-wrap{width:min(520px,100%)}
+  .kicker{font-size:clamp(11px,1.4vw,13px);letter-spacing:.14em;margin:0 0 22px}
+  h1,.form-wrap h1{font-size:clamp(34px,5vw,68px);line-height:1;letter-spacing:-.015em;font-weight:900;margin:0}
+  .sub{font-size:15px;line-height:1.55;margin:18px 0 26px}
+  .btn{min-height:48px;padding:12px 22px;font-size:15px;letter-spacing:.04em}
+  .btn-google,.btn-primary{box-shadow:6px 6px 0 var(--line)}
+  .divider{margin:16px 0;font-size:12.5px}
+  label.flabel{font-size:11.5px;margin:0 0 8px}
+  .field input{min-height:48px;padding:12px 14px;font-size:15px}
+  .mt{margin-top:16px}
+  .fine{font-size:12.5px;line-height:1.55;margin:16px 0 0}
+  .trust-line{margin:22px 0 0;padding-top:14px;font-size:12.5px;line-height:1.55}
+  .acct{padding:12px 14px;margin-bottom:18px}
+  .acct .av{width:32px;height:32px}
+  .seats{gap:10px;margin-bottom:20px}
+  .seat{min-height:44px;padding:10px 14px;font-size:14px}
+  .seat .hint{font-size:12px}
+  .art-side{container-type:inline-size;padding:clamp(24px,3vw,40px) clamp(16px,4vw,48px)}
+  .art-top{font-size:12.5px;letter-spacing:.16em}
+  .art-intro{max-width:100%}
+  .art-rule{width:30px;height:3px;margin-bottom:22px}
+  .art-headline{font-size:min(clamp(32px,12cqw,96px),8dvh);line-height:.98;letter-spacing:-.015em;font-weight:900;margin:0 0 20px}
+  .art-line{font-size:15px;line-height:1.55}
+  .art-line + .art-line{margin-top:14px}
+  .art-bot{font-size:12.5px;letter-spacing:.14em}
+  .done-mark,.error-mark{width:52px;height:52px;margin-bottom:20px}
+  .skl{padding:16px;margin-top:18px}
+  .skl-box{height:52px}
+  .console-in{max-width:1360px;padding:26px clamp(16px,4vw,48px) 64px}
+  .card{padding:22px 20px 24px}
+  .card h3{font-size:21px}
+  .card p{font-size:15px;line-height:1.55}
+  .stat{padding:20px}
+  .c-tab{min-height:44px;padding:10px 14px;font-size:13.5px}
+  .step-btn{min-height:48px;padding:12px 22px;font-size:15px}
+  .mini-btn{min-height:38px;padding:9px 16px;font-size:14px}
+  .c-field{min-height:48px;padding:12px 14px;font-size:15px}
+  .c-signout{min-height:42px;padding:0 18px;font-size:12.5px;letter-spacing:.07em}
+  .tag{font-size:11.5px;padding:4px 9px}
+  .role-pill{font-size:12.5px;padding:7px 12px}
+  .demo-tag{font-size:12.5px;padding:7px 12px}
+  .mailbox .m-sub{font-size:15px}
+  .mailbox .m-body{font-size:15px;line-height:1.55}
+  @media (max-height:860px) and (min-width:821px){
+    header{height:60px}
+    .form-side{padding:14px clamp(16px,4vw,48px)}
+    .kicker{margin-bottom:14px}
+    .sub{margin:12px 0 18px}
+    .divider{margin:12px 0}
+    .seats{gap:8px;margin-bottom:14px}
+    .seat{min-height:40px;padding:8px 14px}
+    .trust-line{margin-top:14px;padding-top:10px}
+    .art-side{padding:20px clamp(16px,4vw,48px)}
+    .art-rule{margin-bottom:14px}
+    .art-headline{margin-bottom:14px}
+  }
+  @media (max-width:820px){
+    .form-side{padding:18px 16px 22px}
+    .form-wrap{width:100%}
+    .art-side{padding:14px 16px}
+  }
+  @media (max-width:560px){
+    header{height:60px;padding:0 14px}
+    .brand svg{width:30px;height:30px}
+    .brand b{font-size:18px}
+    .theme-btn{height:38px;min-height:38px;padding:0 12px}
+  }
+
+  /* ===== NIGHT POLISH — dark theme only. Light is untouched.
+     Left is darker still: near-black deep green gradient
+     (#08170e → #060f08 → #040a06 → #030805), still a hint of green,
+     keeping the soft radial green glow behind the form and the clear dot
+     grid. Right is a bit lighter: lifted deep pine gradient
+     (#223a29 → #1e3023 → #1a2c20), keeping the glow pooled behind the
+     headline and the top/intro/footer rhythm with hairline anchors so
+     nothing looks stranded. Green stays a small accent throughout.
+     Every size still honours the landing scale + the 100dvh fit: the
+     headline keeps its dvh cap. ===== */
+  html[data-theme="dark"] header{
+    background:linear-gradient(90deg,#040a06 0%,#08170e 52%,#1e3023 100%);
+    border-bottom-color:rgba(248,244,231,.16);
+  }
+  html[data-theme="dark"] .form-side{
+    position:relative; isolation:isolate;
+    padding:32px clamp(24px,4.5vw,56px);
+    background-color:#040a06;
+    background-image:
+      radial-gradient(760px 560px at 26% 36%, rgba(62,207,122,.12), rgba(62,207,122,.04) 44%, rgba(62,207,122,0) 70%),
+      radial-gradient(560px 420px at 88% 92%, rgba(62,207,122,.05), rgba(62,207,122,0) 68%),
+      radial-gradient(rgba(248,244,231,.14) 1.15px, transparent 1.35px),
+      linear-gradient(168deg,#08170e 0%,#060f08 32%,#040a06 62%,#030805 100%);
+    background-size:auto,auto,24px 24px,auto;
+    box-shadow:inset -1px 0 0 rgba(248,244,231,.06), inset 0 1px 0 rgba(248,244,231,.05);
+  }
+  html[data-theme="dark"] .form-wrap{position:relative; z-index:1}
+  html[data-theme="dark"] .kicker{color:#55dd8d; margin-bottom:16px}
+  html[data-theme="dark"] .form-wrap h1{
+    font-size:clamp(42px,5.4vw,74px); line-height:.96; letter-spacing:-.032em;
+    text-shadow:0 0 46px rgba(62,207,122,.16);
+  }
+  html[data-theme="dark"] .sub{margin:14px 0 24px; max-width:44ch; color:#e6e0cb}
+  html[data-theme="dark"] .btn-google{
+    background:#1a2a1e; border-color:rgba(248,244,231,.88); color:#f8f4e7;
+    box-shadow:6px 6px 0 rgba(4,8,5,.62), 0 14px 34px rgba(0,0,0,.22);
+  }
+  html[data-theme="dark"] .btn-google:hover{
+    background:#213525; border-color:#f8f4e7;
+    box-shadow:7px 7px 0 rgba(4,8,5,.62), 0 16px 38px rgba(0,0,0,.26), 0 0 0 1px rgba(62,207,122,.14), 0 10px 30px rgba(62,207,122,.10);
+  }
+  html[data-theme="dark"] .btn-google:active{box-shadow:1px 1px 0 rgba(4,8,5,.62)}
+  html[data-theme="dark"] .btn-primary{
+    box-shadow:6px 6px 0 rgba(4,8,5,.62), 0 14px 34px rgba(0,0,0,.20);
+  }
+  html[data-theme="dark"] .btn-primary:hover{
+    box-shadow:7px 7px 0 rgba(4,8,5,.62), 0 10px 30px rgba(62,207,122,.10);
+  }
+  html[data-theme="dark"] .btn-primary:active{box-shadow:1px 1px 0 rgba(4,8,5,.62)}
+  html[data-theme="dark"] .divider{color:#c9cdb6; margin:18px 0}
+  html[data-theme="dark"] .divider::before, html[data-theme="dark"] .divider::after{background:rgba(248,244,231,.30)}
+  html[data-theme="dark"] label.flabel{color:#c9cdb6}
+  html[data-theme="dark"] .field input{
+    background:#0b120c; border-color:rgba(248,244,231,.62);
+    box-shadow:inset 0 1px 0 rgba(248,244,231,.05), 0 10px 26px rgba(0,0,0,.16);
+  }
+  html[data-theme="dark"] .field input::placeholder{color:#9aa18d}
+  html[data-theme="dark"] .field input:hover{border-color:rgba(248,244,231,.95); background:#0e1810}
+  html[data-theme="dark"] .field input:focus{
+    border-color:#3ecf7a; background:#0e1810;
+    box-shadow:0 0 0 3px rgba(62,207,122,.38), 0 0 26px rgba(62,207,122,.12);
+  }
+  html[data-theme="dark"] .fine{color:#bfc3ad}
+  html[data-theme="dark"] .trust-line{border-top-color:rgba(248,244,231,.26); color:#bfc3ad}
+  html[data-theme="dark"] .seat{
+    background:rgba(248,244,231,.025); border-color:rgba(248,244,231,.34);
+  }
+  html[data-theme="dark"] .seat:hover{background:#1e2f23; border-color:rgba(248,244,231,.85)}
+  html[data-theme="dark"] .seat.sel{border-color:#f8f4e7; background:#1e2f23; box-shadow:3px 3px 0 rgba(4,8,5,.55)}
+  /* Right panel — lifted deep pine, a step lighter, pooled glow, anchored rhythm */
+  html[data-theme="dark"] .art-side{
+    background:linear-gradient(165deg,#223a29 0%,#1e3023 48%,#1a2c20 100%);
+    border-left-color:rgba(62,207,122,.14);
+    padding:clamp(28px,3.4vw,44px) clamp(24px,4vw,52px);
+  }
+  html[data-theme="dark"] .art-side::before{
+    background-image:radial-gradient(rgba(248,244,231,.10) 1.1px, transparent 1.3px);
+    background-size:24px 24px; z-index:0;
+  }
+  html[data-theme="dark"] .art-side::after{
+    content:""; position:absolute; z-index:0; pointer-events:none;
+    width:min(620px,120%); height:min(620px,78%);
+    top:14%; left:46%; transform:translateX(-50%);
+    background:radial-gradient(circle at 50% 42%, rgba(62,207,122,.07), rgba(62,207,122,.02) 44%, rgba(62,207,122,0) 70%);
+    filter:blur(6px);
+  }
+  html[data-theme="dark"] .art-top{
+    z-index:1; color:#e2e5cf; padding-bottom:16px;
+    border-bottom:1px solid rgba(248,244,231,.18);
+  }
+  html[data-theme="dark"] .art-intro{z-index:1; padding:26px 0 20px; max-width:36rem}
+  html[data-theme="dark"] .art-rule{
+    width:44px; height:4px; margin-bottom:26px; background:#3ecf7a;
+    box-shadow:0 0 20px rgba(62,207,122,.55);
+  }
+  html[data-theme="dark"] .art-headline{
+    font-size:min(clamp(34px,12.2cqw,96px),7.9dvh);
+    line-height:.98; letter-spacing:-.015em; margin-bottom:20px;
+    text-shadow:0 2px 34px rgba(0,0,0,.35);
+  }
+  html[data-theme="dark"] .art-headline .cut{color:#4ade80; text-shadow:0 0 30px rgba(62,207,122,.38)}
+  html[data-theme="dark"] .art-line{font-size:15.5px; line-height:1.62; color:#e8e2cd; max-width:32rem}
+  html[data-theme="dark"] .art-line + .art-line{margin-top:15px; color:#c6cab4}
+  html[data-theme="dark"] .art-bot{
+    z-index:1; color:#d8dbc6; padding-top:16px;
+    border-top:1px solid rgba(248,244,231,.18);
+  }
+  @media (max-height:860px) and (min-width:821px){
+    html[data-theme="dark"] .form-side{padding:18px clamp(20px,4vw,48px)}
+    html[data-theme="dark"] .form-wrap h1{font-size:clamp(38px,5vw,64px)}
+    html[data-theme="dark"] .kicker{margin-bottom:12px}
+    html[data-theme="dark"] .sub{margin:10px 0 16px}
+    html[data-theme="dark"] .divider{margin:12px 0}
+    html[data-theme="dark"] .art-intro{padding:22px 0 18px}
+    html[data-theme="dark"] .art-rule{margin-bottom:16px}
+    html[data-theme="dark"] .art-headline{font-size:min(clamp(34px,12.5cqw,88px),8dvh); margin-bottom:14px}
+    html[data-theme="dark"] .art-side::after{top:8%; height:64%}
+  }
+  @media (max-width:820px){
+    html[data-theme="dark"] .form-side{padding:22px 18px 26px}
+    html[data-theme="dark"] .art-side{padding:16px 18px}
+    html[data-theme="dark"] .art-side::after{display:none}
+    html[data-theme="dark"] .art-top{padding-bottom:0; border-bottom:0}
+  }
+  /* ===== DAY POLISH — light theme only. Mirrors NIGHT POLISH above
+     rule-for-rule so Day and Night are the same panel in different
+     colours, not a rich panel in dark and a flat one in light.
+     Left stays paper #fdfcf7 (header gradient starts there); the
+     right panel gets the same structure as dark: a sage gradient
+     (#dbe4d2 → #c8d6bd → #b8c9a8, the 165deg counterpart of dark's
+     #223a29 → #1e3023 → #1a2c20), the same pooled glow behind the
+     hero headline (a soft paper-white pool instead of dark's green
+     pool), the same 24px dot grid, the same hairline-anchored
+     top/footer rhythm, the same hero size, line-break behaviour
+     and spacing. Green stays a small accent throughout. ===== */
+  html[data-theme="light"] header{
+    background:linear-gradient(90deg,#fdfcf7 0%,#fdfcf7 52%,#dbe4d2 100%);
+    border-bottom-color:rgba(16,22,15,.16);
+  }
+  html[data-theme="light"] .art-side{
+    background:linear-gradient(165deg,#dbe4d2 0%,#c8d6bd 48%,#b8c9a8 100%);
+    border-left-color:rgba(10,122,62,.18);
+    padding:clamp(28px,3.4vw,44px) clamp(24px,4vw,52px);
+  }
+  html[data-theme="light"] .art-side::before{
+    background-image:radial-gradient(rgba(16,22,15,.10) 1.1px, transparent 1.3px);
+    background-size:24px 24px; z-index:0;
+  }
+  html[data-theme="light"] .art-side::after{
+    content:""; position:absolute; z-index:0; pointer-events:none;
+    width:min(620px,120%); height:min(620px,78%);
+    top:14%; left:46%; transform:translateX(-50%);
+    background:radial-gradient(circle at 50% 42%, rgba(253,252,247,.65), rgba(253,252,247,.22) 44%, rgba(253,252,247,0) 70%);
+    filter:blur(6px);
+  }
+  html[data-theme="light"] .art-top{
+    z-index:1; color:#4f594f; padding-bottom:16px;
+    border-bottom:1px solid rgba(16,22,15,.18);
+  }
+  html[data-theme="light"] .art-intro{z-index:1; padding:26px 0 20px; max-width:36rem}
+  html[data-theme="light"] .art-rule{
+    width:44px; height:4px; margin-bottom:26px; background:#0a7a3e;
+    box-shadow:0 0 20px rgba(10,122,62,.35);
+  }
+  html[data-theme="light"] .art-headline{
+    font-size:min(clamp(34px,12.2cqw,96px),7.9dvh);
+    line-height:.98; letter-spacing:-.015em; margin-bottom:20px;
+    text-shadow:0 1px 30px rgba(253,252,247,.40);
+  }
+  html[data-theme="light"] .art-headline .cut{color:#0a7a3e; text-shadow:0 0 30px rgba(10,122,62,.25)}
+  html[data-theme="light"] .art-line{font-size:15.5px; line-height:1.62; color:#333d33; max-width:32rem}
+  html[data-theme="light"] .art-line + .art-line{margin-top:15px; color:#4f594f}
+  html[data-theme="light"] .art-bot{
+    z-index:1; color:#4f594f; padding-top:16px;
+    border-top:1px solid rgba(16,22,15,.18);
+  }
+  @media (max-height:860px) and (min-width:821px){
+    html[data-theme="light"] .art-intro{padding:22px 0 18px}
+    html[data-theme="light"] .art-rule{margin-bottom:16px}
+    html[data-theme="light"] .art-headline{font-size:min(clamp(34px,12.5cqw,88px),8dvh); margin-bottom:14px}
+    html[data-theme="light"] .art-side::after{top:8%; height:64%}
+  }
+  @media (max-width:820px){
+    html[data-theme="light"] .art-side{padding:16px 18px}
+    html[data-theme="light"] .art-side::after{display:none}
+    html[data-theme="light"] .art-top{padding-bottom:0; border-bottom:0}
+  }
+  /* ===== LANDING ALIGNMENT — the login speaks the webpage's own system,
+     so landing -> login reads as one continuous site:
+       fonts   : Fraunces (display) / Inter (UI + body) / JetBrains Mono
+                 (kickers, labels, tags) — the landing's exact trio, loaded
+                 by the same Google Fonts link the landing uses.
+       top bar : 68px tall, gutters clamp(16px,4vw,48px), same 34px brand
+                 mark and wordmark weight as the landing's top bar.
+       scale   : headings, buttons (48px), rows (44px) and body (15px/1.55)
+                 already carry the landing scale from the block above;
+                 this block only puts the display face on the headings.
+       theme   : unchanged — the pre-paint script in <head> restores the
+                 saved choice from the same 'zerotape-theme' localStorage
+                 key before first paint, so a Night landing opens a Night
+                 login with no flash of Day (and vice versa). ===== */
+  body{font-family:"Inter",system-ui,sans-serif}
+  h1,.form-wrap h1,.art-headline,.card h3,.mailbox .m-sub{
+    font-family:"Fraunces","Inter",serif; font-weight:700; letter-spacing:-.01em;
+  }
+  .art-headline{letter-spacing:-.015em}
+  header{height:68px; padding:0 clamp(16px,4vw,48px)}
+  .brand svg{width:34px; height:34px}
+  .brand b{font-family:"Inter",sans-serif; font-weight:900; letter-spacing:-.025em}
+  @media (max-width:560px){
+    header{height:60px; padding:0 14px}
+    .brand svg{width:30px; height:30px}
+  }
+/* ===== BRAND LOGO — the supplied logo, background made transparent.
+     The PNG's own dark background was colour-keyed out into two variants:
+     zerotape-logo.png (white wordmark, for Night) and
+     zerotape-logo-light.png (ink wordmark, for Day), accents untouched.
+     The logo sits directly on the header — no pill, no chip, no
+     background, no border, in either theme — 34px tall, linking to "/". ===== */
+  .brand{gap:0; line-height:0; flex:none; background:transparent; padding:0; border:0; border-radius:0; box-shadow:none}
+  .brand-logo{height:34px; width:auto; max-width:min(240px,56vw); display:block; object-fit:contain; border-radius:0}
+  .brand:focus-visible{outline:3px solid var(--green); outline-offset:3px; box-shadow:0 0 0 6px var(--focus-ring)}
+  html[data-theme="light"] .brand-logo.logo-night{display:none !important}
+  html[data-theme="dark"] .brand-logo.logo-day{display:none !important}
+  @media (max-width:560px){
+    .brand-logo{height:28px}
+  }
+  /* ===== HERO UNIFIED — Day is the reference, Night matches it exactly.
+     The light screenshot the user sent is the correct right panel: hero
+     over five lines ("Universities don't fail / students on purpose. /
+     They fail them with / paperwork. ZeroTape / cuts it to zero tape."),
+     at that size, with that top-line and footer rhythm. The headline is
+     set on those five lines in the markup (.hl = one block per line),
+     and every size / spacing value for the panel is pinned ONCE here
+     for both themes with identical values — the per-theme polish blocks
+     above now only carry colours (gradients, glows, hairline colours,
+     text colours, the green "zero tape."). Nothing in this block sets a
+     colour, so Night can only differ from Day in colour, never in size,
+     line breaks, spacing or rhythm. The short-viewport variant below
+     is likewise one shared rule for both themes. ===== */
+  .art-headline .hl{display:block}
+  html[data-theme="dark"] .art-side, html[data-theme="light"] .art-side{
+    padding:clamp(28px,3.4vw,44px) clamp(20px,2.8vw,40px);
+  }
+  html[data-theme="dark"] .art-top, html[data-theme="light"] .art-top{
+    font-size:12.5px; letter-spacing:.16em; padding-bottom:16px;
+  }
+  html[data-theme="dark"] .art-intro, html[data-theme="light"] .art-intro{
+    padding:26px 0 20px; max-width:none;
+  }
+  html[data-theme="dark"] .art-rule, html[data-theme="light"] .art-rule{
+    width:44px; height:4px; margin-bottom:26px;
+  }
+  /* Size is tied to the measure so each set line fits on ONE line:
+     the widest line, "paperwork. ZeroTape", measures ≈9.5× the font
+     size in the display serif, so the size is capped at ≈8.8% of the
+     panel width (≈1/10 of the text measure) — the same proportion
+     the reference shows (85px hero on its ≈808px measure). */
+  html[data-theme="dark"] .art-headline, html[data-theme="light"] .art-headline{
+    font-size:min(clamp(30px,8.8cqw,92px),9dvh);
+    line-height:.98; letter-spacing:-.015em; margin:0 0 20px;
+  }
+  html[data-theme="dark"] .art-line, html[data-theme="light"] .art-line{
+    font-size:15.5px; line-height:1.62; max-width:32rem;
+  }
+  html[data-theme="dark"] .art-line + .art-line, html[data-theme="light"] .art-line + .art-line{margin-top:15px}
+  html[data-theme="dark"] .art-bot, html[data-theme="light"] .art-bot{
+    font-size:12.5px; letter-spacing:.14em; padding-top:16px;
+  }
+  @media (max-height:860px) and (min-width:821px){
+    html[data-theme="dark"] .art-intro, html[data-theme="light"] .art-intro{padding:22px 0 18px}
+    html[data-theme="dark"] .art-rule, html[data-theme="light"] .art-rule{margin-bottom:16px}
+    html[data-theme="dark"] .art-headline, html[data-theme="light"] .art-headline{
+      font-size:min(clamp(30px,8.8cqw,92px),9dvh); margin-bottom:14px;
+    }
+  }
+  @media (max-width:820px){
+    html[data-theme="dark"] .art-side, html[data-theme="light"] .art-side{padding:16px 18px}
+    html[data-theme="dark"] .art-top, html[data-theme="light"] .art-top{padding-bottom:0}
+  }
+/* ===== TOP BAR = LANDING TOP BAR — copied from the landing
+     (zerotape-landing-redesign) header.topbar so landing -> login is
+     seamless: 68px tall, padding 0 clamp(16px,3vw,36px), background
+     color-mix(in srgb, paper 80%, transparent) with blur(18px)
+     saturate(1.5), and a 1px hairline bottom border. The landing's
+     --paper is #fbf9f1 in Day and #0a0f0a in Night; its --hairline is
+     rgba(13,18,13,.18) in Day and rgba(246,244,233,.22) in Night.
+     This block sits last so it wins over the per-theme header
+     gradients in the polish blocks above. ===== */
+  header{
+    height:68px; padding:0 clamp(16px,3vw,36px); gap:16px;
+    display:flex; align-items:center; justify-content:space-between;
+    -webkit-backdrop-filter:blur(18px) saturate(1.5); backdrop-filter:blur(18px) saturate(1.5);
+    transition:background .3s ease, box-shadow .3s ease, border-color .3s ease;
+  }
+  html[data-theme="light"] header{
+    background:color-mix(in srgb, #fbf9f1 80%, transparent);
+    border-bottom:1px solid rgba(13,18,13,.18);
+  }
+  html[data-theme="dark"] header{
+    background:color-mix(in srgb, #0a0f0a 80%, transparent);
+    border-bottom:1px solid rgba(246,244,233,.22);
+  }
+  /* Brand: the uploaded ZeroTape logo (mark + wordmark + tag in one image,
+     transparent, no pill/box), sized to the landing brand's 38px mark height. */
+  .brand{min-height:44px; display:flex; align-items:center}
+  .brand-logo{height:38px}
+  /* Theme toggle: the landing's .theme-toggle, verbatim values — pill,
+     ink-5% fill, hairline border, Archivo 700 12px uppercase, currentColor
+     sun/moon at stroke-width 2. Landing --card is #ffffff in Day and
+     #171f16 in Night; its --ink is #0d120d / #f6f4e9. */
+  .theme-btn{
+    display:inline-flex; align-items:center; gap:8px; min-height:42px; height:42px; padding:0 15px;
+    border:1.5px solid; border-radius:999px; cursor:pointer;
+    font-family:"Archivo",sans-serif; font-weight:700; font-size:12px; letter-spacing:.06em; text-transform:uppercase;
+    transition:background .2s ease, color .2s ease, border-color .2s ease, transform .12s ease;
+  }
+  .theme-btn:hover{transform:none}
+  .theme-btn:active{transform:translateY(1px)}
+  .theme-btn svg{width:16px; height:16px; min-width:16px; min-height:16px; flex:none}
+  .theme-btn svg *{stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round}
+  html[data-theme="light"] .theme-btn{
+    border-color:rgba(13,18,13,.18); background:color-mix(in srgb, #0d120d 5%, transparent); color:rgba(13,18,13,.85);
+  }
+  html[data-theme="light"] .theme-btn:hover{background:#ffffff; color:#0d120d; border-color:color-mix(in srgb, #0d120d 35%, transparent)}
+  html[data-theme="dark"] .theme-btn{
+    border-color:rgba(246,244,233,.22); background:color-mix(in srgb, #f6f4e9 5%, transparent); color:rgba(246,244,233,.89);
+  }
+  html[data-theme="dark"] .theme-btn:hover{background:#171f16; color:#f6f4e9; border-color:color-mix(in srgb, #f6f4e9 35%, transparent)}
+  @media (max-width:640px){
+    .theme-btn .tt-label{display:none}
+    .theme-btn{padding:0; width:38px; justify-content:center}
+  }
+  @media (max-width:560px){
+    header{height:60px; padding:0 14px; gap:10px}
+    .brand-logo{height:33px}
+    .theme-btn{min-height:38px; height:38px}
+  }
+  

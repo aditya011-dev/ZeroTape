@@ -1,0 +1,1407 @@
+/* ZeroTape console — stylesheet, ported verbatim from the console
+   prototype (live v68, 2026-12-02) <style> block, index.html.
+   Nothing restyled: same tokens, same glass shell, same 304px sidebar,
+   same proportional gaps, same light importance-coloured count cells,
+   same tight spacing, same bottom bar, same hover/press motion.
+   The block also carries the login screens' styles (auth/seat/link/
+   loading/error steps, art side, square cursor). If you wire this
+   console into console-login-react, ConsoleLogin.css already has the
+   login part — importing both is harmless, they are the same rules;
+   importing only this file is cleaner. */
+*{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  button,input{min-height:2.75rem}
+  :root, [data-theme="light"]{
+    color-scheme:light;
+    /* Off-shade split — not opposite themes, just a shade apart.
+       Light theme: LEFT stays light warm paper #fdfcf7, RIGHT is a soft
+       sage-tinted off-white #e6eae0 with ink text.
+       The --* tokens drive the left/form side; the --art-* tokens drive the right panel. */
+    --paper:#fdfcf7; --paper2:#f2eee0; --panel:#0e1810;
+    --ink:#10160f; --soft:#333d33; --faint:#5a645a;
+    --line:rgba(16,22,15,.92); --hair:rgba(16,22,15,.20);
+    --green:#0a7a3e; --red:#c62f16;
+    --good:#4d7c0f; --warn:#8a5f00; --urgent:#c62f16;
+    --btn-bg:#10160f; --btn-ink:#fdfcf7;
+    --google-bg:#ffffff; --google-border:rgba(16,22,15,.48);
+    --field-bg:#ffffff; --field-border:rgba(16,22,15,.38);
+    --focus-ring:rgba(10,122,62,.26);
+    --cnt-bg:#d9eac9; --cnt-ink:#175c2c;
+    --cnt-urgent-bg:#f7dcd4; --cnt-urgent-ink:#93301d;
+    --cnt-wait-bg:#f4e4ba; --cnt-wait-ink:#7a5200;
+    --cnt-info-bg:#d6e6f6; --cnt-info-ink:#17557f;
+    --dot:rgba(16,22,15,.08);
+    --cursor:rgba(16,22,15,.42); --cursor-hover:rgba(10,122,62,.75);
+    --urgent-bg:rgba(198,47,22,.06);
+    /* Right panel = soft sage-green paper, clearly green-tinted and a shade darker than the left — ink text stays readable */
+    --art-grad:#c8d6bd;
+    --art-ink:#10160f; --art-soft:#333d33; --art-dim:#10160f; --art-mute:#4f594f;
+    --art-dot:rgba(16,22,15,.09);
+    --art-accent:#0a7a3e; --art-edge:rgba(16,22,15,.22);
+    --art-cursor:rgba(16,22,15,.42); --art-cursor-hover:rgba(10,122,62,.75);
+  }
+  [data-theme="dark"]{
+    color-scheme:dark;
+    /* Off-shade split — Dark theme: LEFT is near-black deep green
+       (#08170e → #040a06), RIGHT is lifted deep pine #1e3023 — clearly
+       lighter than the left, paper-white text on both. */
+    --paper:#16241a; --paper2:#1e2f23; --panel:#16241a;
+    --ink:#f8f4e7; --soft:#e9e4d0; --faint:#bcc0ae;
+    --line:rgba(248,244,231,.92); --hair:rgba(248,244,231,.22);
+    --green:#3ecf7a; --red:#ff7a5c;
+    --good:#a3e635; --warn:#f0b84a; --urgent:#ff7a5c;
+    --btn-bg:#fbf9f1; --btn-ink:#0a0f0a;
+    --google-bg:#0e130e; --google-border:rgba(248,244,231,.55);
+    --field-bg:#0e130e; --field-border:rgba(248,244,231,.42);
+    --focus-ring:rgba(62,207,122,.38);
+    --cnt-bg:rgba(62,207,122,.25); --cnt-ink:#a9ecc0;
+    --cnt-urgent-bg:rgba(255,122,92,.26); --cnt-urgent-ink:#ffc9b8;
+    --cnt-wait-bg:rgba(240,184,74,.26); --cnt-wait-ink:#f7d68a;
+    --cnt-info-bg:rgba(125,211,252,.24); --cnt-info-ink:#bde6fd;
+    --dot:rgba(248,244,231,.07);
+    --cursor:rgba(248,244,231,.48); --cursor-hover:rgba(62,207,122,.85);
+    --urgent-bg:rgba(255,122,92,.10);
+    /* Right panel = lifted deep pine #1e3023, a step lighter than before */
+    --art-grad:#1e3023;
+    --art-ink:#f8f4e7; --art-soft:#e9e4d0; --art-dim:#f8f4e7; --art-mute:#b4b9a4;
+    --art-dot:rgba(248,244,231,.055);
+    --art-accent:#3ecf7a; --art-edge:rgba(248,244,231,.14);
+    --art-cursor:rgba(248,244,231,.48); --art-cursor-hover:rgba(62,207,122,.85);
+  }
+  html{background:#fdfcf7}
+  html[data-theme="dark"]{background:#040a06}
+  ::selection{background:var(--green); color:#fdfcf7}
+  [data-theme="dark"] ::selection{color:#0a0f0a}
+  /* Smooth colour cross-fade while the theme flips */
+  html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after{
+    transition:background-color .45s ease, color .45s ease, border-color .45s ease, box-shadow .45s ease, outline-color .45s ease !important;
+  }
+  /* Cursor trailer: a thin square outline that eases after the pointer, like the reference */
+  .cursor-square{
+    position:fixed; top:0; left:0; width:38px; height:38px; margin:-19px 0 0 -19px;
+    border:1.5px solid var(--cursor); border-radius:0; background:transparent;
+    pointer-events:none; z-index:9999; opacity:0; will-change:transform;
+    transition:background-color .07s ease, border-color .07s ease;
+  }
+  .cursor-square.on{border-color:var(--cursor-hover)}
+  .cursor-square.pressed{background:var(--green); border-color:var(--green); border-width:2px}
+  /* Cursor over the right panel uses the panel's own palette so it stays visible there */
+  .cursor-square.over-art{border-color:var(--art-cursor)}
+  .cursor-square.over-art.on{border-color:var(--art-cursor-hover)}
+  .cursor-square.over-art.pressed{background:var(--art-accent); border-color:var(--art-accent)}
+  @media (pointer:coarse){.cursor-square{display:none}}
+  body{
+    font-family:"Inter",system-ui,sans-serif; color:var(--ink); min-height:100vh;
+    background:var(--paper); -webkit-font-smoothing:antialiased;
+    display:flex; flex-direction:column;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px clamp(18px,4vw,44px); border-bottom:1.5px solid var(--hair);
+  }
+  .brand{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); cursor:pointer}
+  .brand svg{width:30px;height:30px;display:block}
+  .brand b{font-size:20px; font-weight:900; letter-spacing:-.03em}
+  .brand b i{font-style:normal; color:var(--red)}
+  .theme-btn{
+    display:inline-flex; align-items:center; gap:8px; height:38px; padding:0 14px;
+    border:1.5px solid var(--hair); border-radius:999px; background:transparent; color:var(--soft);
+    font:700 11.5px "Inter",sans-serif; letter-spacing:.07em; text-transform:uppercase; cursor:pointer;
+  }
+  .theme-btn:hover{border-color:var(--line); color:var(--ink)}
+  .theme-btn:focus-visible,.btn:focus-visible,.seat:focus-visible,.link-btn:focus-visible{outline:3px solid var(--green); outline-offset:2px; box-shadow:0 0 0 6px var(--focus-ring)}
+  /* Theme icon — two inline SVGs in the markup, shown/hidden purely by [data-theme] on <html>.
+     No JS innerHTML swap, no currentColor: each icon carries its own explicit hex stroke
+     (moon #10160f on light pill, sun #f8f4e7 on dark pill) so it can never match the pill
+     background, be stripped by an innerHTML rewrite, or vanish after toggling. */
+  .theme-btn svg{width:16px;height:16px;min-width:16px;min-height:16px;flex:none;display:block;overflow:visible;opacity:1;visibility:visible}
+  .theme-btn svg path,.theme-btn svg circle{fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  html[data-theme="light"] .theme-btn .icon-sun{display:none !important}
+  html[data-theme="light"] .theme-btn .icon-moon{display:block !important}
+  html[data-theme="dark"] .theme-btn .icon-moon{display:none !important}
+  html[data-theme="dark"] .theme-btn .icon-sun{display:block !important}
+  .layout{flex:1; display:grid; grid-template-columns:1.05fr .95fr; min-height:0}
+  .form-side{
+    display:flex; align-items:center; justify-content:center;
+    padding:40px clamp(20px,5vw,64px) 56px;
+    background-color:var(--paper); color:var(--ink);
+    background-image:radial-gradient(var(--dot) 1px, transparent 1px);
+    background-size:26px 26px;
+  }
+  .form-wrap{width:min(400px,100%)}
+  .kicker{font:700 11px "JetBrains Mono",monospace; letter-spacing:.16em; text-transform:uppercase; color:var(--green); margin:0 0 14px}
+  h1{font-size:clamp(34px,4.5vw,46px); line-height:.98; letter-spacing:-.035em; font-weight:900; margin:0 0 12px}
+  .sub{font-size:15px; line-height:1.55; color:var(--soft); font-weight:500; margin:0 0 30px}
+  .btn{
+    display:flex; align-items:center; justify-content:center; gap:10px; width:100%;
+    min-height:50px; padding:12px 18px; cursor:pointer;
+    font:800 13.5px "Inter",sans-serif; letter-spacing:.03em;
+    border:2px solid var(--line); background:transparent; color:var(--ink);
+    transition:transform .12s ease, box-shadow .12s ease, opacity .15s ease;
+  }
+  .btn:active{transform:translate(2px,2px)}
+  .btn-google{background:var(--google-bg); border-color:var(--google-border); box-shadow:4px 4px 0 var(--line)}
+  .btn-google:hover{border-color:var(--line)}
+  .btn-google:active{box-shadow:1px 1px 0 var(--line)}
+  .btn-primary{background:var(--btn-bg); color:var(--btn-ink); box-shadow:4px 4px 0 var(--line); text-transform:uppercase; letter-spacing:.05em}
+  .btn-primary:hover{opacity:.93}
+  .btn-primary:active{box-shadow:1px 1px 0 var(--line)}
+  .glogo{width:19px;height:19px;flex:none}
+  .divider{display:flex; align-items:center; gap:12px; margin:20px 0; font:700 10.5px "JetBrains Mono",monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--faint)}
+  .divider::before,.divider::after{content:""; flex:1; height:1px; background:var(--hair)}
+  label.flabel{display:block; font:700 10.5px "JetBrains Mono",monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin:0 0 7px}
+  .field input{
+    width:100%; background:var(--field-bg); border:1.5px solid var(--field-border); border-radius:0;
+    padding:12px 13px; color:var(--ink); font:500 15px "Inter",sans-serif; outline:none;
+  }
+  .field input::placeholder{color:var(--faint)}
+  .field input:hover{border-color:var(--line)}
+  .field input:focus{border-color:var(--green); box-shadow:0 0 0 3px var(--focus-ring)}
+  .error{display:none; font-size:13px; font-weight:700; line-height:1.45; color:var(--urgent); background:var(--urgent-bg); border:2px solid var(--urgent); padding:9px 12px; margin-top:12px}
+  .error.show{display:block}
+  .mt{margin-top:14px}
+  .fine{font-size:12.5px; color:var(--faint); line-height:1.5; margin:16px 0 0; font-weight:500}
+  .acct{display:flex; align-items:center; gap:10px; border:1.5px solid var(--field-border); padding:10px 12px; margin-bottom:20px}
+  .acct .av{width:32px;height:32px;border-radius:99px;flex:none;display:grid;place-items:center;font:800 12px "Inter",sans-serif;background:var(--paper2);border:1.5px solid var(--line)}
+  .acct .who{flex:1;min-width:0;line-height:1.3}
+  .acct .who b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .acct .who span{display:block;font-size:11.5px;color:var(--faint);font-weight:600}
+  .link-btn{background:none;border:0;cursor:pointer;padding:6px 2px;min-height:2rem;font:700 12.5px "Inter",sans-serif;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+  .seats{display:flex; flex-direction:column; gap:8px; margin-bottom:20px}
+  .seat{
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left; cursor:pointer;
+    background:transparent; color:var(--ink); border:2px solid var(--hair); border-radius:0;
+    padding:11px 14px; font:700 14.5px "Inter",sans-serif; min-height:3rem;
+  }
+  .seat:hover{border-color:var(--line)}
+  .seat .dot{width:9px;height:9px;border-radius:99px;flex:none;border:2px solid var(--hair)}
+  .seat.sel{border-color:var(--line)}
+  .seat.sel .dot{background:var(--green); border-color:var(--green)}
+  .seat .hint{margin-left:auto; font:600 11.5px "Inter",sans-serif; color:var(--faint); text-align:right}
+  .art-side{
+    background:var(--art-grad); color:var(--art-ink); position:relative; overflow:hidden;
+    display:flex; flex-direction:column; justify-content:space-between;
+    padding:clamp(28px,4vw,52px); min-height:420px;
+    border-left:1.5px solid var(--art-edge);
+  }
+  .art-side::before{
+    content:""; position:absolute; inset:0;
+    background:radial-gradient(var(--art-dot) 1px, transparent 1px);
+    background-size:26px 26px; pointer-events:none;
+  }
+  .art-top{position:relative; font:700 11px "JetBrains Mono",monospace; letter-spacing:.16em; text-transform:uppercase; color:var(--art-mute)}
+  .art-intro{position:relative; max-width:34rem; margin:auto 0; padding:40px 0}
+  .art-rule{width:30px; height:3px; background:var(--art-accent); margin-bottom:22px}
+  .art-headline{font-size:clamp(27px,3.1vw,40px); line-height:1.06; letter-spacing:-.03em; font-weight:900; margin:0 0 22px; color:var(--art-ink)}
+  .art-headline .dim{color:var(--art-dim)}
+  .art-headline .cut{color:var(--art-accent)}
+  .art-line{font-size:14.5px; line-height:1.6; font-weight:500; color:var(--art-soft); margin:0; max-width:30rem}
+  .art-line + .art-line{margin-top:13px}
+  .art-bot{position:relative; display:flex; justify-content:flex-end; gap:12px; flex-wrap:wrap; font:700 10.5px "JetBrains Mono",monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--art-mute)}
+  [hidden]{display:none !important}
+  .done-mark{width:52px;height:52px;border:2.5px solid var(--line); display:grid; place-items:center; margin-bottom:20px}
+  .done-mark svg{width:24px;height:24px}
+  .done-mark svg *{stroke:var(--good); fill:none; stroke-width:3; stroke-linecap:round; stroke-linejoin:round}
+  /* ===== Console (prototype, synthetic demo data, in-memory only) ===== */
+  .console{flex:1;background-color:var(--paper);color:var(--ink);background-image:radial-gradient(var(--dot) 1px, transparent 1px);background-size:26px 26px}
+  .console-in{max-width:1060px;margin:0 auto;padding:26px clamp(16px,4vw,40px) 64px}
+  .c-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .c-top h1{font-size:clamp(28px,4vw,38px)}
+  .role-pill{display:inline-flex;align-items:center;gap:7px;border:2px solid var(--line);padding:6px 12px;font:800 12px "Inter",sans-serif;letter-spacing:.04em;text-transform:uppercase}
+  .role-pill i{width:9px;height:9px;border-radius:99px;background:var(--green);flex:none}
+  .c-signout{margin-left:auto;background:none;border:1.5px solid var(--hair);color:var(--soft);padding:0 14px;min-height:2.5rem;font:700 12px "Inter",sans-serif;letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+  .c-signout:hover{border-color:var(--line);color:var(--ink)}
+  .c-nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 26px;border-bottom:1.5px solid var(--hair);padding-bottom:14px}
+  .c-tab{border:2px solid var(--hair);background:transparent;color:var(--ink);padding:9px 14px;min-height:2.75rem;font:800 13px "Inter",sans-serif;cursor:pointer}
+  .c-tab:hover{border-color:var(--line)}
+  .c-tab.sel{border-color:var(--line);background:var(--btn-bg);color:var(--btn-ink)}
+  .c-tab:focus-visible,.c-signout:focus-visible,.mini-btn:focus-visible,.step-btn:focus-visible{outline:3px solid var(--green);outline-offset:2px;box-shadow:0 0 0 6px var(--focus-ring)}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 22px}
+  .stat{border:2px solid var(--hair);padding:16px;background:var(--paper)}
+  .stat b{display:block;font-size:30px;font-weight:900;letter-spacing:-.03em;line-height:1}
+  .stat span{display:block;margin-top:7px;font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+  .stat .up{color:var(--good)} .stat .att{color:var(--warn)} .stat .urg{color:var(--urgent)}
+  .card{border:2px solid var(--hair);background:var(--paper);padding:20px;margin-bottom:16px}
+  .card h3{margin:0 0 8px;font-size:19px;font-weight:900;letter-spacing:-.02em}
+  .card p{margin:0 0 10px;font-size:14.5px;line-height:1.6;color:var(--soft);font-weight:500}
+  .card p:last-child{margin-bottom:0}
+  .tag{display:inline-block;font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;border:1.5px solid var(--hair);padding:3px 8px;margin:0 6px 6px 0;color:var(--soft)}
+  .tag.good{color:var(--good);border-color:var(--good)} .tag.warn{color:var(--warn);border-color:var(--warn)} .tag.urgent{color:var(--urgent);border-color:var(--urgent)} .tag.green{color:var(--green);border-color:var(--green)}
+  .stepper{display:flex;flex-wrap:wrap;gap:0;margin:18px 0 6px}
+  .step{flex:1;min-width:104px;text-align:center;padding:12px 6px;border:2px solid var(--hair);border-left:0;font:800 11.5px "Inter",sans-serif;letter-spacing:.03em;text-transform:uppercase;color:var(--faint);background:var(--paper)}
+  .step:first-child{border-left:2px solid var(--hair)}
+  .step.done{color:var(--good);border-color:var(--good)}
+  .step.now{color:var(--btn-ink);background:var(--btn-bg);border-color:var(--line)}
+  .step small{display:block;font:700 9.5px "JetBrains Mono",monospace;margin-top:4px;letter-spacing:.06em}
+  .step-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .step-btn{border:2px solid var(--line);background:var(--btn-bg);color:var(--btn-ink);padding:11px 18px;font:800 13px "Inter",sans-serif;cursor:pointer;box-shadow:3px 3px 0 var(--line)}
+  .step-btn.ghost{background:transparent;color:var(--ink);box-shadow:none}
+  .step-btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+  .rowline{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+  .rowline:last-child{border-bottom:0}
+  .rowline .grow{flex:1;min-width:180px}
+  .rowline b{font-size:15px}
+  .rowline .meta{font-size:12.5px;color:var(--faint);font-weight:600}
+  .ref{font:600 11px "JetBrains Mono",monospace;letter-spacing:.04em;color:var(--faint);white-space:nowrap}
+  .card .ref{margin-left:6px}
+  .mini-btn{border:1.5px solid var(--line);background:transparent;color:var(--ink);padding:7px 12px;min-height:2.25rem;font:800 12px "Inter",sans-serif;cursor:pointer}
+  .mini-btn:hover{background:var(--paper2)}
+  .mini-btn.done{border-color:var(--good);color:var(--good);cursor:default}
+  .hash{font:400 11px "JetBrains Mono",monospace;word-break:break-all;color:var(--faint);line-height:1.5}
+  .hash b{color:var(--soft)}
+  .c-field{width:100%;background:var(--field-bg);border:1.5px solid var(--field-border);color:var(--ink);padding:12px 13px;font:500 14.5px "Inter",sans-serif;outline:none;border-radius:0}
+  .c-field:focus{border-color:var(--green);box-shadow:0 0 0 3px var(--focus-ring)}
+  textarea.c-field{min-height:96px;resize:vertical;font-family:"Inter",sans-serif}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+  .notice{border:2px solid var(--good);color:var(--good);font-weight:700;font-size:13.5px;padding:10px 13px;margin-top:12px;display:none}
+  .notice.show{display:block}
+  .mailbox{border:2px solid var(--line);background:var(--google-bg);padding:16px;margin-top:6px;text-align:left}
+  .mailbox .m-sub{font-weight:900;font-size:15px;margin-bottom:4px}
+  .mailbox .m-body{font-size:13.5px;color:var(--soft);line-height:1.55;font-weight:500}
+  .mailbox .m-link{display:inline-block;margin-top:10px;font:800 13px "Inter",sans-serif;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+  @media (max-width:820px){
+    .layout{grid-template-columns:1fr}
+    .art-side{order:-1; min-height:0; padding:18px 20px; border-left:0; border-bottom:1.5px solid var(--art-edge)}
+    .art-intro{display:none}
+    .art-bot{display:none}
+    .form-side{padding-top:32px}
+  }
+  /* ===== CONSOLE SHELL — TailAdmin structure + Aurora glass tokens + LearnDesk-style homes.
+     Role-isolated: the sidebar shows only the signed-in seat's identity and
+     that seat's own section nav. There is no seat switcher inside the console —
+     the seat is chosen only at sign-in. Glass surfaces, and Ink & Signal
+     semantics — lime = good/done, amber = attention/waiting, rose =
+     urgent/blocked, sky = calm info/in-progress. Dean console built first. ===== */
+  :root{
+    --sky:#0369a1; --sky-border:rgba(3,105,161,.55);
+    --glass-bg:rgba(255,255,255,.58); --glass-bg-strong:rgba(255,255,255,.78);
+    --glass-border:rgba(16,22,15,.16); --glass-hi:rgba(255,255,255,.65);
+    --glass-shadow:0 18px 44px rgba(16,22,15,.10), 0 2px 8px rgba(16,22,15,.06);
+  }
+  [data-theme="dark"]{
+    --sky:#7dd3fc; --sky-border:rgba(125,211,252,.5);
+    --glass-bg:rgba(22,36,26,.55); --glass-bg-strong:rgba(30,47,35,.72);
+    --glass-border:rgba(248,244,231,.16); --glass-hi:rgba(248,244,231,.10);
+    --glass-shadow:0 18px 44px rgba(0,0,0,.34), 0 2px 8px rgba(0,0,0,.22);
+  }
+  .glass{
+    background:var(--glass-bg);
+    -webkit-backdrop-filter:blur(16px) saturate(1.25); backdrop-filter:blur(16px) saturate(1.25);
+    border:1.5px solid var(--glass-border);
+    box-shadow:var(--glass-shadow), inset 0 1px 0 var(--glass-hi);
+  }
+  .tag.sky{color:var(--sky);border-color:var(--sky-border)}
+  .shell{display:grid;grid-template-columns:280px minmax(0,1fr);gap:28px;align-items:start}
+  .shell-side{position:sticky;top:18px;padding:18px 16px;border-radius:18px}
+  .shell-kicker{font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:0 0 10px}
+  .shell-identity{
+    display:flex;align-items:center;gap:10px;margin-bottom:20px;
+    border:1.5px solid var(--glass-border);border-radius:12px;background:var(--glass-bg-strong);
+    box-shadow:inset 0 1px 0 var(--glass-hi);padding:11px 12px;
+  }
+  .shell-identity i{width:9px;height:9px;border-radius:99px;flex:none;background:var(--good)}
+  .shell-identity .who{min-width:0;line-height:1.3}
+  .shell-identity .who b{display:block;font-size:14px;font-weight:800}
+  .shell-identity .who span{display:block;font-size:11.5px;color:var(--faint);font-weight:600}
+  .shell-nav{display:flex;flex-direction:column;gap:6px}
+  .shell-nav .c-tab{
+    text-align:left;border-radius:12px;border-color:transparent;background:transparent;
+    display:flex;align-items:center;gap:9px;
+  }
+  .shell-nav .c-tab:hover{border-color:transparent;background:transparent}
+  .shell-nav .c-tab.sel{background:var(--btn-bg);color:var(--btn-ink);border-color:var(--line)}
+  .shell-nav .c-tab .cnt{margin-left:auto;flex:none;white-space:nowrap;color:var(--soft);font:600 12.5px "Inter",sans-serif;letter-spacing:0;line-height:1.2;text-align:right}
+  .shell-nav .c-tab.sel .cnt{color:var(--btn-ink)}
+  .shell-note{flex:none;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--hair);font-size:12px;line-height:1.55;color:var(--faint);font-weight:500}
+  .shell-main{min-width:0}
+  .shell-main .card,.shell-main .stat{border-radius:16px}
+  .shell-main .stat{background:var(--glass-bg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  .task-list{list-style:none;margin:0;padding:0}
+  .task-list li{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--hair);font-size:14.5px;font-weight:600;line-height:1.5}
+  .task-list li:last-child{border-bottom:0}
+  .task-list li::before{content:"";width:9px;height:9px;border-radius:99px;flex:none;margin-top:6px;background:var(--sky)}
+  .task-list li small{display:block;font-size:12.5px;color:var(--faint);font-weight:500}
+  .dept-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}
+  .mini-btn.sky{border-color:var(--sky-border);color:var(--sky)}
+  .mini-btn:disabled{opacity:.45;cursor:default}
+  select.c-field{appearance:auto}
+  .slot-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .mail-row{cursor:pointer}
+  .mail-row:hover{background:var(--paper2)}
+  .mail-row.sel{background:var(--paper2)}
+  .mail-row .unread-dot{width:9px;height:9px;border-radius:99px;background:var(--green);flex:none}
+  @media (max-width:900px){
+    .shell{grid-template-columns:1fr}
+    .shell-side{position:static}
+    .shell-nav{display:grid;grid-template-columns:1fr 1fr}
+    .shell-nav .c-tab .cnt{margin-left:auto}
+  }
+  @media (max-width:480px){
+    .shell-nav{grid-template-columns:1fr}
+  }
+  /* ===== Animation system — Framer-Motion-style springs/easing, vanilla CSS/JS =====
+     Easings: --ease-out = cubic-bezier(.22,.8,.3,1) for entrances (fast out, soft land),
+     --ease-spring = cubic-bezier(.34,1.4,.64,1) for press release / pop (slight overshoot).
+     All durations 150-450ms, subtle, no looping. Cursor scale itself is driven by a
+     JS velocity spring in the rAF loop (stiffness .16, damping .74) — not a CSS transition,
+     so it tracks hover continuously and springs back on release after the 170ms press hold. */
+  :root{--ease-out:cubic-bezier(.22,.8,.3,1);--ease-spring:cubic-bezier(.34,1.4,.64,1)}
+  /* -- Hover / press: every interactive element eases bg, border, shadow, transform 150-250ms -- */
+  .btn,.theme-btn,.seat,.c-tab,.mini-btn,.step-btn,.c-signout,.link-btn,.brand,.mailbox .m-link,.tag{
+    transition:background-color .2s var(--ease-out),border-color .2s var(--ease-out),box-shadow .2s var(--ease-out),color .18s var(--ease-out),transform .18s var(--ease-out),opacity .18s var(--ease-out)}
+  .btn-google:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--line)}
+  .btn-primary:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--line)}
+  .btn:active,.step-btn:active{transform:translate(2px,2px) scale(.985);transition-duration:.07s}
+  .btn-google:active,.btn-primary:active{box-shadow:1px 1px 0 var(--line)}
+  .theme-btn:hover{transform:translateY(-1px)}
+  .theme-btn:active,.c-signout:active,.link-btn:active{transform:scale(.96);transition-duration:.07s}
+  .seat:hover{transform:translateX(3px);background:var(--paper2)}
+  .seat:active{transform:translateX(3px) scale(.99);transition-duration:.07s}
+  .seat .dot{transition:background-color .2s var(--ease-out),border-color .2s var(--ease-out),transform .25s var(--ease-spring)}
+  .seat.sel .dot{transform:scale(1.25)}
+  .c-tab:hover,.mini-btn:hover{transform:translateY(-1px)}
+  .c-tab:active,.mini-btn:active,.c-tab.sel{transition-duration:.12s}
+  .c-tab:active,.mini-btn:not(.done):active{transform:translateY(0) scale(.97);transition-duration:.07s}
+  .step-btn:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--line)}
+  .step-btn.ghost:hover:not(:disabled){box-shadow:3px 3px 0 var(--line)}
+  .c-signout:hover{transform:translateY(-1px)}
+  .link-btn:hover{opacity:.75}
+  .field input,.c-field{transition:border-color .2s var(--ease-out),box-shadow .25s var(--ease-out),background-color .2s var(--ease-out)}
+  .field input:focus,.c-field:focus{transition-duration:.15s}
+  .card,.stat{transition:border-color .22s var(--ease-out),box-shadow .22s var(--ease-out),transform .22s var(--ease-out)}
+  .card:hover{border-color:var(--line)}
+  .sent-line{font-size:14px;font-weight:700;color:var(--good);margin:18px 0 0}
+  #resendBtn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .notice.show{animation:popIn .32s var(--ease-spring) both}
+  .error.show{animation:popIn .28s var(--ease-out) both}
+  /* -- Keyframes -- */
+  @keyframes riseIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes crossFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes slideIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes popIn{from{opacity:0;transform:scale(.97) translateY(4px)}to{opacity:1;transform:scale(1) translateY(0)}}
+  @keyframes stepPop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
+  /* -- Entrance: login form rises once, children stagger, then stop -- */
+  /* fill-mode backwards (not both) so the finished entrance never pins a transform over hover/press transforms */
+  .form-wrap>div:not([hidden]){animation:riseIn .5s var(--ease-out) backwards}
+  .form-wrap>div:not([hidden])>*{animation:riseIn .5s var(--ease-out) backwards}
+  .form-wrap>div:not([hidden])>*:nth-child(2){animation-delay:.05s}
+  .form-wrap>div:not([hidden])>*:nth-child(3){animation-delay:.1s}
+  .form-wrap>div:not([hidden])>*:nth-child(4){animation-delay:.15s}
+  .form-wrap>div:not([hidden])>*:nth-child(5){animation-delay:.2s}
+  .form-wrap>div:not([hidden])>*:nth-child(6){animation-delay:.25s}
+  .form-wrap>div:not([hidden])>*:nth-child(7){animation-delay:.3s}
+  .step-in{animation:riseIn .45s var(--ease-out) backwards}
+  /* -- Entrance: right panel — top fades, intro lines stagger one by one, bottom fades last -- */
+  .art-top{animation:fadeIn .5s var(--ease-out) both}
+  .art-intro>*{animation:riseIn .6s var(--ease-out) both}
+  .art-intro>*:nth-child(2){animation-delay:.1s}
+  .art-intro>*:nth-child(3){animation-delay:.2s}
+  .art-intro>*:nth-child(4){animation-delay:.3s}
+  .art-bot{animation:fadeIn .6s var(--ease-out) .35s both}
+  header{animation:fadeIn .4s var(--ease-out) both}
+  /* -- Console: entrance + view cross-fades -- */
+  .console:not([hidden]) .console-in>*{animation:riseIn .45s var(--ease-out) both}
+  .console:not([hidden]) .console-in>*:nth-child(2){animation-delay:.05s}
+  .console:not([hidden]) .console-in>*:nth-child(3){animation-delay:.08s}
+  .console:not([hidden]) .console-in>*:nth-child(4){animation-delay:.11s}
+  .console:not([hidden]) .console-in>*:nth-child(5){animation-delay:.14s}
+  .tab-in{animation:crossFade .3s var(--ease-out) both}
+  .tab-in .card,.tab-in .stat{animation:riseIn .38s var(--ease-out) both}
+  .tab-in .card:nth-child(2),.tab-in .stat:nth-child(2){animation-delay:.06s}
+  .tab-in .card:nth-child(3),.tab-in .stat:nth-child(3){animation-delay:.12s}
+  .tab-in .stat:nth-child(4){animation-delay:.18s}
+  /* -- Decisions: stage text cross-fades, active step pops with a spring -- */
+  .stage-in{animation:crossFade .32s var(--ease-out) both}
+  .step{transition:background-color .3s var(--ease-out),color .3s var(--ease-out),border-color .3s var(--ease-out),transform .3s var(--ease-spring)}
+  .step.now{animation:stepPop .35s var(--ease-spring) both}
+  /* -- Audit log: entries slide in from the left, staggered; newest gets the slide -- */
+  #auditList .rowline{animation:slideIn .38s var(--ease-out) both}
+  #auditList .rowline:nth-child(2){animation-delay:.05s}
+  #auditList .rowline:nth-child(3){animation-delay:.1s}
+  #auditList .rowline:nth-child(4){animation-delay:.15s}
+  #auditList .rowline:nth-child(5){animation-delay:.2s}
+  #auditList .rowline:nth-child(n+6){animation-delay:.25s}
+  #auditList .rowline.audit-new{animation:slideIn .45s var(--ease-spring) both;background:var(--paper2)}
+  /* -- Cursor: colour eases on hover/press; scale is JS-spring driven (no CSS transform transition) -- */
+  .cursor-square{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),border-width .12s var(--ease-out)}
+  /* ===== Suggestions 1 + 2 + 4: loading, honest error, trust line ===== */
+  .trust-line{margin:22px 0 0;padding-top:14px;border-top:1px solid var(--hair);font-size:12.5px;line-height:1.55;color:var(--faint);font-weight:600}
+  .spinner{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid var(--hair);border-top-color:var(--green);animation:spin .7s linear infinite}
+  .spinner.sm{width:15px;height:15px;border-width:2.5px;display:inline-block;vertical-align:-2px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes shimmer{from{background-position:-400px 0}to{background-position:400px 0}}
+  .skl{border:2px solid var(--hair);padding:16px;margin-top:18px}
+  .skl-bar{height:12px;background:var(--paper2);margin-bottom:10px}
+  .skl-bar.w40{width:40%}.skl-bar.w70{width:70%}.skl-bar.w55{width:55%}
+  .skl-row{display:flex;gap:10px;margin-top:14px}
+  .skl-box{flex:1;height:56px;background:var(--paper2)}
+  .skl-bar,.skl-box{background-image:linear-gradient(90deg,var(--paper2) 25%,var(--paper) 50%,var(--paper2) 75%);background-size:800px 100%;animation:shimmer 1.2s ease infinite}
+  .loading-row{display:flex;align-items:center;gap:12px;margin-top:6px}
+  .loading-row b{font-size:16px}
+  .btn[disabled]{opacity:.65;cursor:wait}
+  .demo-label{display:inline-block;font:700 10.5px "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--warn);border:1.5px dashed var(--warn);padding:5px 9px;margin-bottom:14px}
+  .error-mark{width:52px;height:52px;border:2.5px solid var(--urgent);display:grid;place-items:center;margin-bottom:20px;color:var(--urgent);font:900 24px "Inter",sans-serif}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none !important;animation:none !important}}
+  /* ===== FIT FIX — login fits 100dvh, no page scroll at desktop ===== */
+  html,body{height:100%;max-width:100%;overflow-x:hidden}
+  body{height:100dvh;max-height:100dvh;overflow:hidden}
+  button,input{min-height:2.5rem}
+  img,svg{max-width:100%}
+  header{flex:0 0 auto;padding:10px clamp(16px,3vw,32px)}
+  .brand svg{width:26px;height:26px}
+  .brand b{font-size:18px}
+  .theme-btn{height:34px;min-height:34px;padding:0 12px}
+  .layout{flex:1 1 auto;min-height:0;overflow:hidden;width:100%;max-width:100%}
+  .form-side{padding:16px clamp(16px,3.5vw,40px) 18px;min-height:0;height:100%;overflow:hidden}
+  .form-wrap{width:min(380px,100%);max-width:100%;max-height:100%;display:flex;flex-direction:column;justify-content:center}
+  .form-wrap h1{font-size:clamp(26px,2.8vw,32px);line-height:1;margin:0 0 8px}
+  .kicker{margin:0 0 8px;font-size:10px}
+  .sub{font-size:13.5px;line-height:1.45;margin:0 0 16px}
+  .btn{min-height:42px;padding:9px 14px;font-size:12.5px}
+  .btn-google,.btn-primary{box-shadow:3px 3px 0 var(--line)}
+  .divider{margin:12px 0}
+  label.flabel{margin:0 0 5px}
+  .field input{padding:9px 11px;font-size:14px;min-height:40px}
+  .fine{font-size:11.5px;line-height:1.4;margin:10px 0 0}
+  .trust-line{margin:12px 0 0;padding-top:10px;font-size:11.5px;line-height:1.4}
+  .mt{margin-top:10px}
+  .acct{padding:8px 10px;margin-bottom:12px}
+  .acct .av{width:28px;height:28px}
+  .seats{gap:6px;margin-bottom:12px}
+  .seat{padding:8px 11px;font-size:13.5px;min-height:2.4rem}
+  .art-side{padding:clamp(16px,2.5vw,28px);min-height:0;height:100%;overflow:hidden}
+  .art-intro{padding:12px 0;max-width:32rem}
+  .art-rule{margin-bottom:12px;width:24px;height:2px}
+  .art-headline{font-size:clamp(21px,2.3vw,28px);line-height:1.08;margin:0 0 12px}
+  .art-line{font-size:13px;line-height:1.5}
+  .art-line + .art-line{margin-top:8px}
+  .art-top{font-size:10px}
+  .art-bot{font-size:10px}
+  .done-mark,.error-mark{width:40px;height:40px;margin-bottom:12px}
+  .skl{padding:12px;margin-top:12px}
+  .skl-box{height:40px}
+  .console{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;max-width:100%;width:100%}
+  .console-in{padding:18px clamp(14px,3vw,32px) 32px;max-width:1020px}
+  @media (max-width:1100px){
+    .form-side{padding:14px 20px}
+    .art-side{padding:20px}
+    .art-headline{font-size:clamp(20px,2.2vw,25px)}
+    .form-wrap h1{font-size:28px}
+  }
+  @media (max-height:780px) and (min-width:821px){
+    header{padding:8px 20px}
+    .form-side{padding:10px 28px}
+    .form-wrap h1{font-size:26px;margin-bottom:6px}
+    .sub{font-size:13px;margin-bottom:12px}
+    .btn{min-height:38px;padding:7px 12px}
+    .divider{margin:8px 0}
+    .art-headline{font-size:22px;margin-bottom:8px}
+    .art-line{font-size:12.5px}
+    .trust-line{margin-top:8px;padding-top:8px}
+    .seat{padding:6px 10px;min-height:2.2rem}
+    .seats{margin-bottom:8px}
+  }
+  @media (max-width:820px){
+    body{height:auto;max-height:none;overflow-y:auto;overflow-x:hidden}
+    .layout{overflow:visible;height:auto;display:flex;flex-direction:column}
+    .form-side{height:auto;flex:0 0 auto;overflow:visible;padding:18px 16px 22px}
+    .form-wrap{max-height:none;width:100%}
+    .art-side{height:auto;flex:0 0 auto;min-height:0;padding:14px 16px;border-left:0}
+    .form-wrap h1{font-size:28px}
+    .art-headline{font-size:22px}
+  }
+  /* ===== LANDING SCALE MATCH — every size below is copied from the landing
+     redesign's own system (zerotape-landing-redesign) so the login and the
+     webpage read at one scale:
+       section heading  h2.big    : clamp(34px,5vw,68px) / 900 / lh 1.0 / ls -.015em
+       hero headline    h1.mega   : clamp(32px,12cqw,96px) / 900 / lh .98 / ls -.015em
+       primary button   .btn      : min-height 48px, padding 12px 22px, 800 15px, ls .04em, shadow 6px
+       body text        .agent p  : 15px / lh 1.55
+       kicker           .kicker   : JetBrains Mono 700 clamp(11px,1.4vw,13px), ls .14em
+       caption / tag    .sec-tag  : 12.5px, ls .16em, padding 7px 12px
+       top bar          .topbar   : height 68px, padding 0 clamp(16px,3vw,36px)
+       gutters          .wrap     : padding-inline clamp(16px,4vw,48px), max 1360px
+       selectable row   .scenario-tab : min-height 44px, padding 10px 14px, 13.5px
+       chip             .chip-out : padding 9px 16px, 14px
+       card             .stage-card : padding 22px 20px 24px, h3 21px/900
+       glyph box        .agent .glyph : 52px
+     The hero headline keeps the landing's exact clamp + container-relative
+     sizing (the landing sizes its hero against its column and auto-fits it);
+     here the panel is the container, and a dvh cap plays the auto-fit role
+     so the headline shrinks only as far as the 100dvh no-scroll fit needs —
+     at tall viewports it reaches the full landing size. ===== */
+  header{height:68px;padding:0 clamp(16px,3vw,36px)}
+  .brand svg{width:34px;height:34px}
+  .brand b{font-size:20px;letter-spacing:-.025em}
+  .theme-btn{height:42px;min-height:42px;padding:0 15px;font-size:12px;letter-spacing:.06em}
+  .layout{flex:1 1 auto;min-height:0}
+  .form-side{padding:24px clamp(16px,4vw,48px)}
+  .form-wrap{width:min(520px,100%)}
+  .kicker{font-size:clamp(11px,1.4vw,13px);letter-spacing:.14em;margin:0 0 22px}
+  h1,.form-wrap h1{font-size:clamp(34px,5vw,68px);line-height:1;letter-spacing:-.015em;font-weight:900;margin:0}
+  .sub{font-size:15px;line-height:1.55;margin:18px 0 26px}
+  .btn{min-height:48px;padding:12px 22px;font-size:15px;letter-spacing:.04em}
+  .btn-google,.btn-primary{box-shadow:6px 6px 0 var(--line)}
+  .divider{margin:16px 0;font-size:12.5px}
+  label.flabel{font-size:11.5px;margin:0 0 8px}
+  .field input{min-height:48px;padding:12px 14px;font-size:15px}
+  .mt{margin-top:16px}
+  .fine{font-size:12.5px;line-height:1.55;margin:16px 0 0}
+  .trust-line{margin:22px 0 0;padding-top:14px;font-size:12.5px;line-height:1.55}
+  .acct{padding:12px 14px;margin-bottom:18px}
+  .acct .av{width:32px;height:32px}
+  .seats{gap:10px;margin-bottom:20px}
+  .seat{min-height:44px;padding:10px 14px;font-size:14px}
+  .seat .hint{font-size:12px}
+  .art-side{container-type:inline-size;padding:clamp(24px,3vw,40px) clamp(16px,4vw,48px)}
+  .art-top{font-size:12.5px;letter-spacing:.16em}
+  .art-intro{max-width:100%}
+  .art-rule{width:30px;height:3px;margin-bottom:22px}
+  .art-headline{font-size:min(clamp(32px,12cqw,96px),8dvh);line-height:.98;letter-spacing:-.015em;font-weight:900;margin:0 0 20px}
+  .art-line{font-size:15px;line-height:1.55}
+  .art-line + .art-line{margin-top:14px}
+  .art-bot{font-size:12.5px;letter-spacing:.14em}
+  .done-mark,.error-mark{width:52px;height:52px;margin-bottom:20px}
+  .skl{padding:16px;margin-top:18px}
+  .skl-box{height:52px}
+  .console-in{max-width:1360px;padding:26px clamp(16px,4vw,48px) 64px}
+  .card{padding:22px 20px 24px}
+  .card h3{font-size:21px}
+  .card p{font-size:15px;line-height:1.55}
+  .stat{padding:20px}
+  .c-tab{min-height:44px;padding:10px 14px;font-size:13.5px}
+  .step-btn{min-height:48px;padding:12px 22px;font-size:15px}
+  .mini-btn{min-height:38px;padding:9px 16px;font-size:14px}
+  .c-field{min-height:48px;padding:12px 14px;font-size:15px}
+  .c-signout{min-height:42px;padding:0 18px;font-size:12.5px;letter-spacing:.07em}
+  .tag{font-size:11.5px;padding:4px 9px}
+  .role-pill{font-size:12.5px;padding:7px 12px}
+  .mailbox .m-sub{font-size:15px}
+  .mailbox .m-body{font-size:15px;line-height:1.55}
+  @media (max-height:860px) and (min-width:821px){
+    header{height:60px}
+    .form-side{padding:14px clamp(16px,4vw,48px)}
+    .kicker{margin-bottom:14px}
+    .sub{margin:12px 0 18px}
+    .divider{margin:12px 0}
+    .seats{gap:8px;margin-bottom:14px}
+    .seat{min-height:40px;padding:8px 14px}
+    .trust-line{margin-top:14px;padding-top:10px}
+    .art-side{padding:20px clamp(16px,4vw,48px)}
+    .art-rule{margin-bottom:14px}
+    .art-headline{margin-bottom:14px}
+  }
+  @media (max-width:820px){
+    .form-side{padding:18px 16px 22px}
+    .form-wrap{width:100%}
+    .art-side{padding:14px 16px}
+  }
+  @media (max-width:560px){
+    header{height:60px;padding:0 14px}
+    .brand svg{width:30px;height:30px}
+    .brand b{font-size:18px}
+    .theme-btn{height:38px;min-height:38px;padding:0 12px}
+  }
+  /* ===== NIGHT POLISH — dark theme only. Light is untouched.
+     Left is darker still: near-black deep green gradient
+     (#08170e → #060f08 → #040a06 → #030805), still a hint of green,
+     keeping the soft radial green glow behind the form and the clear dot
+     grid. Right is a bit lighter: lifted deep pine gradient
+     (#223a29 → #1e3023 → #1a2c20), keeping the glow pooled behind the
+     headline and the top/intro/footer rhythm with hairline anchors so
+     nothing looks stranded. Green stays a small accent throughout.
+     Every size still honours the landing scale + the 100dvh fit: the
+     headline keeps its dvh cap. ===== */
+  html[data-theme="dark"] header{
+    background:linear-gradient(90deg,#040a06 0%,#08170e 52%,#1e3023 100%);
+    border-bottom-color:rgba(248,244,231,.16);
+  }
+  html[data-theme="dark"] .form-side{
+    position:relative; isolation:isolate;
+    padding:32px clamp(24px,4.5vw,56px);
+    background-color:#040a06;
+    background-image:
+      radial-gradient(760px 560px at 26% 36%, rgba(62,207,122,.12), rgba(62,207,122,.04) 44%, rgba(62,207,122,0) 70%),
+      radial-gradient(560px 420px at 88% 92%, rgba(62,207,122,.05), rgba(62,207,122,0) 68%),
+      radial-gradient(rgba(248,244,231,.14) 1.15px, transparent 1.35px),
+      linear-gradient(168deg,#08170e 0%,#060f08 32%,#040a06 62%,#030805 100%);
+    background-size:auto,auto,24px 24px,auto;
+    box-shadow:inset -1px 0 0 rgba(248,244,231,.06), inset 0 1px 0 rgba(248,244,231,.05);
+  }
+  html[data-theme="dark"] .form-wrap{position:relative; z-index:1}
+  html[data-theme="dark"] .kicker{color:#55dd8d; margin-bottom:16px}
+  html[data-theme="dark"] .form-wrap h1{
+    font-size:clamp(42px,5.4vw,74px); line-height:.96; letter-spacing:-.032em;
+    text-shadow:0 0 46px rgba(62,207,122,.16);
+  }
+  html[data-theme="dark"] .sub{margin:14px 0 24px; max-width:44ch; color:#e6e0cb}
+  html[data-theme="dark"] .btn-google{
+    background:#1a2a1e; border-color:rgba(248,244,231,.88); color:#f8f4e7;
+    box-shadow:6px 6px 0 rgba(4,8,5,.62), 0 14px 34px rgba(0,0,0,.22);
+  }
+  html[data-theme="dark"] .btn-google:hover{
+    background:#213525; border-color:#f8f4e7;
+    box-shadow:7px 7px 0 rgba(4,8,5,.62), 0 16px 38px rgba(0,0,0,.26), 0 0 0 1px rgba(62,207,122,.14), 0 10px 30px rgba(62,207,122,.10);
+  }
+  html[data-theme="dark"] .btn-google:active{box-shadow:1px 1px 0 rgba(4,8,5,.62)}
+  html[data-theme="dark"] .btn-primary{
+    box-shadow:6px 6px 0 rgba(4,8,5,.62), 0 14px 34px rgba(0,0,0,.20);
+  }
+  html[data-theme="dark"] .btn-primary:hover{
+    box-shadow:7px 7px 0 rgba(4,8,5,.62), 0 10px 30px rgba(62,207,122,.10);
+  }
+  html[data-theme="dark"] .btn-primary:active{box-shadow:1px 1px 0 rgba(4,8,5,.62)}
+  html[data-theme="dark"] .divider{color:#c9cdb6; margin:18px 0}
+  html[data-theme="dark"] .divider::before, html[data-theme="dark"] .divider::after{background:rgba(248,244,231,.30)}
+  html[data-theme="dark"] label.flabel{color:#c9cdb6}
+  html[data-theme="dark"] .field input{
+    background:#0b120c; border-color:rgba(248,244,231,.62);
+    box-shadow:inset 0 1px 0 rgba(248,244,231,.05), 0 10px 26px rgba(0,0,0,.16);
+  }
+  html[data-theme="dark"] .field input::placeholder{color:#9aa18d}
+  html[data-theme="dark"] .field input:hover{border-color:rgba(248,244,231,.95); background:#0e1810}
+  html[data-theme="dark"] .field input:focus{
+    border-color:#3ecf7a; background:#0e1810;
+    box-shadow:0 0 0 3px rgba(62,207,122,.38), 0 0 26px rgba(62,207,122,.12);
+  }
+  html[data-theme="dark"] .fine{color:#bfc3ad}
+  html[data-theme="dark"] .trust-line{border-top-color:rgba(248,244,231,.26); color:#bfc3ad}
+  html[data-theme="dark"] .seat{
+    background:rgba(248,244,231,.025); border-color:rgba(248,244,231,.34);
+  }
+  html[data-theme="dark"] .seat:hover{background:#1e2f23; border-color:rgba(248,244,231,.85)}
+  html[data-theme="dark"] .seat.sel{border-color:#f8f4e7; background:#1e2f23; box-shadow:3px 3px 0 rgba(4,8,5,.55)}
+  /* Right panel — lifted deep pine, a step lighter, pooled glow, anchored rhythm */
+  html[data-theme="dark"] .art-side{
+    background:linear-gradient(165deg,#223a29 0%,#1e3023 48%,#1a2c20 100%);
+    border-left-color:rgba(62,207,122,.14);
+    padding:clamp(28px,3.4vw,44px) clamp(24px,4vw,52px);
+  }
+  html[data-theme="dark"] .art-side::before{
+    background-image:radial-gradient(rgba(248,244,231,.10) 1.1px, transparent 1.3px);
+    background-size:24px 24px; z-index:0;
+  }
+  html[data-theme="dark"] .art-side::after{
+    content:""; position:absolute; z-index:0; pointer-events:none;
+    width:min(620px,120%); height:min(620px,78%);
+    top:14%; left:46%; transform:translateX(-50%);
+    background:radial-gradient(circle at 50% 42%, rgba(62,207,122,.07), rgba(62,207,122,.02) 44%, rgba(62,207,122,0) 70%);
+    filter:blur(6px);
+  }
+  html[data-theme="dark"] .art-top{
+    z-index:1; color:#e2e5cf; padding-bottom:16px;
+    border-bottom:1px solid rgba(248,244,231,.18);
+  }
+  html[data-theme="dark"] .art-intro{z-index:1; padding:26px 0 20px; max-width:36rem}
+  html[data-theme="dark"] .art-rule{
+    width:44px; height:4px; margin-bottom:26px; background:#3ecf7a;
+    box-shadow:0 0 20px rgba(62,207,122,.55);
+  }
+  html[data-theme="dark"] .art-headline{
+    font-size:min(clamp(34px,12.2cqw,96px),7.9dvh);
+    line-height:.98; letter-spacing:-.015em; margin-bottom:20px;
+    text-shadow:0 2px 34px rgba(0,0,0,.35);
+  }
+  html[data-theme="dark"] .art-headline .cut{color:#4ade80; text-shadow:0 0 30px rgba(62,207,122,.38)}
+  html[data-theme="dark"] .art-line{font-size:15.5px; line-height:1.62; color:#e8e2cd; max-width:32rem}
+  html[data-theme="dark"] .art-line + .art-line{margin-top:15px; color:#c6cab4}
+  html[data-theme="dark"] .art-bot{
+    z-index:1; color:#d8dbc6; padding-top:16px;
+    border-top:1px solid rgba(248,244,231,.18);
+  }
+  @media (max-height:860px) and (min-width:821px){
+    html[data-theme="dark"] .form-side{padding:18px clamp(20px,4vw,48px)}
+    html[data-theme="dark"] .form-wrap h1{font-size:clamp(38px,5vw,64px)}
+    html[data-theme="dark"] .kicker{margin-bottom:12px}
+    html[data-theme="dark"] .sub{margin:10px 0 16px}
+    html[data-theme="dark"] .divider{margin:12px 0}
+    html[data-theme="dark"] .art-intro{padding:22px 0 18px}
+    html[data-theme="dark"] .art-rule{margin-bottom:16px}
+    html[data-theme="dark"] .art-headline{font-size:min(clamp(34px,12.5cqw,88px),8dvh); margin-bottom:14px}
+    html[data-theme="dark"] .art-side::after{top:8%; height:64%}
+  }
+  @media (max-width:820px){
+    html[data-theme="dark"] .form-side{padding:22px 18px 26px}
+    html[data-theme="dark"] .art-side{padding:16px 18px}
+    html[data-theme="dark"] .art-side::after{display:none}
+    html[data-theme="dark"] .art-top{padding-bottom:0; border-bottom:0}
+  }
+  /* ===== DAY POLISH — light theme only. Mirrors NIGHT POLISH above
+     rule-for-rule so Day and Night are the same panel in different
+     colours, not a rich panel in dark and a flat one in light.
+     Left stays paper #fdfcf7 (header gradient starts there); the
+     right panel gets the same structure as dark: a sage gradient
+     (#dbe4d2 → #c8d6bd → #b8c9a8, the 165deg counterpart of dark's
+     #223a29 → #1e3023 → #1a2c20), the same pooled glow behind the
+     hero headline (a soft paper-white pool instead of dark's green
+     pool), the same 24px dot grid, the same hairline-anchored
+     top/footer rhythm, the same hero size, line-break behaviour
+     and spacing. Green stays a small accent throughout. ===== */
+  html[data-theme="light"] header{
+    background:linear-gradient(90deg,#fdfcf7 0%,#fdfcf7 52%,#dbe4d2 100%);
+    border-bottom-color:rgba(16,22,15,.16);
+  }
+  html[data-theme="light"] .art-side{
+    background:linear-gradient(165deg,#dbe4d2 0%,#c8d6bd 48%,#b8c9a8 100%);
+    border-left-color:rgba(10,122,62,.18);
+    padding:clamp(28px,3.4vw,44px) clamp(24px,4vw,52px);
+  }
+  html[data-theme="light"] .art-side::before{
+    background-image:radial-gradient(rgba(16,22,15,.10) 1.1px, transparent 1.3px);
+    background-size:24px 24px; z-index:0;
+  }
+  html[data-theme="light"] .art-side::after{
+    content:""; position:absolute; z-index:0; pointer-events:none;
+    width:min(620px,120%); height:min(620px,78%);
+    top:14%; left:46%; transform:translateX(-50%);
+    background:radial-gradient(circle at 50% 42%, rgba(253,252,247,.65), rgba(253,252,247,.22) 44%, rgba(253,252,247,0) 70%);
+    filter:blur(6px);
+  }
+  html[data-theme="light"] .art-top{
+    z-index:1; color:#4f594f; padding-bottom:16px;
+    border-bottom:1px solid rgba(16,22,15,.18);
+  }
+  html[data-theme="light"] .art-intro{z-index:1; padding:26px 0 20px; max-width:36rem}
+  html[data-theme="light"] .art-rule{
+    width:44px; height:4px; margin-bottom:26px; background:#0a7a3e;
+    box-shadow:0 0 20px rgba(10,122,62,.35);
+  }
+  html[data-theme="light"] .art-headline{
+    font-size:min(clamp(34px,12.2cqw,96px),7.9dvh);
+    line-height:.98; letter-spacing:-.015em; margin-bottom:20px;
+    text-shadow:0 1px 30px rgba(253,252,247,.40);
+  }
+  html[data-theme="light"] .art-headline .cut{color:#0a7a3e; text-shadow:0 0 30px rgba(10,122,62,.25)}
+  html[data-theme="light"] .art-line{font-size:15.5px; line-height:1.62; color:#333d33; max-width:32rem}
+  html[data-theme="light"] .art-line + .art-line{margin-top:15px; color:#4f594f}
+  html[data-theme="light"] .art-bot{
+    z-index:1; color:#4f594f; padding-top:16px;
+    border-top:1px solid rgba(16,22,15,.18);
+  }
+  @media (max-height:860px) and (min-width:821px){
+    html[data-theme="light"] .art-intro{padding:22px 0 18px}
+    html[data-theme="light"] .art-rule{margin-bottom:16px}
+    html[data-theme="light"] .art-headline{font-size:min(clamp(34px,12.5cqw,88px),8dvh); margin-bottom:14px}
+    html[data-theme="light"] .art-side::after{top:8%; height:64%}
+  }
+  @media (max-width:820px){
+    html[data-theme="light"] .art-side{padding:16px 18px}
+    html[data-theme="light"] .art-side::after{display:none}
+    html[data-theme="light"] .art-top{padding-bottom:0; border-bottom:0}
+  }
+  /* ===== LANDING ALIGNMENT — the login speaks the webpage's own system,
+     so landing -> login reads as one continuous site:
+       fonts   : Fraunces (display) / Inter (UI + body) / JetBrains Mono
+                 (kickers, labels, tags) — the landing's exact trio, loaded
+                 by the same Google Fonts link the landing uses.
+       top bar : 68px tall, gutters clamp(16px,4vw,48px), same 34px brand
+                 mark and wordmark weight as the landing's top bar.
+       scale   : headings, buttons (48px), rows (44px) and body (15px/1.55)
+                 already carry the landing scale from the block above;
+                 this block only puts the display face on the headings.
+       theme   : unchanged — the pre-paint script in <head> restores the
+                 saved choice from the same 'zerotape-theme' localStorage
+                 key before first paint, so a Night landing opens a Night
+                 login with no flash of Day (and vice versa). ===== */
+  body{font-family:"Inter",system-ui,sans-serif}
+  h1,.form-wrap h1,.art-headline,.card h3,.mailbox .m-sub{
+    font-family:"Fraunces","Inter",serif; font-weight:700; letter-spacing:-.01em;
+  }
+  .art-headline{letter-spacing:-.015em}
+  header{height:68px; padding:0 clamp(16px,4vw,48px)}
+  .brand svg{width:34px; height:34px}
+  .brand b{font-family:"Inter",sans-serif; font-weight:900; letter-spacing:-.025em}
+  @media (max-width:560px){
+    header{height:60px; padding:0 14px}
+    .brand svg{width:30px; height:30px}
+  }
+  /* ===== BRAND — the brand is the webpage's own live brand (SVG mark +
+     "ZeroTape." wordmark + tagline), defined with the top bar near the
+     end of this stylesheet using the landing's exact measurements.
+     No image, no pill, no box, in either theme. ===== */
+  .brand:focus-visible{outline:3px solid var(--green); outline-offset:3px; box-shadow:0 0 0 6px var(--focus-ring)}
+  /* ===== HERO UNIFIED — Day is the reference, Night matches it exactly.
+     The light screenshot the user sent is the correct right panel: hero
+     over five lines ("Universities don't fail / students on purpose. /
+     They fail them with / paperwork. ZeroTape / cuts it to zero tape."),
+     at that size, with that top-line and footer rhythm. The headline is
+     set on those five lines in the markup (.hl = one block per line),
+     and every size / spacing value for the panel is pinned ONCE here
+     for both themes with identical values — the per-theme polish blocks
+     above now only carry colours (gradients, glows, hairline colours,
+     text colours, the green "zero tape."). Nothing in this block sets a
+     colour, so Night can only differ from Day in colour, never in size,
+     line breaks, spacing or rhythm. The short-viewport variant below
+     is likewise one shared rule for both themes. ===== */
+  .art-headline .hl{display:block}
+  html[data-theme="dark"] .art-side, html[data-theme="light"] .art-side{
+    padding:clamp(28px,3.4vw,44px) clamp(20px,2.8vw,40px);
+  }
+  html[data-theme="dark"] .art-top, html[data-theme="light"] .art-top{
+    font-size:12.5px; letter-spacing:.16em; padding-bottom:16px;
+  }
+  html[data-theme="dark"] .art-intro, html[data-theme="light"] .art-intro{
+    padding:26px 0 20px; max-width:none;
+  }
+  html[data-theme="dark"] .art-rule, html[data-theme="light"] .art-rule{
+    width:44px; height:4px; margin-bottom:26px;
+  }
+  /* Size is tied to the measure so each set line fits on ONE line:
+     the widest line, "paperwork. ZeroTape", measures ≈9.5× the font
+     size in the display serif, so the size is capped at ≈8.8% of the
+     panel width (≈1/10 of the text measure) — the same proportion
+     the reference shows (85px hero on its ≈808px measure). */
+  html[data-theme="dark"] .art-headline, html[data-theme="light"] .art-headline{
+    font-size:min(clamp(30px,8.8cqw,92px),9dvh);
+    line-height:.98; letter-spacing:-.015em; margin:0 0 20px;
+  }
+  html[data-theme="dark"] .art-line, html[data-theme="light"] .art-line{
+    font-size:15.5px; line-height:1.62; max-width:32rem;
+  }
+  html[data-theme="dark"] .art-line + .art-line, html[data-theme="light"] .art-line + .art-line{margin-top:15px}
+  html[data-theme="dark"] .art-bot, html[data-theme="light"] .art-bot{
+    font-size:12.5px; letter-spacing:.14em; padding-top:16px;
+  }
+  @media (max-height:860px) and (min-width:821px){
+    html[data-theme="dark"] .art-intro, html[data-theme="light"] .art-intro{padding:22px 0 18px}
+    html[data-theme="dark"] .art-rule, html[data-theme="light"] .art-rule{margin-bottom:16px}
+    html[data-theme="dark"] .art-headline, html[data-theme="light"] .art-headline{
+      font-size:min(clamp(30px,8.8cqw,92px),9dvh); margin-bottom:14px;
+    }
+  }
+  @media (max-width:820px){
+    html[data-theme="dark"] .art-side, html[data-theme="light"] .art-side{padding:16px 18px}
+    html[data-theme="dark"] .art-top, html[data-theme="light"] .art-top{padding-bottom:0}
+  }
+  /* ===== PLAIN WORDS — statuses and the signed-in seat read in normal
+     case, the way a person would say them, not as codes. ===== */
+  .step{text-transform:none; letter-spacing:.01em}
+  .tag{text-transform:none; letter-spacing:.02em}
+  .role-pill{text-transform:none; letter-spacing:.02em}
+  /* ===== TOP BAR = LANDING TOP BAR — copied from the landing
+     (zerotape-landing-redesign) header.topbar so landing -> login is
+     seamless: 68px tall, padding 0 clamp(16px,3vw,36px), background
+     color-mix(in srgb, paper 80%, transparent) with blur(18px)
+     saturate(1.5), and a 1px hairline bottom border. The landing's
+     --paper is #fbf9f1 in Day and #0a0f0a in Night; its --hairline is
+     rgba(13,18,13,.18) in Day and rgba(246,244,233,.22) in Night.
+     This block sits last so it wins over the per-theme header
+     gradients in the polish blocks above. ===== */
+  header{
+    height:68px; padding:0 clamp(16px,3vw,36px); gap:16px;
+    display:flex; align-items:center; justify-content:space-between;
+    -webkit-backdrop-filter:blur(18px) saturate(1.5); backdrop-filter:blur(18px) saturate(1.5);
+    transition:background .3s ease, box-shadow .3s ease, border-color .3s ease;
+  }
+  html[data-theme="light"] header{
+    background:color-mix(in srgb, #fbf9f1 80%, transparent);
+    border-bottom:1px solid rgba(13,18,13,.18);
+  }
+  html[data-theme="dark"] header{
+    background:color-mix(in srgb, #0a0f0a 80%, transparent);
+    border-bottom:1px solid rgba(246,244,233,.22);
+  }
+  /* Brand: the webpage's brand, copied exactly from the landing —
+     same live markup (.brand-mark + .brand-name + .brand-tag), same
+     sizes and spacing: mark box 38px with a 34px SVG, name Archivo
+     900 20px / -.025em with the red dot, tag Space Mono 700 9.5px /
+     .16em behind a 1px divider (padding-left 11px, margin-left 1px,
+     max-width 104px), brand gap 11px. Colours are the landing's own
+     per-theme values. No image, no pill, no box. */
+  .brand{justify-self:start; display:flex; align-items:center; gap:11px; text-decoration:none; min-height:44px; min-width:0}
+  .brand-mark{width:38px; height:38px; flex:none; display:grid; place-items:center; color:var(--ink); transition:transform .3s var(--ease-out)}
+  .brand-mark svg{width:34px; height:34px; display:block}
+  .brand:hover .brand-mark{transform:rotate(-14deg)}
+  .brand-name{font-family:"Archivo",sans-serif; font-weight:900; font-size:20px; letter-spacing:-.025em; line-height:1; white-space:nowrap}
+  .brand-name em{font-style:normal; color:#c62f16; margin-left:1px}
+  html[data-theme="dark"] .brand-name em{color:#ff7052}
+  .brand-mark .arc{stroke:#007f3d}
+  html[data-theme="dark"] .brand-mark .arc{stroke:#3ecf7a}
+  .brand-tag{font-family:"Space Mono",monospace; font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; line-height:1.35; color:rgba(13,18,13,.66); border-left:1px solid rgba(13,18,13,.18); padding-left:11px; margin-left:1px; max-width:104px}
+  html[data-theme="dark"] .brand-tag{color:rgba(246,244,233,.71); border-left-color:rgba(246,244,233,.22)}
+  @media (max-width:1180px){.brand-tag{display:none}}
+  @media (prefers-reduced-motion:reduce){.brand:hover .brand-mark{transform:none}}
+  /* Theme toggle: the landing's .theme-toggle, verbatim values — pill,
+     ink-5% fill, hairline border, Archivo 700 12px uppercase, currentColor
+     sun/moon at stroke-width 2. Landing --card is #ffffff in Day and
+     #171f16 in Night; its --ink is #0d120d / #f6f4e9. */
+  .theme-btn{
+    display:inline-flex; align-items:center; gap:8px; min-height:42px; height:42px; padding:0 15px;
+    border:1.5px solid; border-radius:999px; cursor:pointer;
+    font-family:"Archivo",sans-serif; font-weight:700; font-size:12px; letter-spacing:.06em; text-transform:uppercase;
+    transition:background .2s ease, color .2s ease, border-color .2s ease, transform .12s ease;
+  }
+  .theme-btn:hover{transform:none}
+  .theme-btn:active{transform:translateY(1px)}
+  .theme-btn svg{width:16px; height:16px; min-width:16px; min-height:16px; flex:none}
+  .theme-btn svg *{stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round}
+  html[data-theme="light"] .theme-btn{
+    border-color:rgba(13,18,13,.18); background:color-mix(in srgb, #0d120d 5%, transparent); color:rgba(13,18,13,.85);
+  }
+  html[data-theme="light"] .theme-btn:hover{background:#ffffff; color:#0d120d; border-color:color-mix(in srgb, #0d120d 35%, transparent)}
+  html[data-theme="dark"] .theme-btn{
+    border-color:rgba(246,244,233,.22); background:color-mix(in srgb, #f6f4e9 5%, transparent); color:rgba(246,244,233,.89);
+  }
+  html[data-theme="dark"] .theme-btn:hover{background:#171f16; color:#f6f4e9; border-color:color-mix(in srgb, #f6f4e9 35%, transparent)}
+  @media (max-width:640px){
+    .theme-btn .tt-label{display:none}
+    .theme-btn{padding:0; width:38px; justify-content:center}
+  }
+  @media (max-width:560px){
+    header{height:60px; padding:0 14px; gap:10px}
+    .brand{gap:8px}
+    .brand-mark{width:33px; height:33px}
+    .brand-mark svg{width:30px; height:30px}
+    .brand-name{font-size:18px}
+    .theme-btn{min-height:38px; height:38px}
+  }
+  /* ===== USER-FRIENDLY PASS — plain guidance on every screen =====
+     Every section now opens with: what it is, why it matters, and the
+     one thing to do next. No jargon, no backend words. */
+  .ux-intro{border:2px solid var(--hair);border-radius:16px;background:var(--glass-bg-strong);padding:18px 20px;margin-bottom:16px}
+  .ux-intro h2{font-family:"Fraunces","Inter",serif;font-size:22px;font-weight:700;letter-spacing:-.01em;margin:0 0 6px;line-height:1.15}
+  .ux-intro p{margin:0;font-size:15px;line-height:1.55;color:var(--soft);font-weight:500}
+  .ux-intro p strong{color:var(--ink)}
+  .ux-intro .ux-next{margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .ux-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 16px}
+  .ux-step{border:1.5px solid var(--hair);border-radius:14px;padding:14px;background:var(--paper)}
+  .ux-step b{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:5px}
+  .ux-step b i{width:24px;height:24px;border-radius:99px;background:var(--btn-bg);color:var(--btn-ink);display:grid;place-items:center;font:800 12px "Inter",sans-serif;font-style:normal;flex:none}
+  .ux-step p{margin:0;font-size:13.5px;line-height:1.5;color:var(--soft);font-weight:500}
+  .start-card{border:2px solid var(--line) !important;background:var(--btn-bg) !important;color:var(--btn-ink)}
+  .start-card h3{color:var(--btn-ink)}
+  .start-card p{color:var(--btn-ink);opacity:.88}
+  .start-card .step-btn{background:var(--paper);color:var(--ink);border-color:var(--paper);box-shadow:none}
+  .start-card .step-btn.ghost{background:transparent;color:var(--btn-ink);border-color:var(--btn-ink);box-shadow:none}
+  .example-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip-btn{border:1.5px solid var(--hair);background:var(--paper2);color:var(--ink);border-radius:999px;padding:7px 13px;min-height:2.25rem;font:600 13px "Inter",sans-serif;cursor:pointer}
+  .chip-btn:hover{border-color:var(--line)}
+  .glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:14px}
+  .glossary div{border:1px solid var(--hair);border-radius:10px;padding:10px 12px}
+  .glossary b{display:block;font-size:13px;margin-bottom:2px}
+  .glossary span{font-size:12.5px;line-height:1.45;color:var(--faint);font-weight:500}
+  .seat-help{border:1.5px solid var(--hair);border-radius:12px;padding:12px 14px;margin-top:14px;font-size:13.5px;line-height:1.55;color:var(--soft);font-weight:500;background:var(--paper2)}
+  .seat-help strong{color:var(--ink)}
+  .field-help{font-size:12.5px;color:var(--faint);font-weight:500;line-height:1.45;margin-top:6px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:13px;font-weight:600;color:var(--soft)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:9px;height:9px;border-radius:99px;flex:none}
+  /* ===== SEAT MENU — one uniform format for every seat (Dean,
+     Teacher/Mentor, Student, and the staged seats). A stationary list:
+     no wheel, no rolling, no scrolling, no moving items, no edge fade.
+     Every item of the signed-in seat sits in place, all visible at
+     once, in that seat's most-used-first order, name on the left and
+     its short count on the right. The opened section is one solid pill
+     (the shared .c-tab.sel style — solid fill, no gradient, no fade
+     over it); the rest are plain rows. Tapping an item just opens it —
+     nothing moves. The list spreads evenly through the full sidebar
+     height (justify-content:space-evenly on the flex:1 nav in the
+     full-height block below), so there is no empty gap, and the rows
+     shrink to fit before they could ever reach the note at the
+     bottom — no overlap, for any seat. Only the items and counts
+     change per role; the menu itself never does. ===== */
+  .shell-side .shell-nav{
+    display:flex; flex-direction:column; gap:4px;
+    justify-content:space-evenly; overflow:visible; padding:2px;
+  }
+  .shell-side .shell-nav .c-tab{
+    flex:none; min-height:40px; border-radius:12px;
+    padding:8px 12px; font-size:14.5px;
+  }
+  /* Stationary means stationary: no hover lift, no press shift. */
+  .shell-side .shell-nav .c-tab:hover,
+  .shell-side .shell-nav .c-tab:active{transform:none}
+  /* Uniform rows: every row rests identical — no border, no fill, no
+     outline pill on hover, focus or sticky touch-hover. The ONLY row
+     that ever gets a pill is the selected one: the solid dark fill. */
+  .shell-side .shell-nav .c-tab{border-color:transparent;background:transparent;box-shadow:none}
+  .shell-side .shell-nav .c-tab:hover,
+  .shell-side .shell-nav .c-tab:active{border-color:transparent;background:transparent}
+  .shell-side .shell-nav .c-tab.sel{border-color:var(--line);background:var(--btn-bg);color:var(--btn-ink)}
+  .shell-side .shell-nav .c-tab .cnt{
+    margin-left:auto; flex:none; white-space:nowrap;
+    color:var(--soft); text-align:right;
+    font:600 12.5px "Inter",sans-serif; letter-spacing:0; line-height:1.2;
+  }
+  .shell-side .shell-nav .c-tab.sel .cnt{color:var(--btn-ink)}
+  /* Shorter viewports: tighter rows and tighter fixed blocks, so
+     every item still fits the full-height sidebar without scrolling
+     and the last items keep clear space above the bottom note. */
+  @media (min-width:901px) and (max-height:840px){
+    .shell-side .shell-nav .c-tab{padding:6px 12px; font-size:14px}
+  }
+  @media (min-width:901px) and (max-height:700px){
+    .shell-side .shell-nav .c-tab{padding:5px 12px; font-size:13.5px}
+    .shell-side .shell-identity{margin-bottom:12px}
+    .shell-side .shell-note{margin-top:12px; padding-top:10px}
+  }
+  /* ===== SEAT SIDEBAR — full height + open/close, same for every seat.
+     The sidebar stretches the full page height (sticky, viewport-tall);
+     inside it a flex column puts the identity at the top, the note at
+     the bottom, and the menu list spreads evenly through every bit of
+     space between the heading and the note — no empty gap above or
+     below it.
+     One button at the top closes the menu: the sidebar leaves the
+     layout completely (no empty strip), the main content takes the
+     full width, and an "Open menu" button at the top of the content
+     brings it back. ===== */
+  .side-top{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px}
+  .side-top .shell-kicker{margin:0}
+  .menu-toggle{
+    display:none; align-items:center; gap:7px; flex:none; min-height:2.25rem;
+    padding:6px 11px; border:1.5px solid var(--glass-border); border-radius:999px;
+    background:var(--glass-bg-strong); color:var(--ink);
+    font:800 12px "Inter",sans-serif; cursor:pointer;
+    box-shadow:inset 0 1px 0 var(--glass-hi);
+  }
+  .shell-side .menu-toggle{display:inline-flex}
+  .menu-toggle:hover{border-color:var(--line)}
+  .menu-toggle:focus-visible{outline:3px solid var(--green); outline-offset:2px; box-shadow:0 0 0 6px var(--focus-ring)}
+  .menu-toggle .mt-arrow{font-size:15px; line-height:1; font-weight:900}
+  @media (min-width:901px){
+    .shell-side{
+      display:flex; flex-direction:column;
+      height:calc(100vh - 106px); height:calc(100dvh - 106px); min-height:460px;
+    }
+    /* Only the menu list flexes. The top row, identity, heading and
+       bottom note are flex:none — they always take their full height —
+       and the menu rows shrink to fit whatever space the list is
+       actually given (flex:1 1 auto, min-height:0, capped at 44px tall
+       so a tall screen still spreads them evenly). The last items can
+       therefore never spill over the note below them, for any seat. */
+    .shell-side .side-top,.shell-side .shell-identity,.shell-side .shell-kicker{flex:none}
+    .shell-side .shell-nav{flex:1 1 auto; min-height:0; height:auto}
+    .shell-side .shell-nav .c-tab{flex:1 1 auto; min-height:0; max-height:44px}
+    .shell.menu-closed{grid-template-columns:minmax(0,1fr)}
+  }
+  /* Closed means GONE — no empty strip left behind. The sidebar leaves
+     the layout entirely, the shell goes single-column at every width,
+     and an "Open menu" button appears at the top of the main content. */
+  .shell-side.closed{display:none}
+  .menu-open-btn{
+    display:none; align-items:center; gap:7px; flex:none; min-height:2.5rem;
+    padding:7px 13px; border:1.5px solid var(--glass-border); border-radius:999px;
+    background:var(--glass-bg-strong); color:var(--ink);
+    font:800 12.5px "Inter",sans-serif; cursor:pointer;
+    box-shadow:inset 0 1px 0 var(--glass-hi);
+  }
+  .shell.menu-closed .menu-open-btn{display:inline-flex}
+  .menu-open-btn:hover{border-color:var(--line)}
+  .menu-open-btn:focus-visible{outline:3px solid var(--green); outline-offset:2px; box-shadow:0 0 0 6px var(--focus-ring)}
+  .menu-open-btn .mt-arrow{font-size:15px; line-height:1; font-weight:900}
+  /* ===== MENU MOTION — subtle, nothing heavy. The sidebar eases in
+     from the left when it opens (the entrance animation replays each
+     time it returns from display:none) and eases out on close:
+     setMenu adds .closing, plays the short fade/slide, and only then
+     takes it out of the layout — no sudden jump either way. The
+     "Open menu" button fades in when it appears. Menu rows ease
+     their colours so switching sections cross-fades the pill instead
+     of snapping, and the press squeeze stays. The global
+     reduced-motion rule turns all of this off. ===== */
+  @keyframes sideIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes sideOut{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(-10px)}}
+  .shell-side{animation:sideIn .26s var(--ease-out) both}
+  .shell-side.closing{animation:sideOut .18s var(--ease-out) both}
+  .shell.menu-closed .menu-open-btn{animation:fadeIn .25s var(--ease-out) both}
+  .shell-side .shell-nav .c-tab{transition:background-color .22s var(--ease-out),color .2s var(--ease-out),transform .18s var(--ease-out)}
+  /* ===== UI PASS — phone bottom bar, one-job start card,
+     solid menu text, sticky section headers, press feedback.
+     Same uniform format for all six seats. ===== */
+  /* Menu text: solid, not faded — kickers, the bottom note, the
+     signed-in line and the counts read at full strength, both themes. */
+  .shell-side .shell-kicker{color:var(--soft)}
+  .shell-side .shell-note{color:var(--soft)}
+  .shell-side .shell-identity .who span{color:var(--soft)}
+  .shell-side .shell-nav .c-tab .cnt{flex:none; white-space:nowrap}
+  /* Counts sit on the right of each menu row as a small
+     light-green cell with just the number in it (styled at the
+     end of this sheet). The count never wraps
+     (white-space:nowrap above). When nothing is waiting the
+     count is hidden (setCnt sets hidden). */
+  /* Sticky section headers: each section's intro card stays pinned at
+     the top while its list scrolls under it. */
+  .ux-intro{position:sticky; top:10px; z-index:6; -webkit-backdrop-filter:blur(14px) saturate(1.3); backdrop-filter:blur(14px) saturate(1.3)}
+  /* Press feedback: a quick squeeze on tap/click, everywhere. The menu
+     stays a stationary list — this is a press, not a move. */
+  button{-webkit-tap-highlight-color:transparent}
+  .shell-side .shell-nav .c-tab:active{transform:scale(.98); transition-duration:.07s}
+  .chip-btn,.menu-toggle,.menu-open-btn{transition:transform .18s var(--ease-out), background-color .2s var(--ease-out), border-color .2s var(--ease-out), color .18s var(--ease-out), box-shadow .2s var(--ease-out)}
+  .chip-btn:active,.menu-toggle:active,.menu-open-btn:active{transform:scale(.95); transition-duration:.07s}
+  /* Phone bottom bar: Home + the seat's most-used sections + Mail,
+     fixed to the bottom on small screens only. Same format for every
+     seat; only the sections change per role. */
+  .bottom-bar{display:none}
+  @media (max-width:900px){
+    .bottom-bar{display:flex; position:fixed; left:0; right:0; bottom:0; z-index:60; gap:2px; padding:8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background:var(--glass-bg-strong); -webkit-backdrop-filter:blur(16px) saturate(1.3); backdrop-filter:blur(16px) saturate(1.3); border-top:1.5px solid var(--glass-border); box-shadow:0 -8px 28px rgba(0,0,0,.10)}
+    .bottom-bar button{flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center; min-height:50px; padding:8px 2px; border:0; border-radius:12px; background:transparent; color:var(--soft); font:700 12px "Inter",sans-serif; cursor:pointer; position:relative; transition:transform .15s var(--ease-out), background-color .2s var(--ease-out), color .18s var(--ease-out)}
+    .bottom-bar button.sel{background:var(--btn-bg); color:var(--btn-ink)}
+    .bottom-bar button:active{transform:scale(.93); transition-duration:.07s}
+    .bottom-bar .bb-dot{position:absolute; top:8px; right:calc(50% - 18px); width:8px; height:8px; border-radius:99px; background:var(--urgent)}
+    .console-in{padding-bottom:104px}
+  }
+  /* ===== SIDEBAR REDESIGN — TailAdmin / shadcn / LearnDesk pattern.
+     The old menu stretched every row to fill the full sidebar height
+     (space-evenly + flexing rows), which squeezed 12 bold rows and
+     their counts into one dense block. Now the menu reads like a
+     proper admin sidebar, the same for all six seats:
+       - wider rail (280px) and more padding, so a label and its
+         count sit on one line without crowding;
+       - the signed-in identity is one plain row (dot, name, line)
+         with the Close menu button beside it — no card inside the
+         card, no stacked "SIGNED IN" / "X CONSOLE" kickers;
+       - items sit in small labelled groups (Your work / Talk /
+         Set up / Record) with real space between groups and tight
+         space inside a group — hierarchy instead of one long list;
+       - rows are a natural, even height, top-aligned; they no
+         longer stretch or squeeze with the window height;
+       - type is calmer: 14px / 600 labels (700 when open), counts
+         stay plain text on the right, a touch smaller and softer;
+       - the opened section is still the one solid pill, and the
+         bottom note stays pinned to the foot of the full-height
+         sidebar. Open/close behaviour is unchanged. ===== */
+  @media (min-width:901px){
+    .shell{grid-template-columns:280px minmax(0,1fr)}
+  }
+  .shell-side{padding:22px 18px 20px; border-radius:20px}
+  .side-head{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:2px 6px 18px; margin-bottom:6px;
+    border-bottom:1px solid var(--hair);
+  }
+  .shell-side .shell-identity{
+    border:0; background:transparent; box-shadow:none; border-radius:0;
+    padding:0; margin:0; gap:11px; align-items:center;
+    flex:1 1 auto; min-width:0;
+  }
+  .shell-side .shell-identity i{width:10px; height:10px}
+  .shell-side .shell-identity .who b{font-size:15.5px; font-weight:800; letter-spacing:-.01em}
+  .shell-side .shell-identity .who span{font-size:12px; margin-top:2px}
+  .shell-side .menu-toggle{margin-top:1px}
+  .shell-side .shell-nav{
+    justify-content:flex-start; gap:3px; padding:0;
+  }
+  .nav-group{
+    margin:20px 12px 7px; flex:none;
+    font:700 10.5px "JetBrains Mono",monospace; letter-spacing:.15em;
+    text-transform:uppercase; color:var(--faint);
+  }
+  .nav-group:first-child{margin-top:10px}
+  .shell-side .shell-nav .c-tab{
+    flex:none; min-height:42px; max-height:none;
+    padding:10px 12px; border-radius:10px;
+    font-size:14px; font-weight:600; letter-spacing:-.005em;
+    white-space:nowrap;
+  }
+  .shell-side .shell-nav .c-tab.sel{font-weight:700}
+  .shell-side .shell-nav .c-tab .cnt{
+    font-size:12px; font-weight:500; color:var(--faint);
+    padding-left:10px;
+  }
+  .shell-side .shell-nav .c-tab.sel .cnt{color:var(--btn-ink)}
+  .shell-side .shell-note{
+    margin:20px 6px 0; padding-top:16px;
+    font-size:12.5px; line-height:1.6;
+  }
+  @media (min-width:901px){
+    .shell-side .side-head{flex:none}
+    .shell-side .shell-note{margin-top:auto}
+    .shell-side .shell-nav{flex:1 1 auto; min-height:0; overflow-y:auto; scrollbar-width:thin}
+    .shell-side .shell-nav .c-tab{flex:none; min-height:42px; max-height:none}
+  }
+  /* Shorter windows: rows and group gaps tighten a step at a time so
+     every seat's full menu still fits the full-height sidebar; the
+     nav scrolls quietly only if a very short window leaves no room. */
+  @media (min-width:901px) and (max-height:900px){
+    .shell-side{padding-top:18px}
+    .side-head{padding-bottom:14px}
+    .shell-side .shell-nav .c-tab{min-height:38px; padding-top:8px; padding-bottom:8px}
+    .nav-group{margin-top:15px}
+  }
+  @media (min-width:901px) and (max-height:760px){
+    .shell-side .shell-nav .c-tab{min-height:35px; padding-top:6px; padding-bottom:6px; font-size:13.5px}
+    .nav-group{margin-top:11px; margin-bottom:5px}
+    .shell-side .shell-note{padding-top:12px}
+  }
+  @media (max-width:900px){
+    .shell-nav .nav-group{grid-column:1 / -1}
+    .nav-group{margin-top:16px}
+  }
+  /* ===== SIDEBAR WIDTH — 280px rail, same for all six seats.
+     The slim 240px pass was reversed: the rail is back to the
+     280px width and roomier inner spacing of the sidebar
+     redesign. Everything else is unchanged: uniform plain list,
+     counts on the right, one solid pill for the open section,
+     full-height, open/close and transitions. ===== */
+  @media (min-width:901px){
+    .shell{grid-template-columns:280px minmax(0,1fr); gap:28px}
+    .shell.menu-closed{grid-template-columns:minmax(0,1fr)}
+  }
+  .shell-side{padding:22px 18px 20px}
+  .side-head{padding:2px 6px 18px}
+  .shell-side .shell-nav{gap:3px}
+  .shell-side .shell-nav .c-tab{
+    min-height:42px; padding:10px 12px;
+    font-size:14px;
+    white-space:nowrap; text-align:left;
+  }
+  .shell-side .shell-nav .c-tab .cnt{
+    font-size:12px; padding-left:10px;
+  }
+  .shell-side .shell-note{margin:20px 6px 0}
+  .shell-side .menu-toggle{padding:6px 11px; font-size:12px}
+  @media (min-width:901px) and (max-height:900px){
+    .shell-side .shell-nav .c-tab{min-height:38px; padding-top:8px; padding-bottom:8px}
+  }
+  @media (min-width:901px) and (max-height:760px){
+    .shell-side .shell-nav .c-tab{min-height:35px; padding-top:6px; padding-bottom:6px; font-size:13.5px}
+  }
+  /* ===== COUNTS — every menu count, every seat.
+     A small light cell on the right of the row with just the
+     number inside it. No words, no dot. Hidden at zero. The
+     cell's colour follows importance (see the tone rules
+     below); the default here is light green for good/ready.
+     On the selected row's solid fill the cell keeps its light
+     colour with a dark number, so it reads clearly in both
+     themes. ===== */
+  .shell-nav .c-tab .cnt,
+  .shell-side .shell-nav .c-tab .cnt{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:26px; height:22px; padding:0 7px; margin-left:auto;
+    flex:none; white-space:nowrap; border-radius:7px;
+    background:var(--cnt-bg); color:var(--cnt-ink);
+    font-size:12px; font-weight:700; line-height:1; text-align:center;
+  }
+  .shell-nav .c-tab .cnt[hidden]{display:none}
+  .shell-nav .c-tab.sel .cnt,
+  .shell-side .shell-nav .c-tab.sel .cnt{background:#d9eac9; color:#175c2c}
+  /* ===== COUNT CELL COLOURS — by importance, all kept light.
+     The cell keeps the same shape and the number stays inside
+     with no words; only the tint changes with what the count
+     means: urgent = light red/pink, waiting/attention = light
+     amber, good/ready = light green (the default above),
+     info/in-progress = light blue. All soft, never strong.
+     On the selected row's solid fill each tone pins to its
+     light values with a dark number, so it reads clearly in
+     both themes — same as the green cell already did. ===== */
+  .shell-nav .c-tab .cnt.cnt-urgent{background:var(--cnt-urgent-bg); color:var(--cnt-urgent-ink)}
+  .shell-nav .c-tab .cnt.cnt-wait{background:var(--cnt-wait-bg); color:var(--cnt-wait-ink)}
+  .shell-nav .c-tab .cnt.cnt-info{background:var(--cnt-info-bg); color:var(--cnt-info-ink)}
+  .shell-nav .c-tab.sel .cnt.cnt-urgent,
+  .shell-side .shell-nav .c-tab.sel .cnt.cnt-urgent{background:#f7dcd4; color:#93301d}
+  .shell-nav .c-tab.sel .cnt.cnt-wait,
+  .shell-side .shell-nav .c-tab.sel .cnt.cnt-wait{background:#f4e4ba; color:#7a5200}
+  .shell-nav .c-tab.sel .cnt.cnt-info,
+  .shell-side .shell-nav .c-tab.sel .cnt.cnt-info{background:#d6e6f6; color:#17557f}
+  /* ===== MENU HOVER — a gentle slide and a soft highlight that
+     eases in, never a sudden jump. On hover (or keyboard focus)
+     a row eases a few px to the right while a soft highlight
+     fades in behind the label; the selected row keeps its solid
+     pill and stays put. Pressing keeps the small squeeze, now
+     from the slid position. Reduced motion turns it all off
+     via the global rule. Same for all six seats. ===== */
+  .shell-nav .c-tab,
+  .shell-side .shell-nav .c-tab{
+    transition:background-color .28s var(--ease-out), color .22s var(--ease-out), transform .28s var(--ease-out);
+  }
+  .shell-nav .c-tab:not(.sel):hover,
+  .shell-nav .c-tab:not(.sel):focus-visible,
+  .shell-side .shell-nav .c-tab:not(.sel):hover,
+  .shell-side .shell-nav .c-tab:not(.sel):focus-visible{
+    background:var(--paper2); transform:translateX(4px);
+  }
+  .shell-nav .c-tab:not(.sel):active,
+  .shell-side .shell-nav .c-tab:not(.sel):active{
+    transform:translateX(4px) scale(.98); transition-duration:.08s;
+  }
+  /* ===== SIDE PANEL POSITION — shifted left, more air around it.
+     The console column widens a step (1020px → 1140px), so the
+     centred layout's side panel sits further left with more
+     breathing room on its left instead of feeling cramped
+     against the edge; the wider 28px gap above keeps clear
+     space between the panel and the content. Same all seats. ===== */
+  .console-in{max-width:1140px}
+  /* ===== SIDEBAR WIDENED A STEP — no sideways scrollbar.
+     The rail goes 280px → 304px (one small proportional step,
+     gap and padding unchanged) so the longest label plus its
+     count cell sits on one line with room to spare, for every
+     seat. And the menu list can never scroll sideways: its
+     overflow-x is hidden outright, so no horizontal scrollbar
+     can appear at the bottom of the sidebar (the one that sat
+     under the last row, e.g. Record check) — the list still
+     scrolls vertically only if a very short window needs it,
+     and rows are capped at the list's width. Same all seats. ===== */
+  @media (min-width:901px){
+    .shell{grid-template-columns:304px minmax(0,1fr)}
+    .shell.menu-closed{grid-template-columns:minmax(0,1fr)}
+  }
+  .shell-side .shell-nav{overflow-x:hidden}
+  .shell-side .shell-nav .c-tab{max-width:100%}
+  /* ===== PROPORTIONAL GAPS — one rhythm for the whole side menu.
+     Every space in the sidebar now derives from the 42px row, so
+     the menu breathes evenly instead of feeling squeezed:
+       - between rows: 8px — about a fifth of the row height;
+       - between a label and its count cell: 14px of clear air (the
+         row's flex gap); the cell still hugs the right edge via
+         margin-left:auto, but can never sit against the label;
+       - inside each row: 14px side padding, so the label and the
+         cell never touch the pill's edge;
+       - around the sidebar: 24px top and bottom, 22px at the
+         sides — about 7% of the 304px rail — and the head row and
+         the bottom note are inset to the same 14px line as the row
+         labels, so all the panel's text shares one left and right
+         edge instead of three slightly different ones;
+       - the nav's scrollbar becomes a slim themed rail with a
+         couple of px of clearance, so it no longer eats into the
+         rows or crowds the count cells on short windows.
+     Same numbers for all six seats, both themes. On short windows
+     the row gap tightens one step with the rows, as before. ===== */
+  .shell-side{padding:24px 22px}
+  .shell-side .shell-nav{gap:8px; padding-right:2px; scrollbar-width:thin; scrollbar-color:var(--hair) transparent}
+  .shell-side .shell-nav::-webkit-scrollbar{width:6px}
+  .shell-side .shell-nav::-webkit-scrollbar-track{background:transparent}
+  .shell-side .shell-nav::-webkit-scrollbar-thumb{background:var(--hair); border-radius:99px}
+  .shell-side .shell-nav .c-tab{gap:14px; padding-left:14px; padding-right:14px}
+  .side-head{padding:2px 14px 18px}
+  .shell-side .shell-note{margin:22px 14px 0}
+  .nav-group{margin-left:14px; margin-right:14px}
+  @media (min-width:901px) and (max-height:900px){
+    .shell-side{padding-top:20px}
+  }
+  @media (min-width:901px) and (max-height:760px){
+    .shell-side .shell-nav{gap:6px}
+  }
+  /* ===== TIGHT PROPORTIONS — spacing only, taken from the landing
+     screenshot's layout: the same compact paddings, gaps and section
+     spacing so the content stays full with no unnecessary white
+     space. Nothing else from that style is kept — no numbered
+     cards, no coloured top bars, no hard shadows, no uppercase
+     headings, no square corners. Cards, headers, tiles, chips and
+     boxes keep their original colours, rounded corners, fonts and
+     soft styling exactly as before; only their spacing tightens.
+     Same for all six seats, both themes. ===== */
+  .console-in{padding:20px clamp(16px,4vw,48px) 40px}
+  .shell-main section{margin-top:14px !important}
+  .shell-main .kicker{margin-top:8px !important; margin-bottom:8px}
+  .shell-main .sub{margin-top:8px}
+  .shell-main .ux-intro{padding:13px 18px 14px; margin-bottom:12px}
+  .shell-main .ux-intro h2{margin:0 0 5px}
+  .shell-main .ux-intro p{font-size:14.5px; line-height:1.5}
+  .shell-main .card{padding:14px 18px 16px; margin-bottom:14px}
+  .shell-main .card p{font-size:14.5px; line-height:1.5; margin:0 0 8px}
+  .shell-main .card .step-btns{margin-top:12px}
+  .shell-main .rowline{padding:10px 0}
+  .shell-main .stepper{margin:12px 0 4px}
+  .shell-main .stat-grid{gap:10px; margin:0 0 14px}
+  .shell-main .stat{padding:13px 16px 14px}
+  .shell-main .ux-steps{gap:10px; margin:0 0 14px}
+  .shell-main .ux-step{padding:11px 14px 12px}
+  .shell-main .example-chips{margin-top:10px; gap:8px}
+  .shell-main .chip-btn{padding:8px 12px; min-height:2.4rem}
+  .shell-main .glossary{gap:8px; margin-top:12px}
+  .shell-main .glossary div{padding:9px 12px}
+  .shell-main .legend{margin-top:8px}
+  @media (max-width:560px){
+    .shell-main .card{padding:13px 14px 15px}
+    .shell-main .ux-intro{padding:12px 14px 13px}
+  }
