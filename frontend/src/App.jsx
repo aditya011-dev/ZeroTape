@@ -1,3 +1,4 @@
+import LandingRedesign from './landing-redesign/Landing'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, Moon, Sun } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
@@ -43,7 +44,7 @@ export default function App() {
   if (screen === 'experience') {
     return <Experience onHome={() => setScreen('landing')} />
   }
-  return <Landing onExperience={() => setScreen('experience')} />
+  return <LandingRedesign onExperience={() => setScreen('experience')} />
 }
 
 // The app's root: the console gate, standing on its own page. Its
