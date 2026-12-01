@@ -25,7 +25,7 @@ export function Finale() {
         <div className="finale-ctas">
           <a
             className="btn btn-ink magnetic"
-            href="https://github.com/aditya011-dev/ZeroTape"
+            href="/app/"
             target="_blank"
             rel="noopener"
           >
