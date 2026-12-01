@@ -72,7 +72,7 @@ export default function TopBar({ theme, onToggleTheme, activeId, scrolled }) {
           </svg>
           <span className="tt-label">{isDark ? 'Day' : 'Night'}</span>
         </button>
-        <a className="btn btn-green magnetic top-cta" href="#enter">
+        <a className="btn btn-green magnetic top-cta" href="/app" target="_blank" rel="noopener">
           <span className="cta-full">Enter the console</span>
           <span className="cta-short">Enter</span>{' '}
           <span className="cta-arrow" aria-hidden="true">
