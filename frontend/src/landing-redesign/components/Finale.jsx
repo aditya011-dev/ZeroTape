@@ -25,7 +25,7 @@ export function Finale() {
         <div className="finale-ctas">
           <a
             className="btn btn-ink magnetic"
-            href="/app"
+            href="/app/"
           >
             Enter The Console&nbsp;→
           </a>
