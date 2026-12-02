@@ -1405,3 +1405,17 @@
     .shell-main .card{padding:13px 14px 15px}
     .shell-main .ux-intro{padding:12px 14px 13px}
   }
+  /* ===== FULL-WIDTH — not centred (2026-12-02, Pranjay: "too centred").
+     The console was a capped column with auto margins (1060px /
+     1020px / 1360px in the rules above), leaving ~390px of empty
+     space on each side of a wide screen. This final block overrides
+     them all: no max-width, no centring, just a 20px gutter, so the
+     sidebar sits at the left edge and the main content stretches to
+     the right edge. Sidebar width (304px), counts, pill, open/close
+     and tight proportions above are unchanged. Same for all six
+     seats, both themes. ===== */
+  .console, .shell{width:100%; max-width:none}
+  .console-in{max-width:none; width:100%; margin:0; padding:18px 20px 40px}
+  @media (max-width:900px){
+    .console-in{padding:18px 14px 104px}
+  }

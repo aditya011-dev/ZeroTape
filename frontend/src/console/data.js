@@ -30,45 +30,58 @@ export const ENDPOINTS = {
     mailThreads:'GET /mail/threads',
     mailCheck:'POST /mail/check',
     mailOutbox:'GET /mail/outbox',
-    /* Meetings + pause-with-direction stay demo-local in this prototype
-       until the contract names them — same pattern as Policy above. */
-    meetings:'demo-local · meetings',
+    meetings:'GET /meets',
+    teacherRequests:'GET /contracts',
+    atRiskNotes:'POST /students/{id}/notes',
+    /* Pause-with-direction stays demo-local: ON_HOLD lives in
+       decisions.md only, and the contract names no pause endpoint. */
     pauseDirection:'demo-local · pause a decision',
-    /* Mentor / Teacher — mapped to the contracted teacher work in code only:
-       digest/at-risk + misconceptions/lessons read the learning digest,
-       work checks read the evidence queue (teacher-upload only), cohort
-       launch and rule suggestions follow the same propose-then-approve
-       pattern as contracts/rules. No new endpoint is invented in the UI. */
-    atRisk:'GET /learning/digest',
-    checkWork:'GET /learning/digest',
-    lessons:'GET /learning/digest',
-    cohort:'POST /centre',
+    /* Mentor / Teacher — live reads, verified 2026-12-02 against the
+       contract + main.py (see learning.js, modules.js, rules.js).
+       The class list stays demo-local: GET /cohorts has no contract
+       row (only the launch is contracted), so there is no honest
+       read to fill it from. */
+    atRisk:'GET /students/at-risk',
+    checkWork:'GET /evidence/jobs',
+    lessons:'GET /misconceptions',
+    cohort:'demo-local · start a class (GET /cohorts not contracted)',
     suggestRule:'POST /rules/propose',
-    /* Student — role-scoped reads of the same record: deadlines come
-       with the department setup, decisions about you are your own
-       contracts, what we hold reads the record, and an appeal is
-       filed on a contract. Nothing new is invented for the UI. */
-    deadlines:'GET /modules',
+    /* Student — live reads, verified 2026-12-02 (see student.js).
+       The student's own id comes from GET /briefing's identity key,
+       never from the demo seat picker. */
+    deadlines:'GET /deadlines?student_id=',
     studentDecisions:'GET /contracts',
-    holdings:'GET /audit/verify',
+    holdings:'GET /students/{id}/transparency',
     appeal:'POST /contracts/{id}/appeal',
-    /* Assistant — the digest reads the same briefing the home page uses,
-       and a proposal is a contract the Assistant sets up for the Dean;
-       the Assistant never calls the decision endpoint. */
+    /* Assistant — the digest reads the same briefing the home page
+       uses; a proposal is a contract the Assistant sets up for the
+       Dean (POST /contracts, prose-only in the contract — see
+       propose.js). "Send to Dean" has no endpoint and stays demo. */
     digest:'GET /briefing',
     propose:'POST /contracts',
-    /* Developer + Auditor — system views. They stay demo-local in this
-       prototype until the contract names them, same pattern as Meetings
-       above. The Auditor has no X-ZT-Role seat at all: its veto is a
-       system action on the record, not a signed-in role call. */
-    sysHealth:'demo-local · system health',
-    sysControls:'demo-local · system controls',
-    chaosChecks:'demo-local · chaos checks',
-    brainReport:'demo-local · brain report',
-    incidents:'demo-local · incidents',
-    veto:'demo-local · auditor veto (no role seat)',
-    fairnessScan:'demo-local · fairness scan',
-    trustScores:'demo-local · trust scores'
+    /* Dean — department setup + policy, verified 2026-12-02 (see
+       departments.js, rules.js). Policy approve stays demo-local:
+       GET /rules/proposals and the decide endpoint have no contract
+       row. */
+    departments:'GET /departments',
+    policyVersions:'GET /policy/versions',
+    policyCompile:'POST /policy/compile',
+    /* Developer + Auditor — live system views, verified 2026-12-02
+       (see developer.js, auditor.js). The Auditor has no X-ZT-Role
+       seat: its trust scores and fairness scan run with the developer
+       header (read-only checks), and its veto stays demo-local —
+       the veto is automatic inside negotiation, there is no endpoint
+       to call. */
+    sysHealth:'GET /system/health',
+    sysControls:'POST /agents/{name}/toggle · POST /system/pause · POST /system/safe-mode · POST /agents/{name}/shadow',
+    chaosChecks:'POST /chaos/run · GET /chaos/last',
+    brainReport:'POST /brain/report-card · GET /brain/report-card/last · GET /brain-lab/report-card · GET /brain-lab/shadow',
+    incidents:'GET /incidents · POST /incidents/{id}/resolve',
+    watchers:'GET /watchers/settings · PATCH /watchers/settings · GET /watchers/log · POST /watchers/run',
+    liveView:'WS /ws/telemetry',
+    veto:'demo-local · auditor veto (no role seat, no endpoint — automatic)',
+    fairnessScan:'GET /brain/shield/cases · POST /brain/shield/run',
+    trustScores:'GET /agents/trust'
   };
 
 export const HOME = {
@@ -359,6 +372,61 @@ export function initialState() {
     jobs: copy(jobs),
     reminded: {},
     contracts: copy(demoContracts),
+    // Dean Decisions link (2026-12-02): 'demo' until the Dean signs
+    // in, then 'loading' -> 'live' | 'error'. Only the Dean seat ever
+    // leaves 'demo'; every other seat keeps the demo rows above.
+    // decidingId is the row whose Approve/Reject/Send-up tap is in
+    // flight; decisionsError is the plain-words backend error, if any.
+    decisionsStatus: 'demo',
+    decisionsError: '',
+    decidingId: null,
+    // Live areas (2026-12-02, all-live wiring). Each area keeps its
+    // own status: 'demo' until its seat signs in, then 'loading' ->
+    // 'live' | 'error'. Live data lives beside the demo data, never
+    // mixed into it, so a failed load never shows demo rows as live.
+    meetsLive: { status: 'demo', error: '', waiting: [], booked: [], outgoing: [], notices: [], actingId: null },
+    jobsLive: { status: 'demo', error: '', spine: [], tasks: [], oversight: [], actingKey: null, identityKey: '' },
+    mailLive: { status: 'demo', error: '', threads: [], sent: [], openThread: null, threadStatus: 'demo', threadError: '', checking: false, checkNote: '' },
+    centreLive: { turns: [], history: [], pending: null, busy: false, error: '' },
+    briefingLive: { status: 'demo', error: '', lines: [], recommendation: '', picture: { needs_you: 0, waiting: 0, done_today: 0 }, checkins: [], newest: null, seenKeys: [] },
+    // Courses & subjects — live (see modules.js). courses holds the
+    // live [code, name, teacher line] rows; rawModules the backend
+    // objects (for the propose form's module picker).
+    modulesLive: { status: 'demo', error: '', courses: [], rawModules: [], acting: false },
+    // Dean department setup + policy (see departments.js, rules.js).
+    departmentsLive: { status: 'demo', error: '', departments: [], detail: null, detailStatus: 'demo', detailError: '', acting: false },
+    deadlinesLive: { status: 'demo', error: '', deadlines: [] },
+    policyLive: { status: 'demo', error: '', versions: [], compiling: false, compileNote: '' },
+    // Teacher / Mentor (see learning.js, rules.js).
+    atRiskLive: { status: 'demo', error: '', students: [], actingId: null },
+    evidenceLive: { status: 'demo', error: '', jobs: [], report: null, reportStatus: 'demo', actingId: null },
+    lessonsLive: { status: 'demo', error: '', clusters: [], lessons: [], actingId: null },
+    teacherRequestsLive: { status: 'demo', error: '', requests: [], decidingId: null },
+    suggestLive: { sending: false, error: '', note: '' },
+    // Student (see student.js). studentId / studentName come from
+    // the backend's briefing identity, never from the seat picker.
+    studentLive: { status: 'demo', error: '', studentId: '', studentName: '', deadlines: [], decisions: [], holdings: [], appeals: [], actingId: null },
+    // Assistant proposals (see propose.js). "Send digest" stays demo.
+    proposeLive: { status: 'demo', error: '', proposals: [], sending: false, note: '' },
+    // Developer (see developer.js).
+    devLive: {
+      health: { status: 'demo', error: '', data: null, actingKey: null },
+      shadow: { status: 'demo', error: '', data: null },
+      chaos: { status: 'demo', error: '', last: null, running: false },
+      shield: { status: 'demo', error: '', cases: null, run: null, running: false },
+      brain: { status: 'demo', error: '', last: null, running: false },
+      lab: { status: 'demo', error: '', card: null, shadow: null, acting: false },
+      incidents: { status: 'demo', error: '', list: [], actingKey: null },
+      watchers: { status: 'demo', error: '', settings: {}, on: false, log: [], acting: false, note: '' },
+      live: { status: 'demo', error: '', events: [] },
+    },
+    // Auditor (see auditor.js). Trust + scan run with the developer
+    // header — the Auditor view has no seat of its own. The veto
+    // list itself stays demo (no endpoint; see auditor.js).
+    auditorLive: {
+      trust: { status: 'demo', error: '', agents: [] },
+      shield: { status: 'demo', error: '', cases: null, run: null, running: false },
+    },
     meetings: {
       Dean: copy(demoMeetings),
       Teacher: copy(tMeetings),

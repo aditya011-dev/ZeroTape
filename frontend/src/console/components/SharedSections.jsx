@@ -5,8 +5,14 @@
 // Plain words only. No endpoint names on screen.
 
 import React, { useState } from 'react'
-import { ASK_CHIPS, HOME, ALT_SLOTS, STAGES, STAGE_TEXT, demoHash, isTeacherSeat, isStudentSeat, isAssistantSeat, isDeveloperSeat } from '../data'
+import { ASK_CHIPS, HOME, ALT_SLOTS, STAGES, STAGE_TEXT, demoHash, isTeacherSeat, isStudentSeat, isAssistantSeat, isDeveloperSeat, isAuditorView } from '../data'
 import { centreAnswer, auditChain } from '../store'
+import { api } from '../../api'
+import { loadBriefing } from '../briefing'
+import { askCentre, answerCentreConfirm } from '../centre'
+import { loadMeets, answerMeetLive, nudgeMeetLive, COUNTER_WORDS } from '../meets'
+import { loadJobs, remindJobLive, taskActionLive, spineJobDoneLive, spineJobProblemLive } from '../jobs'
+import { loadMail, loadThread, checkInboxLive, runMailCheckLive, MAIL_LIVE_ROLES } from '../mail'
 import { UxIntro, Rowline, Notice, Glossary } from './shared'
 
 // --- Overview (Home) -------------------------------------------------------
@@ -63,19 +69,45 @@ const START = {
   },
 }
 
-export function HomeSection({ state, role, goTab }) {
+export function HomeSection({ state, role, goTab, dispatch }) {
   const h = HOME[role]
   const start = START[role] || START.Dean
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const chips = ASK_CHIPS[role] || ASK_CHIPS.Dean
+  const briefing = state.briefingLive
+  const briefingLive = briefing.status === 'live'
+  const centre = state.centreLive
+  const auditor = isAuditorView(role)
+  const roleLower = role.toLowerCase()
 
+  // Ask: the Auditor has no seat, so its answers stay demo. Every
+  // other seat asks the real Centre (questions and orders; a confirm
+  // turn needs a Yes/No tap, nothing runs before it).
   function ask(q) {
     const query = (q || question).trim()
     if (!query) return
     setQuestion(query)
-    setAnswer(centreAnswer(query, state, role))
+    if (auditor) {
+      setAnswer(centreAnswer(query, state, role))
+      return
+    }
+    askCentre(dispatch, query, centre.history, null, roleLower)
   }
+
+  function askClarify(option) {
+    askCentre(dispatch, option.label, centre.history, option.resume, roleLower)
+  }
+
+  function retryBriefing() {
+    loadBriefing(dispatch, roleLower, briefing.newest, briefing.seenKeys)
+  }
+
+  const stats = briefingLive
+    ? [[String(briefing.picture.needs_you), 'Needs you', 'urg'], [String(briefing.picture.waiting), 'Waiting', ''], [String(briefing.picture.done_today), 'Done today', '']]
+    : h.stats
+  const lastTurns = centre.turns.slice(-6)
+  const lastClarify = [...centre.turns].reverse().find((t) => t.type === 'clarify')
 
   return (
     <section id="tab-home" style={{ marginTop: 22 }}>
@@ -92,14 +124,41 @@ export function HomeSection({ state, role, goTab }) {
         <div className="ux-step"><b><i>3</i>Check</b><p>It’s saved in the record.</p></div>
       </div>
       <div className="stat-grid">
-        {h.stats.map(([num, label, cls], i) => (
+        {stats.map(([num, label, cls], i) => (
           <div className="stat" key={i}><b className={cls || undefined}>{num}</b><span>{label}</span></div>
         ))}
       </div>
       <div className="card">
         <h3>While you were away</h3>
-        <p>{h.brief}</p>
-        <p style={{ fontWeight: 700, color: 'var(--ink)' }}>{h.rec}</p>
+        {briefing.status === 'loading' && <p>Loading what changed…</p>}
+        {briefing.status === 'error' && (
+          <div>
+            <p>{briefing.error || 'Could not reach the backend.'}</p>
+            <button type="button" className="step-btn" onClick={retryBriefing}>Try again</button>
+          </div>
+        )}
+        {briefingLive && (
+          <div>
+            {briefing.lines.length === 0 && briefing.checkins.length === 0 && <p>Nothing new since you were last here.</p>}
+            {briefing.lines.map((line, i) => <p key={i}>{line}</p>)}
+            {briefing.recommendation && <p style={{ fontWeight: 700, color: 'var(--ink)' }}>{briefing.recommendation}</p>}
+            {briefing.checkins.map((c) => (
+              <div className="rowline" key={c.key}>
+                <div className="grow">
+                  <b>{c.say}</b>
+                  {c.move && <div className="meta">{c.move}</div>}
+                </div>
+                {c.send && <button type="button" className="mini-btn" onClick={() => askCentre(dispatch, c.send, centre.history, null, roleLower)}>Do it</button>}
+              </div>
+            ))}
+          </div>
+        )}
+        {briefing.status === 'demo' && (
+          <div>
+            <p>{h.brief}</p>
+            <p style={{ fontWeight: 700, color: 'var(--ink)' }}>{h.rec}</p>
+          </div>
+        )}
         <p style={{ marginTop: 10 }}>
           <button type="button" className="mini-btn" onClick={() => goTab(start.tab)}>{start.briefBtn}</button>
         </p>
@@ -117,7 +176,7 @@ export function HomeSection({ state, role, goTab }) {
         <p>Ask in plain words — answers come from the record. Tap one to try:</p>
         <div className="example-chips">
           {chips.map((q) => (
-            <button type="button" className="chip-btn" key={q} onClick={() => ask(q)}>{q}</button>
+            <button type="button" className="chip-btn" key={q} disabled={!auditor && centre.busy} onClick={() => ask(q)}>{q}</button>
           ))}
         </div>
         <form style={{ marginTop: 16 }} onSubmit={(e) => { e.preventDefault(); ask() }}>
@@ -129,10 +188,31 @@ export function HomeSection({ state, role, goTab }) {
                 value={question} onChange={(e) => setQuestion(e.target.value)} required
               />
             </div>
-            <button type="submit" className="step-btn">Ask</button>
+            <button type="submit" className="step-btn" disabled={!auditor && centre.busy}>{centre.busy ? 'Asking…' : 'Ask'}</button>
           </div>
         </form>
-        <Notice text={answer} />
+        {auditor && <Notice text={answer} />}
+        {!auditor && centre.error && <Notice text={centre.error} />}
+        {!auditor && lastTurns.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            {lastTurns.map((t, i) => (
+              <p key={i}>{t.say}</p>
+            ))}
+            {centre.pending && (
+              <div className="step-btns">
+                <button type="button" className="step-btn" disabled={centre.busy} onClick={() => answerCentreConfirm(dispatch, centre.pending, true, roleLower)}>Yes — do it</button>
+                <button type="button" className="step-btn ghost" disabled={centre.busy} onClick={() => answerCentreConfirm(dispatch, centre.pending, false, roleLower)}>No — leave it</button>
+              </div>
+            )}
+            {lastClarify && lastClarify.options && !centre.pending && (
+              <div className="example-chips">
+                {lastClarify.options.map((o, i) => (
+                  <button type="button" className="chip-btn" key={i} disabled={centre.busy} onClick={() => askClarify(o)}>{o.label}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   )
@@ -179,6 +259,131 @@ export function StageCard({ state, dispatch }) {
 
 export function JobsSection({ state, dispatch, role }) {
   const isDean = role === 'Dean'
+  const live = state.jobsLive
+  const roleLower = role.toLowerCase()
+  const [problemFor, setProblemFor] = useState(null)
+  const [problemNote, setProblemNote] = useState('')
+
+  function retryJobs() {
+    loadJobs(dispatch, roleLower)
+  }
+
+  function sendProblem(row) {
+    const note = problemNote.trim()
+    if (!note) return
+    if (row.kind === 'task') taskActionLive(dispatch, row.id, 'stuck', note, roleLower)
+    else spineJobProblemLive(dispatch, row.id, note, roleLower)
+    setProblemFor(null)
+    setProblemNote('')
+  }
+
+  function problemForm(row) {
+    if (problemFor !== row.key) return null
+    return (
+      <form
+        style={{ marginTop: 8 }}
+        onSubmit={(e) => { e.preventDefault(); sendProblem(row) }}
+      >
+        <input
+          className="c-field" placeholder="What is blocking it? — one line"
+          required value={problemNote} onChange={(e) => setProblemNote(e.target.value)}
+        />
+        <div className="step-btns" style={{ marginTop: 8 }}>
+          <button type="submit" className="mini-btn">Send — flag the problem</button>
+          <button type="button" className="mini-btn" onClick={() => { setProblemFor(null); setProblemNote('') }}>Cancel</button>
+        </div>
+      </form>
+    )
+  }
+
+  function taskButtons(row) {
+    return (
+      <>
+        {row.actions.includes('start') && (
+          <button type="button" className="mini-btn" disabled={live.actingKey === row.key} onClick={() => taskActionLive(dispatch, row.id, 'start', '', roleLower)}>Start</button>
+        )}
+        {row.actions.includes('done') && (
+          <button type="button" className="mini-btn" disabled={live.actingKey === row.key} onClick={() => taskActionLive(dispatch, row.id, 'done', '', roleLower)}>Mark done</button>
+        )}
+        {row.actions.includes('stuck') && (
+          <button type="button" className="mini-btn" disabled={live.actingKey === row.key} onClick={() => setProblemFor(row.key)}>Flag a problem</button>
+        )}
+        {row.actions.includes('cancel') && (
+          <button type="button" className="mini-btn" disabled={live.actingKey === row.key} onClick={() => taskActionLive(dispatch, row.id, 'cancel', '', roleLower)}>Cancel</button>
+        )}
+      </>
+    )
+  }
+
+  // Live Jobs: spine envelopes + own tasks (+ Dean oversight).
+  if (live.status !== 'demo') {
+    return (
+      <section id="tab-jobs" style={{ marginTop: 22 }}>
+        <UxIntro title="Jobs">
+          One job per seat. <strong>Nudge anyone waiting with Remind.</strong>
+        </UxIntro>
+        {live.status === 'loading' && (
+          <div className="card"><p>Loading jobs…</p></div>
+        )}
+        {live.status === 'error' && (
+          <div className="card">
+            <p>{live.error || 'Could not reach the backend.'}</p>
+            <button type="button" className="step-btn" onClick={retryJobs}>Try again</button>
+          </div>
+        )}
+        {live.status === 'live' && (
+          <>
+            {isDean && (
+              <div className="card">
+                <h3>Everyone’s jobs</h3>
+                <p>As Dean you can nudge any seat with Remind.</p>
+                <div>
+                  {live.oversight.length === 0 && <p style={{ margin: 0 }}>Nothing open right now.</p>}
+                  {live.oversight.map((row) => (
+                    <Rowline key={row.key} title={`${row.seat} — ${row.title}`} metas={[row.nextLine]} tag={row.stuck ? 'Stuck' : 'Waiting'} tagCls={row.stuck ? 'urgent' : 'warn'}>
+                      {row.canRemind && (
+                        <button
+                          type="button" className="mini-btn" disabled={live.actingKey === row.key}
+                          onClick={() => remindJobLive(dispatch, row.remindKind, row.id, roleLower)}
+                        >
+                          Remind
+                        </button>
+                      )}
+                    </Rowline>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="card">
+              <h3>{isDean ? 'My jobs' : 'My jobs'}</h3>
+              <div>
+                {live.spine.length === 0 && live.tasks.length === 0 && <p style={{ margin: 0 }}>No jobs for you right now.</p>}
+                {live.spine.map((row) => (
+                  <Rowline key={row.key} title={row.title} metas={[row.nextLine]} tag={row.status} tagCls={row.cls}>
+                    {row.jobKind === 'task' && !row.done && row.ownerKey === live.identityKey && (
+                      <>
+                        <button type="button" className="mini-btn" disabled={live.actingKey === row.key} onClick={() => spineJobDoneLive(dispatch, row.id, roleLower)}>Mark done</button>
+                        <button type="button" className="mini-btn" disabled={live.actingKey === row.key} onClick={() => setProblemFor(row.key)}>Flag a problem</button>
+                      </>
+                    )}
+                    {problemForm(row)}
+                  </Rowline>
+                ))}
+                {live.tasks.map((row) => (
+                  <Rowline key={row.key} title={row.title} metas={[row.nextLine, row.waitingWords || row.dueWords].filter(Boolean)} tag={row.urgent ? 'Urgent' : row.status} tagCls={row.urgent ? 'urgent' : row.cls}>
+                    {taskButtons(row)}
+                    {problemForm(row)}
+                  </Rowline>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+    )
+  }
+
+  // Demo Jobs (unchanged).
   const visible = state.jobs
     .map((j, i) => ({ j, i }))
     .filter(({ j }) => isDean || j[0] === role)
@@ -238,6 +443,100 @@ function nudgeTitleFor(role) {
 }
 
 export function MeetingsSection({ state, dispatch, role }) {
+  const live = state.meetsLive
+  const roleLower = role.toLowerCase()
+  const [altFor, setAltFor] = useState(null)
+
+  function retryMeets() {
+    loadMeets(dispatch, roleLower)
+  }
+
+  // Live Meetings: incoming needing your answer, booked, and your own
+  // outgoing asks (nudgeable). No create form exists — a meeting is
+  // only made through Ask (the Centre).
+  if (live.status !== 'demo') {
+    return (
+      <section id="tab-meetings" style={{ marginTop: 22 }}>
+        <UxIntro title="Meetings">
+          People asking to meet you. <strong>Say yes, no, or pick another time.</strong>
+        </UxIntro>
+        {live.status === 'loading' && (
+          <div className="card"><p>Loading meetings…</p></div>
+        )}
+        {live.status === 'error' && (
+          <div className="card">
+            <p>{live.error || 'Could not reach the backend.'}</p>
+            <button type="button" className="step-btn" onClick={retryMeets}>Try again</button>
+          </div>
+        )}
+        {live.status === 'live' && (
+          <>
+            <div className="card">
+              <h3>Waiting for you</h3>
+              <p>Yes confirms it. No turns it down. Another time offers a new slot.</p>
+              <div>
+                {live.waiting.length === 0 && <p style={{ margin: 0 }}>Nobody is waiting on you right now.</p>}
+                {live.waiting.map((m) => (
+                  <div className="rowline" key={m.id}>
+                    <div className="grow">
+                      <b>{m.title}</b>
+                      <div className="meta">{m.meta} · {m.slot}</div>
+                      {altFor === m.id && (
+                        <div className="slot-row" role="group" aria-label="Pick another time">
+                          {COUNTER_WORDS.map((s) => (
+                            <button type="button" className="chip-btn" key={s} onClick={() => { setAltFor(null); answerMeetLive(dispatch, m.id, 'newtime', s, roleLower) }}>{s}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <span className={m.cls ? `tag ${m.cls}` : 'tag'}>{m.status}</span>
+                    <button type="button" className="mini-btn" disabled={live.actingId === m.id} onClick={() => answerMeetLive(dispatch, m.id, 'yes', '', roleLower)}>Yes</button>
+                    <button type="button" className="mini-btn" disabled={live.actingId === m.id} onClick={() => answerMeetLive(dispatch, m.id, 'no', '', roleLower)}>No</button>
+                    <button type="button" className="mini-btn" disabled={live.actingId === m.id} onClick={() => setAltFor(altFor === m.id ? null : m.id)}>Another time</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="card">
+              <h3>Coming up</h3>
+              <div>
+                {live.booked.length ? live.booked.map((m) => (
+                  <Rowline key={m.id} title={m.title} metas={[m.slot]} tag={m.status} tagCls="good" />
+                )) : <p style={{ margin: 0 }}>Nothing booked yet — say yes to one above.</p>}
+              </div>
+            </div>
+            <div className="card">
+              <h3>You asked, still waiting</h3>
+              <div>
+                {live.outgoing.length === 0 && <p style={{ margin: 0 }}>You have no meeting asks waiting.</p>}
+                {live.outgoing.map((m) => (
+                  <div className="rowline" key={m.id}>
+                    <div className="grow">
+                      <b>{m.title}</b>
+                      <div className="meta">{m.meta} · {m.slot}</div>
+                    </div>
+                    <span className="tag warn">Waiting</span>
+                    {m.canNudge && (
+                      <button type="button" className="mini-btn" disabled={live.actingId === m.id} onClick={() => nudgeMeetLive(dispatch, m.id, roleLower)}>Nudge</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {live.notices.length > 0 && (
+                <div style={{ marginTop: 10 }}>
+                  {live.notices.slice(0, 3).map((n) => (
+                    <p key={n.key} style={{ margin: '6px 0 0' }}>{n.text}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+    )
+  }
+
+  // Demo Meetings (unchanged).
   const list = meetingsFor(state, role)
   const upcoming = list.filter((m) => m.status === 'Confirmed' || m.status === 'New time sent')
   return (
@@ -317,6 +616,9 @@ export function MailSection({ state, dispatch, role }) {
   const [checkNote, setCheckNote] = useState('')
   const [reply, setReply] = useState('')
   const [sentNote, setSentNote] = useState(false)
+  const roleLower = role.toLowerCase()
+  const liveMail = MAIL_LIVE_ROLES.includes(roleLower)
+  const live = state.mailLive
 
   function checkMail() {
     setChecking(true)
@@ -334,6 +636,106 @@ export function MailSection({ state, dispatch, role }) {
     setSentNote(true)
   }
 
+  function openThread(id) {
+    dispatch({ type: 'OPEN_MAIL', id, role })
+    loadThread(dispatch, id, roleLower)
+  }
+
+  function retryMail() {
+    loadMail(dispatch, roleLower)
+  }
+
+  // Live Mail — oversight mirror (Dean / Assistant / Developer only).
+  // Read-only threads: replies go by email, so there is no reply box.
+  if (liveMail && live.status !== 'demo') {
+    const openLive = live.threads.find((t) => t.id === state.openMailId) || null
+    const thread = live.openThread
+    return (
+      <section id="tab-mail" style={{ marginTop: 22 }}>
+        <UxIntro title="Mail">
+          What ZeroTape sent, and what came back. <strong>Pick a thread to read it in full.</strong>
+        </UxIntro>
+        {live.status === 'loading' && (
+          <div className="card"><p>Loading mail…</p></div>
+        )}
+        {live.status === 'error' && (
+          <div className="card">
+            <p>{live.error || 'Could not reach the backend.'}</p>
+            <button type="button" className="step-btn" onClick={retryMail}>Try again</button>
+          </div>
+        )}
+        {live.status === 'live' && (
+          <>
+            <div className="card">
+              <h3>Threads</h3>
+              <div className="step-btns" style={{ margin: '0 0 10px' }}>
+                <button type="button" className="mini-btn" disabled={live.checking} onClick={() => checkInboxLive(dispatch, roleLower)}>
+                  {live.checking ? 'Checking…' : 'Check for new mail'}
+                </button>
+                <button type="button" className="mini-btn" disabled={live.checking} onClick={() => runMailCheckLive(dispatch, roleLower)}>
+                  Send new mail now
+                </button>
+              </div>
+              <Notice text={live.checkNote} />
+              <div>
+                {live.threads.length === 0 && <p style={{ margin: 0 }}>No threads yet.</p>}
+                {live.threads.map((t) => (
+                  <div
+                    key={t.id} role="button" tabIndex={0}
+                    aria-label={`Read: ${t.subject}`}
+                    className={`rowline mail-row${openLive && openLive.id === t.id ? ' sel' : ''}`}
+                    onClick={() => openThread(t.id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openThread(t.id) } }}
+                  >
+                    <div className="grow">
+                      <b>{t.subject}</b>
+                      <div className="meta">{t.from} · {t.snippet}</div>
+                    </div>
+                    <span className="tag sky">{t.purpose}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {openLive && (
+              <div className="card">
+                <h3>{openLive.subject}</h3>
+                <p className="meta" style={{ fontSize: 13, color: 'var(--faint)', fontWeight: 600 }}>{openLive.meta}</p>
+                {live.threadStatus === 'loading' && <p>Opening…</p>}
+                {live.threadStatus === 'error' && <p>{live.threadError}</p>}
+                {live.threadStatus === 'live' && thread && (
+                  <div>
+                    {thread.messages.map((m) => (
+                      <div key={m.id} style={{ marginBottom: 12 }}>
+                        <b>{m.direction === 'out' ? 'ZeroTape' : m.author}</b>
+                        <p style={{ margin: '4px 0' }}>{m.body}</p>
+                        {m.direction === 'out' && m.delivery && (
+                          <div className="meta">
+                            {m.delivery.status === 'sent' ? `Sent${m.delivery.sent_to ? ` to ${m.delivery.sent_to}` : ''}` : `Held — ${m.delivery.reason || 'waiting'}`}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    <p>Replies go by email — answer from your inbox.</p>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="card">
+              <h3>Sent</h3>
+              <div>
+                {live.sent.length ? live.sent.map((s) => (
+                  <Rowline key={s.id} title={s.subject} metas={[`To ${s.to} · ${s.meta}`]} tag={s.status === 'held' ? 'Held' : 'Sent'} tagCls={s.status === 'held' ? 'warn' : 'good'} />
+                )) : <p style={{ margin: 0 }}>Nothing sent yet.</p>}
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+    )
+  }
+
+  // Demo Mail (unchanged) — Teacher, Mentor and Student have no mail
+  // endpoint, and live seats see the mirror above instead.
   return (
     <section id="tab-mail" style={{ marginTop: 22 }}>
       <UxIntro title="Mail">
@@ -394,12 +796,32 @@ export function MailSection({ state, dispatch, role }) {
 
 // --- Record check ----------------------------------------------------------
 
-export function RecordSection({ state, dispatch }) {
+export function RecordSection({ state, dispatch, role }) {
   const [verifyNote, setVerifyNote] = useState('')
+  const [verifying, setVerifying] = useState(false)
   const [receipt, setReceipt] = useState(null)
   const chain = auditChain(state.auditEntries)
 
-  function verify() {
+  // Live check for the Dean and the Developer (GET /audit/verify is
+  // contracted for those two seats), and for the Auditor view — the
+  // Auditor has no seat of its own, so its read-only check runs with
+  // the developer header (see auditor.js). The entry list itself
+  // stays demo: GET /audit is not in the contract. Other seats keep
+  // the demo check.
+  async function verify() {
+    if (role === 'Dean' || role === 'Developer' || role === 'Auditor') {
+      setVerifying(true)
+      try {
+        const res = await api.get('/audit/verify', { role: role === 'Auditor' ? 'developer' : role.toLowerCase() })
+        setVerifyNote(res.ok
+          ? `Checked — all ${res.records} entries link up in order, from the first to the latest. Nothing has been changed.`
+          : `Checked — the chain breaks at entry ${res.first_broken_seq}. Tell the Developer.`)
+      } catch (e) {
+        setVerifyNote(e.message || 'Could not reach the backend.')
+      }
+      setVerifying(false)
+      return
+    }
     setVerifyNote(`Checked — all ${state.auditEntries.length} entries link up in order, from the first to the latest. Nothing has been changed.`)
   }
 
@@ -418,7 +840,7 @@ export function RecordSection({ state, dispatch }) {
       <div className="card">
         <h3>Record</h3>
         <div className="step-btns" style={{ margin: '0 0 8px' }}>
-          <button type="button" className="step-btn" onClick={verify}>Check the whole record ✓</button>
+          <button type="button" className="step-btn" disabled={verifying} onClick={verify}>{verifying ? 'Checking…' : 'Check the whole record ✓'}</button>
           <button type="button" className="step-btn ghost" onClick={getReceipt}>Get a receipt</button>
         </div>
         <Notice text={verifyNote} />

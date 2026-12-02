@@ -13,14 +13,44 @@
 //
 // Plain words in the UI. The store (store.js) is the single data layer:
 // every action maps to a real docs/api-contract.md endpoint in code
-// only (data.js ENDPOINTS) and resolves against synthetic demo data
-// in-memory for now. Nothing here calls a backend.
+// only (data.js ENDPOINTS). The console is live against the backend
+// (2026-12-02, all-live wiring): decisions, meetings, jobs, mail,
+// briefing, Ask, courses, departments, policy versions, at-risk,
+// evidence, lessons, teacher requests, rule suggestions, the whole
+// Student seat, Assistant proposals, and the Developer + Auditor
+// system views — each in its own mapping file next to this one. The
+// views that stay demo (pause-with-direction, Policy approve, the
+// Auditor veto, Start a class, "Send the digest") are marked
+// demo-local in code + README; they work in-memory and never call
+// the backend.
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import './Console.css'
+import { setStoredRole } from '../api'
+import { loadDecisions, decideContractLive, triggerTestCase } from './decisions'
+import { loadBriefing } from './briefing'
+import { loadMeets } from './meets'
+import { loadJobs } from './jobs'
+import { loadMail, MAIL_LIVE_ROLES } from './mail'
+import { loadModules, addModuleLive } from './modules'
+import { loadDepartments, loadDeadlines } from './departments'
+import { loadPolicyVersions, proposeRuleLive } from './rules'
+import {
+  loadAtRisk, checkInLive, loadEvidence, disposeEvidenceLive,
+  loadLessons, reviewLessonLive, loadTeacherRequests, decideTeacherRequestLive,
+} from './learning'
+import { loadStudent, fileAppealLive } from './student'
+import { loadProposals, proposeDecisionLive } from './propose'
+import {
+  loadHealth, toggleAgentLive, setPauseLive, setSafeModeLive, toggleShadowLive,
+  loadShadowReport, loadChaosLast, runChaosLive, loadShieldCases, runShieldLive,
+  loadBrainLast, runBrainLive, loadBrainLab, recordShadowLive,
+  loadIncidents, resolveIncidentLive, loadWatchers, updateWatchersLive, runWatchersLive,
+} from './developer'
+import { loadTrust, loadAuditorShield, runAuditorShield } from './auditor'
 import {
   HOME, NAV_GROUP, NAV_GROUP_ORDER, menuOrderFor, bottomBarFor,
-  isTeacherSeat, isStudentSeat, isAuditorView,
+  isTeacherSeat, isStudentSeat, isAssistantSeat, isDeveloperSeat, isAuditorView,
 } from './data'
 import { useConsoleStore, countsFor } from './store'
 import { CountCell } from './components/shared'
@@ -143,11 +173,171 @@ function sectionFor(tab, props) {
 }
 
 function ConsoleView({ role, onSignOut }) {
-  const [state, dispatch] = useConsoleStore()
+  const [state, baseDispatch] = useConsoleStore()
   const [tab, setTab] = useState('home')
   const [menuClosed, setMenuClosed] = useState(false)
   const [menuClosing, setMenuClosing] = useState(false)
   const closeTimer = useRef(null)
+
+  // Live actions (2026-12-02, all-live wiring). A tap goes to the
+  // real backend while its area is live; otherwise it goes straight
+  // to the demo reducer, exactly as before. The Dean's decision tap
+  // (DECIDE_CONTRACT) is routed the same way, above.
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const dispatch = useCallback((action) => {
+    const s = stateRef.current
+    if (action.type === 'DECIDE_CONTRACT' && s.decisionsStatus === 'live') {
+      decideContractLive(baseDispatch, action.id, action.decision, 'dean')
+      return
+    }
+    if (action.type === 'DECIDE_TEACHER_REQUEST' && s.teacherRequestsLive.status === 'live') {
+      decideTeacherRequestLive(baseDispatch, action.id, action.decision, action.role)
+      return
+    }
+    if (action.type === 'CHECK_IN' && s.atRiskLive.status === 'live') {
+      const student = s.atRiskLive.students.find((x) => x.id === action.id)
+      checkInLive(baseDispatch, action.id, student ? student.name : 'a student', action.role)
+      return
+    }
+    if (action.type === 'ACT_ON_WORK' && s.evidenceLive.status === 'live') {
+      disposeEvidenceLive(baseDispatch, action.id, action.decision, action.role)
+      return
+    }
+    if (action.type === 'APPROVE_LESSON' && s.lessonsLive.status === 'live') {
+      reviewLessonLive(baseDispatch, action.id, 'approved', action.role)
+      return
+    }
+    if (action.type === 'REJECT_LESSON' && s.lessonsLive.status === 'live') {
+      reviewLessonLive(baseDispatch, action.id, 'rejected', action.role)
+      return
+    }
+    if (action.type === 'ADD_MODULE' && s.modulesLive.status === 'live' && ['Dean', 'Teacher', 'Mentor'].includes(action.role)) {
+      addModuleLive(baseDispatch, action.code, action.name, action.role.toLowerCase())
+      return
+    }
+    if (action.type === 'SUGGEST_RULE' && isTeacherSeat(action.role)) {
+      proposeRuleLive(baseDispatch, action.text, action.scope === 'My classes only' ? 'own' : 'department', action.module || '', action.role)
+      return
+    }
+    if (action.type === 'FILE_APPEAL' && s.studentLive.status === 'live') {
+      fileAppealLive(baseDispatch, action.id, action.text, s.studentLive.studentName, s.studentLive.studentId)
+      return
+    }
+    if (action.type === 'PROPOSE_DECISION' && s.proposeLive.status === 'live') {
+      proposeDecisionLive(baseDispatch, action, 'assistant')
+      return
+    }
+    if (action.type === 'TOGGLE_AGENT' && s.devLive.health.status === 'live' && action.on !== undefined) {
+      toggleAgentLive(baseDispatch, action.name, action.on)
+      return
+    }
+    if (action.type === 'SET_SAFE' && s.devLive.health.status === 'live') {
+      setSafeModeLive(baseDispatch, action.on)
+      return
+    }
+    if (action.type === 'SET_PAUSE_ALL' && s.devLive.health.status === 'live') {
+      setPauseLive(baseDispatch, action.on)
+      return
+    }
+    if (action.type === 'TOGGLE_SHADOW_AGENT' && s.devLive.health.status === 'live') {
+      toggleShadowLive(baseDispatch, action.name, action.on)
+      return
+    }
+    if (action.type === 'RUN_CHAOS' && s.devLive.chaos.status === 'live') {
+      runChaosLive(baseDispatch)
+      return
+    }
+    if (action.type === 'RUN_DEV_FAIR' && s.devLive.shield.status === 'live') {
+      runShieldLive(baseDispatch)
+      return
+    }
+    if (action.type === 'RUN_BRAIN' && s.devLive.brain.status === 'live') {
+      runBrainLive(baseDispatch)
+      return
+    }
+    if (action.type === 'RECORD_SHADOW' && s.devLive.lab.status === 'live') {
+      recordShadowLive(baseDispatch)
+      return
+    }
+    if (action.type === 'ACK_INCIDENT' && s.devLive.incidents.status === 'live') {
+      resolveIncidentLive(baseDispatch, action.id)
+      return
+    }
+    if (action.type === 'UPDATE_WATCHERS' && s.devLive.watchers.status === 'live') {
+      updateWatchersLive(baseDispatch, action.patch)
+      return
+    }
+    if (action.type === 'RUN_WATCHERS' && s.devLive.watchers.status === 'live') {
+      runWatchersLive(baseDispatch)
+      return
+    }
+    if (action.type === 'RUN_SCAN' && s.auditorLive.shield.status === 'live') {
+      runAuditorShield(baseDispatch)
+      return
+    }
+    baseDispatch(action)
+  }, [baseDispatch])
+
+  // On sign-in: remember the seat for src/api.js (it reads the stored
+  // role for every call), and load the live areas for this seat. The
+  // Auditor has no seat, so nothing is stored for it — its trust
+  // scores and fairness scan run with the developer header instead
+  // (see auditor.js), and its veto view stays demo.
+  //   Dean: decisions + briefing + meets + jobs + mail + modules +
+  //         departments + deadlines + policy versions
+  //   Teacher / Mentor: briefing + meets + jobs + modules + at-risk
+  //         + evidence + lessons + requests
+  //   Student: briefing + meets + jobs + the student record
+  //         (deadlines, decisions, holdings, appeals)
+  //   Assistant: briefing + meets + jobs + mail + modules + at-risk
+  //         (student picker for proposals) + own proposals
+  //   Developer: briefing + meets + jobs + mail + health + shadow +
+  //         chaos + shield + brain + lab + incidents + watchers
+  //   Auditor: trust scores + fairness scan cases
+  useEffect(() => {
+    if (isAuditorView(role)) {
+      loadTrust(baseDispatch)
+      loadAuditorShield(baseDispatch)
+      return
+    }
+    const r = role.toLowerCase()
+    setStoredRole(r)
+    loadBriefing(baseDispatch, r, null, [])
+    loadMeets(baseDispatch, r)
+    loadJobs(baseDispatch, r)
+    if (MAIL_LIVE_ROLES.includes(r)) loadMail(baseDispatch, r)
+    if (role === 'Dean') {
+      loadDecisions(baseDispatch, 'dean')
+      loadModules(baseDispatch, r)
+      loadDepartments(baseDispatch, r)
+      loadDeadlines(baseDispatch, r)
+      loadPolicyVersions(baseDispatch, r)
+    }
+    if (isTeacherSeat(role)) {
+      loadModules(baseDispatch, r)
+      loadAtRisk(baseDispatch, r)
+      loadEvidence(baseDispatch, r)
+      loadLessons(baseDispatch, r)
+      loadTeacherRequests(baseDispatch, r)
+    }
+    if (isStudentSeat(role)) loadStudent(baseDispatch)
+    if (isAssistantSeat(role)) {
+      loadModules(baseDispatch, r)
+      loadAtRisk(baseDispatch, r)
+      loadProposals(baseDispatch, r)
+    }
+    if (isDeveloperSeat(role)) {
+      loadHealth(baseDispatch)
+      loadShadowReport(baseDispatch)
+      loadChaosLast(baseDispatch)
+      loadShieldCases(baseDispatch)
+      loadBrainLast(baseDispatch)
+      loadBrainLab(baseDispatch)
+      loadIncidents(baseDispatch)
+      loadWatchers(baseDispatch)
+    }
+  }, [role, baseDispatch])
 
   // The newest record entry highlights once, then clears — same as the
   // prototype (it reset its flag inside renderAudit).
@@ -263,7 +453,11 @@ function ConsoleView({ role, onSignOut }) {
             <h1>{hello}</h1>
             <p className="sub" style={{ marginBottom: 0 }}>{helloSub}</p>
             <div key={tab} className="tab-in">
-              {sectionFor(tab, { state, dispatch, role, goTab })}
+              {sectionFor(tab, {
+                state, dispatch, role, goTab,
+                reloadDecisions: () => loadDecisions(baseDispatch, 'dean'),
+                makeTestCase: () => triggerTestCase(baseDispatch, 'dean'),
+              })}
             </div>
           </div>
         </div>
