@@ -589,3 +589,48 @@ now they are two pages built from the one `frontend/` tree.
   (Dean home, no website chrome) while the website tab stayed on
   the landing (frames in `.shotwork/split39/`); backend untouched,
   438 pytest green.
+
+### 27. The door — Pranjay's login, the glass console (v2.0.0-beta.40, 2026-12-02)
+
+- **His login is the door.** `frontend/src/console-login/` — Pranjay's
+  sign-in (Google or email-link flow, Night/Day themes) and his seat
+  picker (Dean / Teacher / Mentor / Student / Assistant / Developer,
+  plus the Red-Team Auditor veto-view link) — is what the app page
+  (`/app/`) opens on, kept pixel-for-pixel as he built it.
+- **The glass console is what it opens into.** On ENTER, the picked
+  seat is written to the console's own seat store
+  (localStorage `zt-role`, see `src/api.js`), a door flag is set,
+  and the page reloads into `ConsoleRoot` (`src/App.jsx`) — the
+  minimalist glass console the owner approved in beta.36 and that
+  beta.39 carried, byte-identical: slim glass top bar (ring +
+  ZeroTape + seat switch), one navigation pill with exactly four
+  stops (Home · Decisions · Courses · Jobs), greeting by name, one
+  status panel with counts in words, at most three needs-you cards
+  with one white pill button each, the glass composer.
+- **Why a reload:** the login's stylesheet styles bare `header` and
+  `h1` elements; the console's shell is built from the same
+  elements. Measured in the running app, sharing one document
+  compressed the glass top bar into the login's 68px header and set
+  the console's greeting in the login's serif. The login therefore
+  loads lazily and only until the flag is set; the console's page
+  never loads its code or styles. Each design stands exactly as
+  shipped. The flag lives in sessionStorage — a new tab signs in
+  again.
+- **The Auditor link** lands on the Developer seat: the Auditor is
+  an agent, never a seat, in the glass console too; the Developer
+  seat is where the referees and the audit record live.
+- **His console stays, unmounted.** `frontend/src/console/` (his
+  six-seat prototype console) remains in the tree for the record;
+  the door no longer mounts it. His landing redesign
+  (`frontend/src/landing-redesign/`, now the website's landing) is
+  untouched, as is the backend.
+- **Checks:** the full flow run in the real app on the demo-class
+  database — his login → Continue with Google → his seat picker →
+  Dean → the glass Dean home; the same for Student — frames in
+  `.shotwork/rewire/` (login, picker, glass-dean, glass-student,
+  website), the two console frames compared element-for-element
+  against the approved beta.37 reference frame; no page errors;
+  production build green in both trees; dev ↔ staging
+  byte-identical for every frontend text file. Backend untouched
+  (the suite was not re-run: no backend file changed in this
+  build or in the HEAD commits it syncs).

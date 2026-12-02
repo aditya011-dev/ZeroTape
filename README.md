@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **438 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.39** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.40** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -61,6 +61,17 @@ decision takes minutes, and can be proved later.
   same server; `npm run build` emits both (`dist/index.html` and
   `dist/app/index.html`). The deploy story for the two doors is in
   `docs/DEPLOY.md`.
+- **One door, two builders (beta.40, 2026-12-02):** the app's
+  sign-in is Pranjay's login (`frontend/src/console-login/` — his
+  screens, Google/email flow and seat picker, kept exactly as he
+  built them), and behind it stands the **glass console** — the
+  console of record the owner approved in beta.36, kept exactly as
+  it was. The owner's decision, recorded the day Pranjay's own
+  console landed: the login page is his and stays; "the console
+  remains as we have already, not this." His prototype console
+  (`frontend/src/console/`) stays in the tree, unmounted at the
+  door. The picked seat is stored before the handover, so the
+  glass console opens on the seat the person picked.
 - **Direction C is the theme (beta.28, 2026-11-10):** the whole
   frontend is redressed in Direction C — "The
   Public Record", the direction the owner picked from three rendered
@@ -167,6 +178,27 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.40 (2026-12-02) — The door keeps Pranjay's login and
+  lands in the glass console.** Pranjay's six commits (a landing
+  redesign, his six-seat console and its sign-in, merged and wired
+  to the live backend) put his console behind the app door. The
+  owner reviewed it and decided: the login page is good and stays;
+  the console remains the approved glass console, not his. So the
+  door now runs his login — screens, Google/email flow, seat
+  picker, untouched — and ENTER hands over to `ConsoleRoot`, the
+  glass console exactly as beta.39 left it, opening on the seat
+  picked at his login (written to the console's own seat store
+  first). The handover reloads the page on purpose: his login's
+  stylesheet styles bare header/h1 elements and the console's
+  shell is built from the same elements, so the two can never
+  share one document without deforming each other; each stands
+  alone, as shipped. His console code stays in the tree,
+  unmounted at the door; his landing redesign is untouched.
+  Verified in the running app: his login → his seat picker →
+  the glass Dean and Student homes, element-for-element the
+  approved composition (frames in `.shotwork/rewire/`); the
+  website still renders his redesigned landing; production
+  build green in both trees; backend untouched.
 - **beta.39 (2026-11-30) — Two front doors: the website and the
   app are separate pages.** On the owner's word ("we must separate
   the website and actual zerotape app — clicking on zerotape opens
