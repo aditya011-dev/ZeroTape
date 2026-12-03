@@ -4,6 +4,11 @@
 // blue, violet, green, red, teal). Coloured underline on hover; only
 // the scrollspy-active link gets a filled pill in its accent colour
 // (.active, set by Landing.jsx). Nav hides below 1080px (landing.css).
+// After the six sits a seventh entry, Experience (amber — the gold
+// world's colour): a door, not a section. It carries no data-spy, so
+// the scrollspy never lights it, and its click swaps screens via
+// onExperience instead of scrolling (restored in beta.42 — the
+// redesign originally shipped with no Experience entry at all).
 // Theme toggle: Night (dark) is the default. The label names the
 // DESTINATION theme — sun + "Day" while in Night, moon + "Night"
 // while in Day. Session only: no localStorage anywhere.
@@ -16,7 +21,7 @@ const NAV_LINKS = [
   { id: 'faq', label: 'FAQ', accent: 'var(--teal)' },
 ]
 
-export default function TopBar({ theme, onToggleTheme, activeId, scrolled }) {
+export default function TopBar({ theme, onToggleTheme, activeId, scrolled, onExperience }) {
   const isDark = theme === 'dark'
   return (
     <header className={`topbar${scrolled ? ' scrolled' : ''}`} id="topbar">
@@ -69,6 +74,17 @@ export default function TopBar({ theme, onToggleTheme, activeId, scrolled }) {
             {link.label}
           </a>
         ))}
+        <a
+          className="navlink"
+          href="#experience"
+          style={{ '--nav-ac': 'var(--amber)' }}
+          onClick={(e) => {
+            e.preventDefault()
+            if (onExperience) onExperience()
+          }}
+        >
+          Experience&nbsp;↗
+        </a>
       </nav>
       <div className="top-actions">
         <button

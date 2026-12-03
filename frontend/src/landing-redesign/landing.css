@@ -148,7 +148,10 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       @media (max-width: 1180px) { .brand-tag { display: none; } }
       nav.topnav {
         justify-self: center; display: flex; align-items: center;
-        gap: clamp(2px, 0.4vw, 6px);
+        /* beta.42: gap and link padding tightened a touch so the
+           seventh entry (Experience) seats without the centred nav
+           overflowing left over the brand tag at wide widths */
+        gap: clamp(2px, 0.3vw, 4px);
       }
       /* plain text links — no boxes, no borders. Colour lives in two
          places only: a coloured underline on hover, and a coloured pill
@@ -160,7 +163,7 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
         --nav-ac: var(--green);
         --nav-on: #ffffff;
         position: relative;
-        display: inline-flex; align-items: center; min-height: 38px; padding: 7px 12px;
+        display: inline-flex; align-items: center; min-height: 38px; padding: 7px 9px;
         white-space: nowrap;
         font-weight: 700; font-size: 13px; letter-spacing: 0.01em; text-transform: none; text-decoration: none; color: var(--ink-soft);
         border: none;
@@ -172,7 +175,7 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       :root[data-theme="dark"] nav.topnav a.navlink { --nav-on: #0d120d; }
       :root[data-theme="dark"] nav.topnav a.navlink[data-spy="plain"] { --nav-on: #12120f; }
       nav.topnav a.navlink::after {
-        content: ""; position: absolute; left: 12px; right: 12px; bottom: 4px;
+        content: ""; position: absolute; left: 9px; right: 9px; bottom: 4px;
         height: 3px; border-radius: 999px; background: var(--nav-ac);
         opacity: 0; transform: scaleX(0); transform-origin: 0 50%;
         transition: transform 0.25s var(--ease-out), opacity 0.2s ease;
@@ -236,6 +239,12 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       .btn-green { background: var(--green); color: var(--on-accent); box-shadow: var(--shadow-sm); }
       .btn-green:hover { background: var(--green-deep); }
       .btn-green:active { box-shadow: 2px 2px 0 var(--ink); }
+      /* gold: the Experience door's button (beta.42) — amber in both
+         themes, brightening to the kicker yellow on hover; the text
+         stays a fixed warm near-black, readable on either amber */
+      .btn-gold { background: var(--amber); color: #141005; box-shadow: var(--shadow-sm); }
+      .btn-gold:hover { background: var(--yellow); }
+      .btn-gold:active { box-shadow: 2px 2px 0 var(--ink); }
       .btn-ghost { background: transparent; color: var(--ink); box-shadow: none; }
       .btn-ghost:hover { background: var(--ink); color: var(--paper); }
       .btn-ink { background: var(--ink); color: var(--paper); box-shadow: var(--shadow-sm); }
@@ -363,6 +372,7 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
         border: 2px solid var(--ink); padding: 7px 12px; background: var(--card);
       }
       .sec-tag.green { background: var(--green); color: var(--on-accent); }
+      .sec-tag.gold { background: var(--amber); color: #141005; }
       h2.big {
         margin: 22px 0 0; font-weight: 900; text-transform: uppercase; letter-spacing: -0.015em;
         font-size: clamp(34px, 5vw, 68px); line-height: 1.0;
@@ -975,6 +985,14 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       .faq-a p{margin:0;max-width:44em;font-size:16.5px;line-height:1.65;color:var(--ink-soft)}
       .faq-a p strong{color:var(--ink)}
       @media(max-width:760px){.faq-q{gap:12px}.faq-q:hover{padding-left:10px}}
+
+      /* The Experience band (beta.42): a warm gold wash between the
+         FAQ and the finale — the ruled borders of #negotiation, the
+         tint from the Experience's own token (--amber), so the band
+         reads as the doorway into the gold world in both themes */
+      #experience-entry{background:color-mix(in srgb,var(--paper) 86%,var(--amber) 14%);border-top:2.5px solid var(--line);border-bottom:2.5px solid var(--line)}
+      .exp-cta{margin-top:clamp(30px,4vh,44px);display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+      .exp-note{font-family:"Space Mono",monospace;font-weight:700;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
 
       .agent-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 

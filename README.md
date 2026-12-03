@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **438 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.41** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.42** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -79,6 +79,14 @@ decision takes minutes, and can be proved later.
   segment geometry, ink segments with the signature-green accent
   by day and paper segments with the lime accent by night. Nothing
   else on the landing moved.
+- **The Experience has its door back (beta.42, 2026-12-03):** the
+  Experience page was never deleted — `App.jsx` still routed to
+  it — but the redesigned landing shipped without a single entry
+  point that opened it, so it was missing in practice. The landing
+  now carries two doors in its own design language: an
+  "Experience ↗" entry in the top-bar nav, and a gold closing band
+  after the FAQ ("Don't read about it. Scroll through it.") with
+  the button that opens it. The Experience itself is unchanged.
 - **Direction C is the theme (beta.28, 2026-11-10):** the whole
   frontend is redressed in Direction C — "The
   Public Record", the direction the owner picked from three rendered
@@ -185,6 +193,36 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.42 (2026-12-03) — The Experience door is restored on
+  the redesigned landing.** The owner reported the Experience
+  page missing from the website. It was never deleted:
+  `frontend/src/experience/Experience.jsx` still exists and
+  `App.jsx` still routes to it — but the landing redesign
+  accepted no `onExperience` and carried no entry point, so the
+  page was unreachable, missing in practice exactly as reported.
+  The redesign's `Landing` now takes `onExperience` and offers
+  two doors, both in the redesign's own language (its tokens,
+  its `landing.css`, right in Night and Day): a top-bar nav
+  entry "Experience ↗" styled like his other nav items with an
+  amber accent (no scrollspy marker — it is a door, not a
+  section), and a closing band after the FAQ
+  (`landing-redesign/components/ExperienceBand.jsx`) — a
+  gold-washed, ruled band carrying the old band's invitation,
+  "Don't read about it. Scroll through it.", and one gold
+  button — standing where the old landing's Experience band
+  stood, the last word before the finale. The hero keeps its
+  two existing buttons; a third would crowd it. Seating a
+  seventh entry in the centred nav took a small tightening of
+  the nav's own spacing (link padding 12px → 9px, gaps to
+  match) — measured in the running app, the un-tightened bar
+  overlapped the brand tag by some 17px at wide widths; it now
+  clears it on both sides. The Experience
+  page itself, the restored ring, the login, the console and
+  the backend are untouched. Verified in the running app: the
+  landing in Night shows both entries, the band's button opens
+  the Experience's opening view, and its back path returns to
+  the landing — no page errors (frames in `.shotwork/exp42/`);
+  production build green in both trees.
 - **beta.41 (2026-12-03) — The landing's logo is our original
   ring again.** The landing redesign's top bar drew its brand
   mark as a plain thin circle with one small green arc — a

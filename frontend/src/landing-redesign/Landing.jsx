@@ -11,6 +11,7 @@ import Agents from './components/Agents'
 import Proof from './components/Proof'
 import HardLines from './components/HardLines'
 import Faq from './components/Faq'
+import ExperienceBand from './components/ExperienceBand'
 import { Finale, Footer } from './components/Finale'
 
 // ZeroTape landing redesign — React conversion of the exported static
@@ -46,7 +47,7 @@ function initialTheme() {
   return 'dark' // Night is the default when nothing is saved
 }
 
-export default function Landing() {
+export default function Landing({ onExperience }) {
   const [theme, setTheme] = useState(initialTheme)
   const [activeId, setActiveId] = useState(null)
   const [scrolled, setScrolled] = useState(false)
@@ -440,7 +441,13 @@ export default function Landing() {
       <div className="cursor-ring" id="cursor-ring" aria-hidden="true" ref={cursorRingRef}></div>
       <div id="flash" aria-hidden="true"></div>
 
-      <TopBar theme={theme} onToggleTheme={toggleTheme} activeId={activeId} scrolled={scrolled} />
+      <TopBar
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        activeId={activeId}
+        scrolled={scrolled}
+        onExperience={onExperience}
+      />
 
       <main id="top">
         <Hero theme={theme} />
@@ -457,6 +464,7 @@ export default function Landing() {
         <HardLines />
         <SceneBreak label="06 · Straight Answers" />
         <Faq />
+        <ExperienceBand onExperience={onExperience} />
         <Marquee variant={2} id="marquee-track-2" />
         <Finale />
       </main>
