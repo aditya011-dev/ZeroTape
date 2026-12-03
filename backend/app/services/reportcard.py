@@ -15,6 +15,7 @@ deterministic provider the whole pack is offline and reproducible.
 from __future__ import annotations
 import uuid
 from .. import db
+from ..core.plain import count_words
 
 CONSISTENCY_REPEATS = 10
 CONSISTENCY_SCENARIO = "failing-module"
@@ -33,9 +34,20 @@ def _rid(prefix: str) -> str:
 def _failing_module(negotiation, tag: str) -> dict:
     with db.conn() as c:
         mod = c.execute("SELECT * FROM modules WHERE id='CS201'").fetchone()
+    # The rationale lands on the case record a person reads, so it
+    # counts students in words like every other surface (beta.43.1 —
+    # the beta.37 law swept to this remainder).
+    total = mod["students"] or 0
+    below = round((mod["fail_rate"] or 0) * total)
+    reason = (f"Too many students are failing CS201 — "
+              f"{count_words(below)} of {count_words(total)} students "
+              f"are under the pass mark, past the failing line"
+              if total else
+              "Too many students are failing CS201 — it is past its "
+              "failing line")
     out = negotiation.run_negotiation(
         "Dean", "request_tas", {"module": "CS201", "tas": 2, "weeks": 8},
-        f"Too many students are failing CS201 — {round(mod['fail_rate'] * 100)} out of 100, past the limit of {round(mod['threshold'] * 100)} out of 100",
+        reason,
         contract_id=_rid(tag))
     return out
 

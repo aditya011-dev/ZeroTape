@@ -205,7 +205,10 @@ def test_status_question_is_a_short_human_summary(client):
     out = _centre(client, "what's happening?", DEAN)
     ans = out["turns"][0]["answer"]
     assert ans["intent"] == "status"
-    assert "CS201" in ans["summary"] and "34" in ans["summary"]
+    # beta.43.1: the status line counts students in words (CS201's
+    # real count), not the fail rate as a number out of 100.
+    assert "CS201" in ans["summary"] and "sixty-one of 180" in ans["summary"]
+    assert "out of 100" not in ans["summary"]
     assert "\n" not in ans["summary"], "a summary, not a bullet dump"
     assert len(ans["summary"]) < 700
     _assert_no_banned(out)

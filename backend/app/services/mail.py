@@ -57,7 +57,7 @@ from email.utils import formataddr, parseaddr
 from .. import db
 from ..ai import provider as ai_provider
 from ..ai.provider import ProviderError, estimate_cost_usd
-from ..core.plain import action_words, status_word, terms_words
+from ..core.plain import action_words, count_words, status_word, terms_words
 from ..core.policy import POLICY
 from . import ask as ask_service
 from . import centre as centre_service
@@ -1054,14 +1054,13 @@ def _floor_message(purpose: str, key: str, facts: dict,
     if purpose == "course_line_teacher":
         body = _pick(key, purpose, f.get("module", ""), [
             f"{hello}\n\n{ident}{f['module']} ({f['module_name']}) has crossed its line: "
-            f"{f['fail_out']} out of 100 students are failing it, and the line is "
-            f"{f['limit_out']} out of 100. {f['done_words']}\n\n"
+            f"{f['fail_clause']}. {f['done_words']}\n\n"
             "The students who are slipping have each had a word from me as well, "
             "in their own terms. If you open the course page you will see who is "
             "waiting on whom. Reply here if you would like anything arranged.",
             f"{hello}\n\n{ident}I am writing about {f['module']} ({f['module_name']}). "
-            f"{f['fail_out']} out of 100 students are failing it now — past the line of "
-            f"{f['limit_out']} out of 100 the department set. {f['done_words']}\n\n"
+            f"{f['fail_clause'].capitalize()} now — past the line the "
+            f"department set. {f['done_words']}\n\n"
             "Nothing here needs a rushed answer. The course page holds the detail, "
             "and you can simply reply to this message if something should happen next.",
         ])
@@ -1252,9 +1251,19 @@ def _module_facts(module: dict) -> dict:
     else:
         done = ("The helpers are watching it with me, and help is being "
                 "arranged for the students who are slipping.")
+    total = module["students"] or 0
+    below = round((module["fail_rate"] or 0) * total)
+    # The letter's own sentence counts students in words (beta.43.1 —
+    # the beta.37 law swept to this remainder): a fail rate is not
+    # "34 out of 100 students". fail_out/limit_out stay in the facts
+    # as the raw numbers the writing provider is grounded on.
+    fail_clause = (f"{count_words(below)} of {count_words(total)} "
+                   f"students are failing it" if total
+                   else "students are failing it")
     return {"module": module["id"], "module_name": module["name"],
             "fail_out": round((module["fail_rate"] or 0) * 100),
             "limit_out": round((module["threshold"] or 0) * 100),
+            "fail_clause": fail_clause,
             "students": module["students"], "done_words": done}
 
 

@@ -669,3 +669,65 @@ build fixes them, in plain words:
   website and the login are Pranjay's; the console is ours. The
   Experience fixes are held for their own pass, on the owner's
   order — nothing in the Experience changed in this build.
+
+### 29. Record questions reach the record (v2.0.0-beta.43.1, 2026-12-03)
+
+The owner live-tested beta.43 on the demo class, as Dean, and asked
+his home three plain questions. All three were answered by open
+conversation and labelled "general knowledge — not the record",
+while the record plainly held the answers:
+
+- **"Which students are falling behind?"** — "The record does not
+  yet show any students flagged as falling behind…" The record
+  shows seven of thirty under the pass mark in SCM alone.
+- **"How is each course doing?"** — "The record does not yet
+  contain a summary of how each course is performing…", plus
+  filler.
+- **"any meetings"** — "no meetings recorded", padded with the
+  same Python Lab deadline repeated once per student, with raw
+  student rows, sent to the Dean.
+
+The phrasings missed the deterministic record intents in
+`services/ask.py` and fell through to the conversation path, which
+cannot ground them. The fix is routing, not wording:
+
+- **Three new record intents** — `falling_behind`, `course_status`,
+  `meetings` — own these questions and their natural variants, in
+  both the home conversation (`/centre`) and Ask (`/ask`), before
+  the conversation path is reached. They sit beside the existing
+  rankings / date-clash / planner intents and answer from the
+  record, deterministically, with the record's source line.
+  - **Falling behind:** per course, the count in words and the
+    students under the pass mark by name, from the marked-work
+    record. A student seat hears about their own standing only —
+    never another student's name.
+  - **Course status:** the Courses page's own lines, from the
+    same data the tiles render — the count in words and the
+    tile's state word (Needs attention / Being watched /
+    Keeping up), worst course first; a named course scopes the
+    answer to that course.
+  - **Meetings:** the meet record's real state in plain words —
+    the meetings a seat is part of, with what is true of each —
+    or the plain no-meeting line with nothing padded onto it.
+    State questions about a meeting ("did the teacher approve
+    it yet?") still belong to the beta.33 meet-status intent.
+- **Staff "what's coming" lines aggregate.** Deadlines in the
+  conversation's coming-up picture are grouped by assignment —
+  title, date, how many students it covers, in words — never the
+  same deadline repeated once per student with raw student ids.
+- **The backend "/100" remainder is swept** (flagged by beta.43,
+  now closed): the conversation status line, the mail letters and
+  the report-card case rationale count students in words via the
+  shared `count_words` helper, like every other surface. The
+  student's own workload score is a genuine score out of 100 and
+  now reads in words too.
+- **Honest labelling is unchanged.** A genuinely general question
+  is still answered from general knowledge and still says so. The
+  defect was record questions being routed there at all.
+- **Tests:** `tests/test_beta431.py` (13) replays the owner's
+  exact three questions on the demo class, Dean seat, plus the
+  variants, a student-seat scoping check, the aggregated
+  what's-coming shape, and the three "/100" sites. Two older
+  assertions that pinned the old "/100" letter and status wording
+  were updated to the counts-in-words truth. 451 pytest green in
+  both trees. Backend only; the frontend is untouched.

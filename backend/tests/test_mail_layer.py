@@ -257,7 +257,12 @@ def test_gmail_not_connected_holds_everything_honestly(client):
     teacher = _thread_for(client, "person:teacher-cs201",
                           "course_line_teacher")
     view = _thread(client, teacher["id"])
-    assert "34 out of 100" in _zt_bodies(view)[0]
+    # beta.43.1: the letter counts students in words — CS201's real
+    # count on the seed record — never a fail rate dressed as /100.
+    # (One floor variant opens a sentence with the count, so the
+    # check is case-insensitive.)
+    assert "sixty-one of 180" in _zt_bodies(view)[0].lower()
+    assert "out of 100" not in _zt_bodies(view)[0]
     assert view["messages"][0]["delivery"]["status"] == "held"
     s = client.get("/mail/settings", headers=DEAN).json()
     assert s["transport"]["gmail"]["configured"] is False
@@ -303,7 +308,8 @@ def test_smtp_send_is_a_real_email(client, gmail):
     assert f"[ZT:{tid}]" in wire["Subject"]
     assert wire["Message-ID"]
     body = wire.get_content()
-    assert "34 out of 100" in body and "CS201" in body
+    assert "sixty-one of 180" in body.lower() and "CS201" in body
+    assert "out of 100" not in body
     row = [r for r in _outbox(client) if r["thread_id"] == tid][0]
     assert row["status"] == "sent" and row["sent_to"] == TEACHER_ADDR
     assert row["transport"] == "gmail"

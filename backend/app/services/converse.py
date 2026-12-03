@@ -40,6 +40,7 @@ from .. import db
 from ..ai import provider as ai_provider
 from ..ai.provider import ProviderError, estimate_cost_usd
 from ..core.load_score import cognitive_load
+from ..core.plain import count_words
 from ..core.policy import POLICY
 from . import ask as ask_service
 from . import directives as directives_service
@@ -353,13 +354,23 @@ def status_payload(role: str, student_id: str | None,
         lines.append("Nothing needs you right now.")
     try:
         with db.conn() as c:
-            m = c.execute("SELECT id, fail_rate, threshold FROM modules "
-                          "ORDER BY fail_rate DESC LIMIT 1").fetchone()
+            m = c.execute("SELECT id, fail_rate, threshold, students "
+                          "FROM modules ORDER BY fail_rate DESC "
+                          "LIMIT 1").fetchone()
         if m and (m["fail_rate"] or 0) > (m["threshold"] or 0):
-            out = round((m["fail_rate"] or 0) * 100)
-            line = round((m["threshold"] or 0) * 100)
-            lines.append(f"The one to watch is {m['id']} — {out} out of 100 "
-                         f"students are failing it, past the line of {line}.")
+            # The real count in words (beta.43.1 — the beta.37 law
+            # swept to this remainder): a fail rate is not a count
+            # of students out of 100.
+            total = m["students"] or 0
+            if total:
+                below = round((m["fail_rate"] or 0) * total)
+                lines.append(f"The one to watch is {m['id']} — "
+                             f"{count_words(below)} of "
+                             f"{count_words(total)} students are "
+                             f"failing it, past its failing line.")
+            else:
+                lines.append(f"The one to watch is {m['id']} — it is "
+                             f"past its failing line.")
     except Exception:
         pass
     try:
@@ -397,8 +408,9 @@ def _student_status_payload(student_id: str | None, question: str = "") -> dict:
                           me["grade_drop_pct"])
     affecting = [c for c in ask_service._contracts()
                  if ask_service._mentions(c["params"], sid)]
-    say = (f"Here's your picture. Your workload score is {load['score']} "
-           f"out of 100 ({load['band']}). {len(in7)} of your deadlines fall "
+    say = (f"Here's your picture. Your workload score is "
+           f"{count_words(load['score'])} out of 100 ({load['band']}). "
+           f"{len(in7)} of your deadlines fall "
            f"in the next seven days. {len(affecting)} decision"
            f"{'s' if len(affecting) != 1 else ''} about you "
            f"{'are' if len(affecting) != 1 else 'is'} on the record — you "
@@ -440,11 +452,29 @@ def whats_coming_bits(role: str, student_id: str | None) -> list[str]:
         up = [d for d in rows
               if 0 <= (date.fromisoformat(d["due_date"]) - today).days <= 14]
         if up:
-            near = ", ".join(f"{d['title']} ({d['module']}) for "
-                             f"{d['student_id']} — {_dw(d['due_date'])}"
-                             for d in up[:3])
-            bits.append(f"{len(up)} deadline{'s' if len(up) != 1 else ''} "
-                        f"fall in the next two weeks — the nearest: {near}.")
+            # Staff hear assignments, not raw per-student rows
+            # (beta.43.1): the same deadline repeated once per
+            # student — with raw student ids — is machinery, not a
+            # picture. Group by the assignment itself and count the
+            # students it covers, in words.
+            groups: dict[tuple, dict] = {}
+            for d in up:
+                g = groups.setdefault(
+                    (d["title"], d["module"], d["due_date"]),
+                    {"title": d["title"], "module": d["module"],
+                     "due_date": d["due_date"], "students": set()})
+                g["students"].add(d["student_id"])
+            ordered = sorted(groups.values(),
+                               key=lambda g: g["due_date"])
+            near = ", ".join(
+                f"{g['title']} ({g['module']}) for "
+                f"{count_words(len(g['students']))} student"
+                f"{'s' if len(g['students']) != 1 else ''} — "
+                f"{_dw(g['due_date'])}" for g in ordered[:3])
+            bits.append(f"{count_words(len(ordered))} assignment"
+                        f"{'s' if len(ordered) != 1 else ''} "
+                        f"{'falls' if len(ordered) == 1 else 'fall'} "
+                        f"in the next two weeks — the nearest: {near}.")
         if tasks:
             titles = ", ".join(f"“{t['title']}”" for t in tasks[:3])
             bits.append(f"{len(tasks)} open task{'s' if len(tasks) != 1 else ''} "

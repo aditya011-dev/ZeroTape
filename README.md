@@ -38,7 +38,7 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **438 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **451 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
 - **Frontend: v2.0.0-beta.43** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
@@ -193,6 +193,35 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.43.1 (2026-12-03) — Record questions reach the record.**
+  The owner asked his Dean home three plain questions on the demo
+  class — "Which students are falling behind?", "How is each
+  course doing?", "any meetings" — and all three were answered by
+  open conversation, labelled "general knowledge — not the
+  record", while the record plainly held the answers (the Courses
+  page showed SCM seven of thirty under the pass mark). The
+  phrasings simply missed the deterministic record intents and
+  fell through to the conversation path, which cannot ground
+  them; the meetings answer was even padded with the same
+  deadline repeated once per student, raw rows and all. Three
+  new record intents now own these questions (and their natural
+  variants) before the conversation path is ever reached:
+  falling behind (per course, the count in words and the students
+  by name — a student seat hears about their own standing only),
+  course status (the Courses page's own lines: the count in
+  words and the tile's state word, worst course first) and
+  meetings (the meet record's real state, or the plain
+  no-meeting line with nothing padded onto it). Staff
+  "what's coming" lines now aggregate deadlines by assignment —
+  title, date, how many students — never raw per-student rows.
+  The same pass swept the backend "/100" remainder beta.43 had
+  flagged: the conversation status line, the mail letters and
+  the report-card rationale now count students in words too.
+  Honest "general knowledge" labelling for genuinely general
+  questions is unchanged — the fix is the routing, not the
+  label. Backend only; the frontend is untouched. 451 pytest
+  green in both trees (13 new, replaying the owner's exact three
+  questions on the demo class).
 - **beta.43 (2026-12-03) — The fix pass: the glass console
   restored, the "/100" scores purged, one stylesheet leak sealed.**
   The owner live-ran beta.42 and reported real defects; this build

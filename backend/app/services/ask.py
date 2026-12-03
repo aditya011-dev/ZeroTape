@@ -34,7 +34,7 @@ from ..ai import provider as ai_provider
 from ..ai.provider import ProviderError, estimate_cost_usd
 from ..core import authority
 from ..core.load_score import cognitive_load
-from ..core.plain import status_word, terms_words
+from ..core.plain import count_words, status_word, terms_words
 from ..core.policy import POLICY
 from . import departments as departments_service
 from . import learning as learning_service
@@ -206,9 +206,101 @@ def _ranking_signal(q: str) -> bool:
     return any(re.search(p, q) for p in _RANK_RES)
 
 
+def _falling_behind_signal(q: str) -> bool:
+    """A question about STUDENTS falling behind (beta.43.1). The
+    owner's live test: "Which students are falling behind?" fell
+    through to open conversation, which answered — falsely — that
+    the record shows no one flagged. The phrasings are kept
+    student-shaped on purpose: "Why is CS201 struggling?" is a
+    course question for the adviser (pinned), and "Who is at risk?"
+    keeps its own workload intent (pinned) — every "at risk"
+    phrasing already lands on that record answer, so it is not
+    claimed here."""
+    if "falling behind" in q or "falling back" in q:
+        return True
+    if re.search(r"students? (are|is) (struggling|slipping)", q):
+        return True
+    if re.search(r"\bwho\b[^.?!]*\b(struggling|slipping|falling|behind)\b", q):
+        return True
+    if re.search(r"\b(which|what) students?\b[^.?!]*\b(struggling|slipping|behind)\b", q):
+        return True
+    if re.search(r"\bany students?\b[^.?!]*\b(struggling|slipping|behind)\b", q):
+        return True
+    return False
+
+
+def _named_module(q: str) -> str | None:
+    """The course a question names, if any: a code with digits
+    (CS201 — via _scope_words) or one of the record's own module
+    ids standing as a whole word. The demo class's codes are
+    letter-only (SCM, DCA, PY), which the digit-shaped _scope_words
+    cannot see; a question naming one still names a course."""
+    module, _year = _scope_words(q)
+    if module:
+        return module
+    try:
+        with db.conn() as c:
+            ids = [r["id"] for r in
+                   c.execute("SELECT id FROM modules").fetchall()]
+    except Exception:
+        return None
+    for mid in ids:
+        if re.search(rf"\b{re.escape(mid)}\b", q, re.IGNORECASE):
+            return mid
+    return None
+
+
+def _course_status_signal(q: str) -> bool:
+    """A question about how the COURSES stand (beta.43.1) — "How is
+    each course doing?" fell through the same way and was answered
+    from general knowledge while the Courses page renders the true
+    standing from the same record. A course word (or a named course
+    code) plus a standing word owns it; "how is the department" and
+    the other status small-talk name no course and stay untouched."""
+    standing = r"\b(doing|status|performing|progress|going|standing)\b"
+    if re.search(r"\bcourses?\b", q) and re.search(standing, q):
+        return True
+    return bool(_named_module(q) and re.search(standing, q))
+
+
+# A question that asks to SEE the meetings is a listing question for
+# the meet record. Two shapes are NOT listing questions and are
+# never claimed here: a request to MAKE a meeting (the Centre's
+# meeting flow owns it) and a question about one meeting's state
+# (the beta.33 meet-status intent owns it — it runs right after the
+# record intents in fixed_answer, so deferring is enough).
+_MEET_LIST_DEFER = ("approv", "decis", "decid", "booked", "happen",
+                    "status", "update", "wait", "said yes", "say yes",
+                    "agreed", "yet", "reply", "replied", "respond",
+                    "cancel", "declin", "accept")
+_MEET_MAKE_RE = re.compile(
+    r"\b(set up|schedule|arrange|organise|organize|book|create|plan|fix)"
+    r"\b[^.]{0,30}\b(meet|meeting)\b")
+
+
+def _meetings_signal(q: str) -> bool:
+    """A question asking to see the meetings (beta.43.1) — "any
+    meetings" was answered by open conversation with "no meetings
+    recorded" padded by raw per-student deadline rows. The meet
+    record answers it now: the person's real meetings, or a plain
+    no-meetings line with nothing padded onto it."""
+    if not re.search(r"\bmeet(ing|ings)?\b", q):
+        return False
+    if re.search(r"\bmeet (me|with|up)\b", q):
+        return False
+    if _MEET_MAKE_RE.search(q):
+        return False
+    if any(w in q for w in _MEET_LIST_DEFER):
+        return False
+    return bool(re.search(
+        r"\b(any|my|what|show|list|see|today|upcoming|scheduled|have|got)\b",
+        q) or len(q.split()) <= 3)
+
+
 def record_signals(q: str) -> str | None:
-    """Which of the beta.29.1 deterministic record intents owns this
-    question — "rankings", "date_clashes" or "planner" — or None.
+    """Which of the deterministic record intents owns this
+    question — "rankings", "date_clashes", "falling_behind",
+    "course_status", "meetings" or "planner" — or None.
     The Centre uses the same test to claim a statement-shaped record
     question ("any serious dates clashing") for the record before
     the conversation path can see it."""
@@ -219,6 +311,12 @@ def record_signals(q: str) -> str | None:
             "same day" in q and any(w in q for w in
                                     ("deadline", "date", "due", "test", "exam"))):
         return "date_clashes"
+    if _falling_behind_signal(q):
+        return "falling_behind"
+    if _course_status_signal(q):
+        return "course_status"
+    if _meetings_signal(q):
+        return "meetings"
     if (re.search(r"\bplanner\b", q) or re.search(r"\bupcoming\b", q)
             or "coming up" in q or re.search(r"\btimetable\b", q)
             or ("planned" in q and "what" in q)
@@ -566,9 +664,199 @@ def _planner_answer(q: str, role: str, student_id: str | None, base: dict) -> di
             "summary": "\n".join(lines)}
 
 
+def _falling_behind_answer(q: str, role: str, student_id: str | None,
+                           base: dict) -> dict:
+    """Who is under the pass mark, from the marked work — the same
+    per-course truth the Courses page counts (beta.43.1). Built from
+    _marks (which already leaves out students who asked not to be
+    counted), course by course: the count in words, then the names.
+    A student seat hears about their own standing only — never
+    another student's name, as everywhere on this surface."""
+    module = _named_module(q)
+    with db.conn() as c:
+        mods = [dict(r) for r in c.execute(
+            "SELECT id, name FROM modules ORDER BY id").fetchall()]
+    if module:
+        mods = [m for m in mods if m["id"] == module]
+    scope = f" in {module}" if module else ""
+    if role == "student":
+        sid = _resolve_student_id(student_id)
+        mine = []
+        for m in mods:
+            for a in _marks(m["id"]):
+                if a["student_id"] == sid and a["pct"] < 50:
+                    mine.append((m, a))
+        if not mine:
+            return {**base, "intent": "falling_behind",
+                    "results": {"courses": [], "lines": []},
+                    "summary": "You are not under the pass mark anywhere "
+                               "on your marked work — I checked the "
+                               f"record{scope}: in every course with "
+                               "marked work of yours, you are at or over "
+                               "the line. ZeroTape does not rank students "
+                               "for other students — your record is yours."}
+        lines = ["On your own marked work, you are under the pass mark in "
+                 + "; ".join(f"{m['id']} — {a['correct']} of "
+                             f"{a['attempts']} right ({a['pct']}%)"
+                             for m, a in mine) + "."]
+        return {**base, "intent": "falling_behind",
+                "results": {"courses": [
+                    {"module": m["id"], "name": m["name"], "below": 1,
+                     "total": 1} for m, _a in mine],
+                    "lines": [f"{m['id']} — {_mark_line(a, 'You')}"
+                              for m, a in mine]},
+                "summary": "\n".join(lines)}
+    per_course = []
+    for m in mods:
+        rows = _marks(m["id"])
+        below = sorted((a for a in rows if a["pct"] < 50),
+                       key=lambda a: (a["pct"], a["alias"]))
+        if below:
+            per_course.append({"module": m["id"], "name": m["name"],
+                               "below": len(below), "total": len(rows),
+                               "students": below})
+    if not per_course:
+        return {**base, "intent": "falling_behind",
+                "results": {"courses": [], "lines": []},
+                "summary": "Nobody is under the pass mark on the marked "
+                           f"work in the record{scope} — every student "
+                           "with marked work is at or over the line."}
+    lines = ["Worked out from the record — the students under the pass "
+             "mark on the marked work, course by course:"]
+    card: list[str] = []
+    for pc in per_course:
+        names = ", ".join(a["alias"] for a in pc["students"][:8])
+        more = (f", and {count_words(len(pc['students']) - 8)} more"
+                if len(pc["students"]) > 8 else "")
+        lines.append(f"- {pc['module']} ({pc['name']}): "
+                     f"{count_words(pc['below'])} of "
+                     f"{count_words(pc['total'])} students are under "
+                     f"the pass mark — {names}{more}.")
+        card += [f"{pc['module']} — {_mark_line(a)}"
+                 for a in pc["students"]]
+    return {**base, "intent": "falling_behind",
+            "results": {"courses": [
+                {"module": pc["module"], "name": pc["name"],
+                 "below": pc["below"], "total": pc["total"]}
+                for pc in per_course],
+                "lines": card},
+            "summary": "\n".join(lines)}
+
+
+def _course_status_answer(q: str, role: str, student_id: str | None,
+                          base: dict) -> dict:
+    """How each course stands — the Courses page's own numbers and
+    state words, spoken (beta.43.1): the modules table, the count
+    in words (round(fail_rate × students), as the tiles compute it),
+    and the tile tone rule (past the line → Needs attention; within
+    the last stretch before it → Being watched; else Keeping up)."""
+    module = _named_module(q)
+    with db.conn() as c:
+        rows = [dict(r) for r in c.execute(
+            "SELECT id, name, fail_rate, threshold, students FROM "
+            "modules ORDER BY fail_rate DESC").fetchall()]
+    if module:
+        rows = [r for r in rows if r["id"] == module]
+    if not rows:
+        return {**base, "intent": "course_status",
+                "results": {"courses": [], "lines": []},
+                "summary": "The record holds no courses yet, so there "
+                           "is no course standing to report."}
+    lines = [f"From the record — how {module} stands:"
+             if module else "From the record — how each course stands:"]
+    card: list[str] = []
+    out_rows: list[dict] = []
+    for r in rows:
+        total = r["students"] or 0
+        fr = r["fail_rate"] or 0
+        th = r["threshold"] if r["threshold"] is not None else 0.2
+        if fr > th:
+            state = "Needs attention"
+        elif round(fr * 100) >= round(th * 100) * 0.85:
+            state = "Being watched"
+        else:
+            state = "Keeping up"
+        below = round(fr * total) if total else 0
+        if total:
+            line = (f"{r['id']} ({r['name']}) — "
+                    f"{count_words(below)} of {count_words(total)} "
+                    f"students are under the pass mark. {state}.")
+        else:
+            line = (f"{r['id']} ({r['name']}) — no students are on "
+                    f"its record yet. {state}.")
+        lines.append("- " + line)
+        card.append(line)
+        out_rows.append({"module": r["id"], "name": r["name"],
+                         "below": below, "total": total,
+                         "state": state})
+    return {**base, "intent": "course_status",
+            "results": {"courses": out_rows, "lines": card},
+            "summary": "\n".join(lines)}
+
+
+def _meet_card_line(meet: dict) -> str:
+    """One meet as a plain line for the answer card: the topic and
+    where it stands — never the raw row."""
+    status = meet["status"]
+    if status == "BOOKED":
+        return f"{meet['topic']} — booked, {meet['when_label']}."
+    if status == "WAITING":
+        if meet.get("needs_my_answer"):
+            return f"{meet['topic']} — waiting for your answer."
+        return (f"{meet['topic']} — waiting on "
+                f"{meet['target_name']}.")
+    if status == "COUNTERED":
+        return f"{meet['topic']} — another time was offered."
+    if status == "DECLINED":
+        return f"{meet['topic']} — said no."
+    if status == "CLOSED":
+        return f"{meet['topic']} — closed."
+    return f"{meet['topic']} — {status.lower()}."
+
+
+def _meetings_answer(q: str, role: str, student_id: str | None,
+                     base: dict) -> dict:
+    """The person's meetings, from the meet record (beta.43.1) —
+    list_for is already scoped to the asker (their own asks and
+    the asks waiting on them), so every seat hears only its own
+    meetings. No meetings means the plain no-meeting line, with
+    nothing padded onto it — no deadline rows, no other record."""
+    from . import meets as meets_service
+    ident = meets_service.identity_for(role, student_id)
+    meets = meets_service.list_for(ident)["all"]
+    if not meets:
+        return {**base, "intent": "meetings",
+                "results": {"meetings": [], "lines": []},
+                "summary": meets_service.NO_MEET_SAY}
+
+    def rank(m: dict) -> int:
+        if m.get("needs_my_answer"):
+            return 0
+        if m["status"] == "BOOKED":
+            return 1
+        if m["status"] in ("WAITING", "COUNTERED"):
+            return 2
+        return 3
+
+    ordered = sorted(meets, key=rank)
+    shown = ordered[:5]
+    lines = ["From the meet record — your meetings:"]
+    for m in shown:
+        lines.append("- " + meets_service.status_sentence(m, ident))
+    if len(ordered) > len(shown):
+        lines.append(f"…and {len(ordered) - len(shown)} more on your "
+                     "meets list.")
+    return {**base, "intent": "meetings",
+            "results": {"meetings": [
+                {"status": m["status"], "topic": m["topic"],
+                 "when": m.get("when_label")} for m in shown],
+                "lines": [_meet_card_line(m) for m in shown]},
+            "summary": "\n".join(lines)}
+
+
 def _record_intent_answer(q: str, role: str, student_id: str | None,
                           base: dict) -> dict | None:
-    """The beta.29.1 record intents, in one place — called by the
+    """The record intents, in one place — called by the
     deterministic router (fixed_answer) so /ask and the Centre share
     them, and never the conversation path."""
     sig = record_signals(q)
@@ -576,6 +864,12 @@ def _record_intent_answer(q: str, role: str, student_id: str | None,
         return _rankings_answer(q, role, student_id, base)
     if sig == "date_clashes":
         return _clashes_answer(q, role, student_id, base)
+    if sig == "falling_behind":
+        return _falling_behind_answer(q, role, student_id, base)
+    if sig == "course_status":
+        return _course_status_answer(q, role, student_id, base)
+    if sig == "meetings":
+        return _meetings_answer(q, role, student_id, base)
     if sig == "planner":
         return _planner_answer(q, role, student_id, base)
     return None
