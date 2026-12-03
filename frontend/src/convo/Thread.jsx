@@ -292,7 +292,7 @@ const LINK_ROUTES = {
   setup: { route: { name: 'setup' }, label: 'Open Department setup' },
   tasks: { route: { name: 'tasks' }, label: 'See the jobs' },
   meets: { route: { name: 'tasks' }, label: 'See your meets' },
-  evidence: { route: { name: 'evidence' }, label: 'Open Check work' },
+  evidence: { route: { name: 'evidence' }, label: 'Look at the pair' },
 }
 
 // One turn from the Centre, rendered in the conversation language:

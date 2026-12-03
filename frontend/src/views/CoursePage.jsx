@@ -7,6 +7,7 @@ import { useNav } from '../convo/nav'
 import { QuietLink } from '../convo/Thread'
 import { SectionHead } from '../convo/Watching'
 import { contractHeadline } from '../plain'
+import { countWords, shareWords } from '../convo/sentences'
 
 // One course, in full (beta.21) — the designed page that replaces the
 // old "full picture" document. Hero stat moments first (how many are
@@ -59,6 +60,12 @@ export default function CoursePage({ courseId }) {
   const loading = modulesQ.loading
   const out = m ? Math.round((m.fail_rate || 0) * 100) : 0
   const limit = m ? Math.round((m.threshold ?? 0.2) * 100) : 0
+  // The hero stat in the record's own terms (beta.43): the real
+  // count of students under the pass mark — never the fail rate
+  // printed as a score out of 100.
+  const total = m ? m.students || 0 : 0
+  const below = m ? Math.round((m.fail_rate || 0) * total) : 0
+  const lineWords = m ? shareWords(m.threshold ?? 0.2) : null
 
   return (
     <div>
@@ -87,16 +94,15 @@ export default function CoursePage({ courseId }) {
             <div className="grid gap-10 sm:grid-cols-3">
               <div>
                 <p className={`font-display text-[64px] font-medium leading-none tracking-tight ${m.alert ? 'text-zt-rose' : 'text-zt-teal'}`}>
-                  {out}
-                  <span className="text-[26px] text-slate-400"> / 100</span>
+                  {below}
                 </p>
                 <p className="mt-2.5 text-[13px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                  Students failing
+                  Students under the pass mark
                 </p>
                 <p className="mt-1.5 text-[14px] leading-relaxed text-slate-400">
                   {m.alert
-                    ? `Past the limit of ${limit} out of 100 — ZeroTape has stepped in.`
-                    : `Under the limit of ${limit} out of 100.`}
+                    ? `Of ${countWords(total)} students in the course — past the line, and ZeroTape has stepped in.`
+                    : `Of ${countWords(total)} students in the course — under the line.`}
                 </p>
               </div>
               <div>
@@ -129,8 +135,8 @@ export default function CoursePage({ courseId }) {
             <div className="mt-8 max-w-[640px]">
               <ChunkBar pct={out} tone={m.alert ? 'rose' : 'lime'} tickPct={limit} />
               <p className="mt-2 flex justify-between text-[11.5px] text-slate-500">
-                <span>failing now: {out} out of 100</span>
-                <span>the limit: {limit} out of 100</span>
+                <span>under the pass mark now: {countWords(below)} of {countWords(total)} students</span>
+                <span>{lineWords ? `the line: ${lineWords} students` : 'the line the Dean set'}</span>
               </p>
             </div>
             {(m.teacher || m.mentor || m.description) && (
@@ -319,7 +325,7 @@ function CourseDeadlines({ courseId }) {
               <span className="min-w-[220px] flex-1">
                 <span className="block text-[15.5px] font-medium text-slate-100">{d.title}</span>
                 <span className="block text-[13px] text-slate-500">
-                  For {d.student_id} · worth {d.weight_pct} out of 100 · due {d.due_date}
+                  For {d.student_id} · worth {d.weight_pct} marks · due {d.due_date}
                 </span>
               </span>
               <input type="date" value={dates[d.id] ?? d.due_date}

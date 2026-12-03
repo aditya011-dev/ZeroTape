@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **438 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.42** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.43** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -193,6 +193,58 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.43 (2026-12-03) — The fix pass: the glass console
+  restored, the "/100" scores purged, one stylesheet leak sealed.**
+  The owner live-ran beta.42 and reported real defects; this build
+  fixes them and nothing else. (1) **One leak, three symptoms:**
+  the landing redesign's stylesheet was imported into the app
+  bundle, and its bare element rules (`footer` background and
+  padding) and its `.block` class — the chain-card class of its
+  Proof section, colliding with Tailwind's `block` utility —
+  rendered the console footer as a huge black slab, wrapped every
+  course-tile line and job-row marker in a bordered box, and
+  inflated the Jobs status dots into grey blobs. The redesign is
+  now a lazy chunk: its CSS loads only on the website, never in
+  the app (the production build emits it as its own asset), and
+  the chain class is renamed `.chain-block` at its source so the
+  collision cannot recur in any document. (2) **Counts in words,
+  everywhere:** the Courses tiles printed the fail rate as a big
+  number over "/ 100" (the beta.37 defect, never swept from the
+  tiles) and captioned every tile "Below the line" — even the
+  ones keeping up. The tiles now say it in words from the real
+  record ("Seven of thirty students are under the pass mark"),
+  with one honest state word; the single-course page's hero stat
+  and bar captions, the deadline weight line and the rule book's
+  failing-line sentence ("more than one in five students") follow
+  the same law. (3) **The More page's legacy rows are retired:**
+  "Tasks" (the standalone board the jobs mechanism replaced),
+  "Check work" (the evidence page framed as a checking queue —
+  the page itself stays, reached from the pair cards at home and
+  in the conversation, and the conversation's own link to it is
+  renamed "Look at the pair") and "All decisions" (a second door
+  to a navigation-pill stop). Jobs is the one work surface again.
+  (4) One machinery line in "What ZeroTape does for you" now
+  speaks the approved way: "It catches an unfair idea and fixes
+  it before anything goes ahead." (5) **His landing's own audit
+  findings, fixed the same day:** its section-heading reveals
+  could come to rest 44px low, striking through the line under
+  each heading — the motion setup now lives in one GSAP context
+  the cleanup reverts, and every one-shot reveal hands its
+  properties back when it lands; the page could also scroll
+  sideways (tilted marquee bands, scene-wipe overlays parked
+  off-canvas) — the page column now clips horizontal bleed; the
+  footer badge read beta.39 and now reads beta.43. **The split, owner's final word
+  (2026-12-03): the website and the login are Pranjay's; the
+  console is ours** — the glass console restored to the approved
+  beta.36/38 standard is the final console work; the
+  Pranjay-concept console rebuild is cancelled, and our original
+  landing stays in the tree unmounted. The Experience pass is
+  held by the owner's order for a follow-up — `src/experience/`
+  is byte-untouched in this build. Verified in the running app on
+  the demo class and a fresh default seed: every seat, every page
+  from More, light and dark, before/after frames in
+  `.shotwork/fix43/`; no page errors; production build green in
+  both trees. Backend untouched.
 - **beta.42 (2026-12-03) — The Experience door is restored on
   the redesigned landing.** The owner reported the Experience
   page missing from the website. It was never deleted:

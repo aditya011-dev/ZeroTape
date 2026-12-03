@@ -54,7 +54,7 @@ export function Footer() {
           <span className="f-brand">
             ZeroTape<em>.</em>
           </span>
-          <span className="f-badge">Beta · v2.0.0-beta.39</span>
+          <span className="f-badge">Beta · v2.0.0-beta.43</span>
         </div>
         <p className="f-lines">
           No auto grades <span className="sep">·</span> No misconduct verdicts{' '}

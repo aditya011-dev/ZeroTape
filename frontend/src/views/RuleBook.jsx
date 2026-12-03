@@ -4,6 +4,7 @@ import { useApi } from '../hooks'
 import { ActionButton, Panel, PanelState, fmtTs } from '../components/ui'
 import PageHead from '../components/PageHead'
 import { humanize, plainTrait } from '../plain'
+import { shareWords } from '../convo/sentences'
 
 // Rules (beta.29; the rules system itself is beta.19): the rules the
 // helpers obey, in plain words, where each one came from, and the
@@ -28,8 +29,14 @@ export function plainRule(key, value) {
       return `Teaching assistants: up to ${value} for one subject in a term`
     case 'ta_max_weeks':
       return `A teaching assistant can stay for up to ${value} weeks`
-    case 'fail_threshold':
-      return `ZeroTape steps in when more than ${Math.round(Number(value) * 100)} out of 100 students are failing a subject`
+    case 'fail_threshold': {
+      // beta.43: the limit in words, as a share — never a rate
+      // dressed as a count out of 100.
+      const share = shareWords(value)
+      return share
+        ? `ZeroTape steps in when more than ${share} students are failing a subject`
+        : 'ZeroTape steps in when the share of failing students passes the line set for a subject'
+    }
     case 'max_rounds':
       return `The helpers talk for at most ${value} rounds, then a person decides`
     case 'budget_threshold_escalate':

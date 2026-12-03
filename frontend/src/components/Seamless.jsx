@@ -151,7 +151,7 @@ export function WatchesStrip() {
 const CAN_DO = [
   'It watches the university every day and spots small problems early.',
   'Six helpers decide together — talk, disagreement, a vote. No helper decides alone.',
-  'A checker helper can stop any idea that is unfair.',
+  'It catches an unfair idea and fixes it before anything goes ahead.',
   'It books help sessions for students who are falling behind.',
   'It gives a student more time when the rules allow.',
   'It drafts five-minute lessons for topics a class keeps missing — a teacher approves first.',

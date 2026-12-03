@@ -59,6 +59,24 @@ export function moduleAlertSentence(m) {
   return line.charAt(0).toUpperCase() + line.slice(1)
 }
 
+// A share as a simple fraction in words ("one in five"), for the
+// lines that must name a limit without dressing a rate up as a
+// score out of 100 (beta.43). Returns null when the share is not a
+// simple fraction with a denominator up to ten — the caller then
+// falls back to naming the line itself, never to "/ 100".
+export function shareWords(rate) {
+  const v = Number(rate)
+  if (!v || v <= 0 || v >= 1) return null
+  const NUM = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+  for (let d = 2; d <= 10; d++) {
+    const n = Math.round(v * d)
+    if (n >= 1 && n < d && Math.abs(v - n / d) < 0.011) {
+      return `${NUM[n - 1]} in ${countWords(d)}`
+    }
+  }
+  return null
+}
+
 // One finished piece of work, for the "What ZeroTape did" section.
 // Built from the backend's plain block (fixing pass): the case line
 // already speaks in aliases, and a fairness-caught case is told as
@@ -122,8 +140,12 @@ export function plainRule(key, value) {
       return `Teaching assistants: up to ${value} for one subject in a term`
     case 'ta_max_weeks':
       return `A teaching assistant can stay for up to ${value} weeks`
-    case 'fail_threshold':
-      return `ZeroTape steps in when more than ${Math.round(Number(value) * 100)} out of 100 students are failing a subject`
+    case 'fail_threshold': {
+      const share = shareWords(value)
+      return share
+        ? `ZeroTape steps in when more than ${share} students are failing a subject`
+        : 'ZeroTape steps in when the share of failing students passes the line set for a subject'
+    }
     case 'max_rounds':
       return `The helpers talk for at most ${value} rounds, then a person decides`
     case 'budget_threshold_escalate':

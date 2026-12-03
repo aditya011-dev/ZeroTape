@@ -6,10 +6,13 @@ import CoursesPanel from '../components/CoursesPanel'
 import PageHead from '../components/PageHead'
 import { useNav } from '../convo/nav'
 import { Meter } from '../convo/ShellBits'
+import { countWords } from '../convo/sentences'
 
 // Courses (beta.24, the approved shell): every course is its own
-// TILE — who teaches it, who mentors it, its state as a number with
-// its meter against the limit line, one summary line, and the facts
+// TILE — who teaches it, who mentors it, its state in words (the
+// real count of students under the pass mark, never a rate dressed
+// as a score out of 100 — beta.43) with its meter against the limit
+// line, one summary line, and the facts
 // as chips. All of it from the real record: /modules carries the
 // teacher and mentor from the department setup; the waiting counts
 // and the Dean-paused lines come from the real contracts and
@@ -60,7 +63,17 @@ export default function CoursesPage() {
             const limit = Math.round((m.threshold ?? 0.2) * 100)
             const tone = m.alert ? 'rose' : out >= limit * 0.85 ? 'amber' : 'lime'
             const state =
-              tone === 'rose' ? 'needs attention' : tone === 'amber' ? 'being watched' : 'keeping up'
+              tone === 'rose' ? 'Needs attention' : tone === 'amber' ? 'Being watched' : 'Keeping up'
+            // The count in words, from the real record (beta.43):
+            // the tile used to print the fail RATE as a big number
+            // over "/ 100" — a share dressed as a score. What stands
+            // here now is how many students, of how many, are under
+            // the pass mark — the home headline's voice (beta.37).
+            const total = m.students || 0
+            const below = Math.round((m.fail_rate || 0) * total)
+            const countLine = total
+              ? `${countWords(below)} of ${countWords(total)} students are under the pass mark`
+              : null
             const summary =
               tone === 'rose'
                 ? 'ZeroTape has stepped in, and help is being arranged.'
@@ -92,20 +105,21 @@ export default function CoursesPage() {
                   </span>
                 )}
                 <span className="mt-[15px] block">
-                  <span
-                    className={`flex items-baseline gap-[5px] font-display text-[34px] font-medium leading-none ${
-                      tone === 'rose' ? 'text-zt-rose' : tone === 'amber' ? 'text-zt-yellow' : 'text-zt-teal'
-                    }`}
-                  >
-                    {out}
-                    <span className="text-[15px] text-slate-500">/ 100</span>
-                  </span>
+                  {countLine && (
+                    <span
+                      className={`block font-display text-[21px] font-medium leading-[1.25] ${
+                        tone === 'rose' ? 'text-zt-rose' : tone === 'amber' ? 'text-zt-yellow' : 'text-zt-teal'
+                      }`}
+                    >
+                      {countLine.charAt(0).toUpperCase() + countLine.slice(1)}.
+                    </span>
+                  )}
                   <span
                     className={`mt-1.5 block text-[10.5px] font-medium uppercase tracking-[0.15em] ${
                       tone === 'rose' ? 'text-zt-rose' : tone === 'amber' ? 'text-zt-yellow' : 'text-zt-teal'
                     }`}
                   >
-                    Below the line · {state}
+                    {state}
                   </span>
                   <Meter pct={out} tone={tone} tickPct={limit} className="mt-2.5" />
                 </span>

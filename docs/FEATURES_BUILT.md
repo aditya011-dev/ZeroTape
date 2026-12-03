@@ -634,3 +634,38 @@ now they are two pages built from the one `frontend/` tree.
   byte-identical for every frontend text file. Backend untouched
   (the suite was not re-run: no backend file changed in this
   build or in the HEAD commits it syncs).
+
+### 28. The fix pass — the console restored, the leak sealed (v2.0.0-beta.43, 2026-12-03)
+
+The owner live-ran beta.42 and reported the defects himself; this
+build fixes them, in plain words:
+
+- **The black slab is gone.** The website redesign's stylesheet
+  was riding into the app and painting the console's small footer
+  line as a huge black block. The redesign now loads only on the
+  website itself; the app never sees its stylesheet. The same
+  leak had wrapped the course tiles' lines in little bordered
+  boxes and blown the Jobs status dots up into grey blobs — all
+  three are back to the approved glass look, in light and dark.
+- **Courses speak in words.** The tiles no longer print a fail
+  rate as a score out of 100. They say how many students of how
+  many are under the pass mark, with one honest state word
+  (Needs attention / Being watched / Keeping up). The single
+  course page, the deadline lines and the rule book follow the
+  same law.
+- **The More page is the decided page again.** The old "Tasks"
+  and "Check work" doors and the duplicate "All decisions" door
+  are gone. Jobs is the one place work lives; the page about
+  work that looked alike is still there, reached from the pair
+  cards, where a person looks and decides.
+- **One unfair-idea line** on "What ZeroTape does for you" now
+  says ZeroTape catches it and fixes it — the approved words.
+- **His landing's headings sit where they belong.** The
+  scroll-in reveals could leave a section heading resting low,
+  across the first line beneath it; the reveals now clean up
+  after themselves. The page no longer scrolls sideways, and
+  the footer badge names the current build.
+- **The split stands** (owner's final word, 2026-12-03): the
+  website and the login are Pranjay's; the console is ours. The
+  Experience fixes are held for their own pass, on the owner's
+  order — nothing in the Experience changed in this build.

@@ -135,7 +135,7 @@ export default function Proof() {
             return (
               <div
                 key={e.label}
-                className={`block${broken ? ' broken shake' : ''}${restoredPulse ? ' restored' : ''}`}
+                className={`chain-block${broken ? ' broken shake' : ''}${restoredPulse ? ' restored' : ''}`}
               >
                 {i > 0 && (
                   <span className="link-arrow" aria-hidden="true">

@@ -244,10 +244,20 @@ export default function Landing({ onExperience }) {
   // on hover/focus. Flagged in README.md.
   useEffect(() => {
     let lenis = null
+    let ctx = null
     let cancelled = false
     loadMotion().then(({ gsap, ScrollTrigger, Lenis }) => {
       if (cancelled || !gsap || !ScrollTrigger) return
       try {
+        // beta.43: everything GSAP creates lives in one context,
+        // reverted by the cleanup below. Without it, a re-run of
+        // this effect (StrictMode's double effect in dev, a
+        // remount) recorded the from-tweens' displaced state as
+        // their END state — the section headings came to rest 44px
+        // low, striking through their ledes, and nothing ever
+        // cleared them. (The body below keeps its original
+        // indentation inside the context call.)
+        ctx = gsap.context(() => {
         if (Lenis) {
           lenis = new Lenis({ duration: 1.15, smoothWheel: true })
           lenis.on('scroll', ScrollTrigger.update)
@@ -289,6 +299,10 @@ export default function Landing({ onExperience }) {
             duration: 0.75,
             stagger: 0.05,
             ease: 'power3.out',
+            // beta.43: hand the words back to their natural resting
+            // place when the reveal lands — no inline transform may
+            // survive it (the stuck-at-44px defect).
+            clearProps: 'transform,opacity,filter',
             scrollTrigger: { trigger: h, start: 'top 82%', once: true },
           })
         })
@@ -299,6 +313,7 @@ export default function Landing({ onExperience }) {
             duration: 0.85,
             ease: 'power3.out',
             delay: (i % 3) * 0.07,
+            clearProps: 'transform,opacity',
             scrollTrigger: { trigger: el, start: 'top 88%', once: true },
           })
         })
@@ -313,6 +328,7 @@ export default function Landing({ onExperience }) {
             opacity: 0,
             duration: 0.6,
             ease: 'power2.out',
+            clearProps: 'transform,opacity',
             scrollTrigger: { trigger: el, start: 'top 88%', once: true },
           })
         })
@@ -323,6 +339,7 @@ export default function Landing({ onExperience }) {
             duration: 0.65,
             delay: (i % 3) * 0.08,
             ease: 'power3.out',
+            clearProps: 'transform,opacity',
             scrollTrigger: { trigger: card, start: 'top 88%' },
           })
         })
@@ -331,6 +348,7 @@ export default function Landing({ onExperience }) {
           opacity: 0,
           duration: 0.6,
           ease: 'power3.out',
+          clearProps: 'transform,opacity',
           scrollTrigger: { trigger: '.referee-strip', start: 'top 90%' },
         })
         gsap.from('.reveal-row', {
@@ -339,6 +357,7 @@ export default function Landing({ onExperience }) {
           duration: 0.55,
           stagger: 0.09,
           ease: 'power3.out',
+          clearProps: 'transform,opacity',
           scrollTrigger: { trigger: '.lines-list', start: 'top 82%' },
         })
         gsap.fromTo(
@@ -423,12 +442,14 @@ export default function Landing({ onExperience }) {
             },
           })
         }
+        })
       } catch {
         // Any GSAP failure leaves the static page untouched.
       }
     })
     return () => {
       cancelled = true
+      if (ctx) ctx.revert()
       if (lenis) lenis.destroy()
     }
   }, [reduced])

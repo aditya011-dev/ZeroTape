@@ -1,5 +1,4 @@
-import LandingRedesign from './landing-redesign/Landing'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, Moon, Sun } from 'lucide-react'
 import { ROLES, api, getRole, setStoredRole } from './api'
 import RingMark from './landing/RingMark'
@@ -39,12 +38,28 @@ import {
 // anchors live in Landing and Experience themselves). The app's
 // entry (src/main-app.jsx) renders ConsoleRoot below — the
 // sign-in and the console, with no website around them.
+// The redesign is loaded lazily (beta.43): its stylesheet is
+// written with bare element rules (footer, button) and a `.block`
+// class that collide with the console's own elements and Tailwind
+// utilities. While it was imported statically, that stylesheet rode
+// into the APP bundle too — the console footer rendered as a black
+// slab and bordered boxes appeared inside the course tiles and job
+// rows. As a lazy chunk its CSS loads only when the website itself
+// renders, which is the one place those rules belong.
+const LandingRedesign = lazy(() => import('./landing-redesign/Landing'))
+
 export default function App() {
   const [screen, setScreen] = useState('landing')
   if (screen === 'experience') {
     return <Experience onHome={() => setScreen('landing')} />
   }
-  return <LandingRedesign onExperience={() => setScreen('experience')} />
+  return (
+    <Suspense
+      fallback={<div style={{ minHeight: '100vh', backgroundColor: '#0b100b' }} />}
+    >
+      <LandingRedesign onExperience={() => setScreen('experience')} />
+    </Suspense>
+  )
 }
 
 // The app's root: the console gate, standing on its own page. Its

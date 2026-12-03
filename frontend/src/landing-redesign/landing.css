@@ -97,6 +97,11 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
         -webkit-font-smoothing: antialiased;
         overflow-x: hidden;
       }
+      /* beta.43: clip horizontal bleed at the page column — the
+         tilted marquee bands and the scene-wipe overlays parked at
+         translateX(102%) otherwise widen the page and let it
+         scroll sideways. */
+      main { overflow-x: clip; }
       ::selection { background: var(--yellow); color: #12120f; }
       a { color: inherit; }
       .mono { font-family: "Space Mono", ui-monospace, monospace; }
@@ -462,23 +467,23 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
         gap: 0; align-items: stretch;
       }
       @media (max-width: 980px) { .chain { grid-template-columns: 1fr; gap: 14px; } }
-      .block {
+      .chain-block {
         position: relative; border: 2px solid rgba(242, 240, 231, 0.85); padding: 20px;
         background: rgba(242, 240, 231, 0.04);
       }
-      .block + .block { border-left: none; }
-      @media (max-width: 980px) { .block + .block { border-left: 2px solid rgba(242, 240, 231, 0.85); } }
-      .block .link-arrow {
+      .chain-block + .chain-block { border-left: none; }
+      @media (max-width: 980px) { .chain-block + .chain-block { border-left: 2px solid rgba(242, 240, 231, 0.85); } }
+      .chain-block .link-arrow {
         position: absolute; top: 50%; left: -17px; transform: translateY(-50%); z-index: 2;
         color: var(--green); font-size: 20px; font-weight: 900;
       }
-      @media (max-width: 980px) { .block .link-arrow { display: none; } }
-      .block .b-idx { font-family: "Space Mono", monospace; font-size: 11.5px; letter-spacing: 0.14em; color: rgba(242, 240, 231, 0.55); text-transform: uppercase; }
-      .block .b-text { margin: 12px 0 16px; font-size: 16.5px; font-weight: 700; line-height: 1.4; min-height: 3.2em; }
-      .block .b-hash { font-family: "Space Mono", monospace; font-size: 12px; word-break: break-all; color: var(--yellow); line-height: 1.6; }
-      .block .b-hash .lbl { color: rgba(242, 240, 231, 0.5); display: block; font-size: 10.5px; letter-spacing: 0.14em; }
-      .block.broken { border-color: var(--red); background: rgba(226, 72, 42, 0.1); }
-      .block.broken .b-hash { color: #ff8a70; }
+      @media (max-width: 980px) { .chain-block .link-arrow { display: none; } }
+      .chain-block .b-idx { font-family: "Space Mono", monospace; font-size: 11.5px; letter-spacing: 0.14em; color: rgba(242, 240, 231, 0.55); text-transform: uppercase; }
+      .chain-block .b-text { margin: 12px 0 16px; font-size: 16.5px; font-weight: 700; line-height: 1.4; min-height: 3.2em; }
+      .chain-block .b-hash { font-family: "Space Mono", monospace; font-size: 12px; word-break: break-all; color: var(--yellow); line-height: 1.6; }
+      .chain-block .b-hash .lbl { color: rgba(242, 240, 231, 0.5); display: block; font-size: 10.5px; letter-spacing: 0.14em; }
+      .chain-block.broken { border-color: var(--red); background: rgba(226, 72, 42, 0.1); }
+      .chain-block.broken .b-hash { color: #ff8a70; }
       .chain-status {
         margin-top: 26px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
       }
@@ -604,9 +609,9 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       .step3:hover,.benefit:hover{box-shadow:var(--shadow-sm)}
       .vs-card.new:hover{box-shadow:10px 10px 0 var(--ink)}
       .stage-card.now{transform:translateY(-5px) scale(1.015);border-color:var(--ink);box-shadow:var(--shadow-sm),0 24px 44px -20px var(--ac,var(--green))}
-      .block{transition:border-color .3s ease,background .3s ease}
-      .chain.verified .block{border-top:3px solid var(--green)}
-      .block.shake{animation:shake .45s ease}
+      .chain-block{transition:border-color .3s ease,background .3s ease}
+      .chain.verified .chain-block{border-top:3px solid var(--green)}
+      .chain-block.shake{animation:shake .45s ease}
       @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
       .neg-dot{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent);animation:dotPulse 2.2s ease-out infinite}
       @keyframes dotPulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent)}70%{box-shadow:0 0 0 14px transparent}100%{box-shadow:0 0 0 0 transparent}}
@@ -656,7 +661,7 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
       .step3:hover .big-no{transform:translateX(6px) rotate(-3deg)}
       .stage-card.now{animation:stagePulse 1.7s ease-in-out infinite}
       @keyframes stagePulse{0%,100%{box-shadow:var(--shadow-sm),0 24px 44px -22px var(--ac,var(--green))}50%{box-shadow:var(--shadow-sm),0 24px 60px -14px var(--ac,var(--green))}}
-      .block.restored{animation:restorePulse .8s ease}
+      .chain-block.restored{animation:restorePulse .8s ease}
       @keyframes restorePulse{0%{background:rgba(47,191,113,.35)}100%{background:rgba(242,240,231,.04)}}
 
       /* ---------- THEME TOGGLE + MARQUEE MANIA ---------- */
@@ -737,12 +742,12 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
         .split-words .word.popped, #hero-title .line>span.word-pop, .tapwrap.open .tapnote { animation: none; }
         .marquee-track .mw, .marquee-track .sep { animation: none; }
         .marquee, .marquee-2 { transform: none; }
-        .spin-badge svg.ring, .float-shape, #enter::before, .stage-card.now, .block.restored { animation: none; }
+        .spin-badge svg.ring, .float-shape, #enter::before, .stage-card.now, .chain-block.restored { animation: none; }
         .cursor-dot, .cursor-ring { display: none; }
         .btn, .stage-card, .line-row { transition: none; }
         header.topbar, .brand-mark, nav.topnav a.navlink, .theme-toggle, header.topbar .top-cta .cta-arrow { transition: none; }
         .brand:hover .brand-mark { transform: none; }
-        .scenario-panel.active, .block.shake, .neg-dot { animation: none; }
+        .scenario-panel.active, .chain-block.shake, .neg-dot { animation: none; }
         .btn::after { display: none; }
         html { scroll-behavior: auto; }
       }

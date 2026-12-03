@@ -1,13 +1,10 @@
 import {
   ArrowUpRight,
   Building2,
-  Check,
   ChevronRight,
-  Copy,
   Eye,
   FileText,
   Flag,
-  ListChecks,
   Mail,
   SlidersHorizontal,
   Terminal,
@@ -19,9 +16,9 @@ import PageHead from '../components/PageHead'
 import { useNav } from '../convo/nav'
 
 // More (beta.29 — the de-complexity rebuild; beta.35 — the glass
-// language): one grouped inset list, organised by the JOB, not by
-// how the software is built — Your work / The record / Mail / Your
-// department / You. Each row is a settings-style row: a small glass
+// language; beta.43 — the legacy work rows retired): one grouped
+// inset list, organised by the JOB, not by how the software is
+// built — The record / Mail / Your department / You. Each row is a settings-style row: a small glass
 // tile, the name, one plain line about what is behind it, a
 // chevron, and an orange waiting pill only where something actually
 // waits. Role-scoping: the student sees their record doors and the
@@ -89,10 +86,6 @@ export default function MoreMenu({ onHome }) {
   const isStaff = !isStudent
   const isDeveloper = role === 'developer'
   const isOversight = role === 'dean' || role === 'assistant' || role === 'developer'
-  const jobsQ = useApi(isStaff ? '/evidence/jobs' : null)
-  const openJobs = (Array.isArray(jobsQ.data) ? jobsQ.data : []).filter(
-    (j) => j.status === 'open' && !j.disposition,
-  ).length
   const mailQ = useApi(isOversight ? '/mail/outbox' : null)
   const heldMail = (mailQ.data?.outbox || []).filter((r) => r.status === 'held').length
 
@@ -107,43 +100,16 @@ export default function MoreMenu({ onHome }) {
         intro="Everything else, in one place — or just ask ZeroTape at home."
       />
       <div className="sh-sheet">
-        {isStaff && (
-          <Group label="Your work">
-            <Row
-              icon={Check}
-              
-              title="Tasks"
-              desc={
-                role === 'dean'
-                  ? 'Hand-done work, across the department.'
-                  : role === 'assistant'
-                    ? 'Your office tasks.'
-                    : 'Teaching tasks, finished by hand.'
-              }
-              onClick={() => go({ name: 'tasks' })}
-              delay={next()}
-            />
-            <Row
-              icon={Copy}
-              
-              title="Check work"
-              desc="Look-alike work — a person decides."
-              badge={openJobs > 0 ? `${openJobs} waiting` : null}
-              onClick={() => go({ name: 'evidence' })}
-              delay={next()}
-            />
-          </Group>
-        )}
-
+        {/* beta.43: the legacy "Your work" group is gone. Its
+            "Tasks" row pointed at the retired standalone task board
+            (Jobs, on the navigation pill, is the one work surface),
+            and its "Check work" row framed the evidence page as a
+            checking queue with a waiting badge — the page itself
+            stays, reached the decided way, from the pair cards in
+            the conversation and at home. The "All decisions" row
+            went with them: Decisions is a pill stop, one tap away,
+            and More is for what the pill does not hold. */}
         <Group label="The record">
-          <Row
-            icon={ListChecks}
-            
-            title="All decisions"
-            desc="The full record, read-only. Needs-you items wait at home."
-            onClick={() => go({ name: 'decisions' })}
-            delay={next()}
-          />
           <Row
             icon={SlidersHorizontal}
             
