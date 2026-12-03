@@ -39,7 +39,7 @@ decision takes minutes, and can be proved later.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
 - **438 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.40** — the official frontend lives in `frontend/`:
+- **Frontend: v2.0.0-beta.41** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -72,6 +72,13 @@ decision takes minutes, and can be proved later.
   (`frontend/src/console/`) stays in the tree, unmounted at the
   door. The picked seat is stored before the handover, so the
   glass console opens on the seat the person picked.
+- **The original ring is back on the landing (beta.41, 2026-12-03):**
+  the redesigned landing had shipped with a plain circle outline
+  as its brand mark — not our logo. The top bar now carries the
+  original mark again: the 3C Slide Broken Ring, the official
+  segment geometry, ink segments with the signature-green accent
+  by day and paper segments with the lime accent by night. Nothing
+  else on the landing moved.
 - **Direction C is the theme (beta.28, 2026-11-10):** the whole
   frontend is redressed in Direction C — "The
   Public Record", the direction the owner picked from three rendered
@@ -178,6 +185,27 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.41 (2026-12-03) — The landing's logo is our original
+  ring again.** The landing redesign's top bar drew its brand
+  mark as a plain thin circle with one small green arc — a
+  generic mark, not ZeroTape's. On the owner's word ("logo change
+  to our original, it's wrong here") the mark is now the 3C Slide
+  Broken Ring: the four official segment paths (viewBox 240,
+  outer radius 101, inner 63, the accent segment sitting proud at
+  the upper right), verbatim from the identity asset — the same
+  geometry `landing/RingMark.jsx` draws. The main segments ride
+  the top bar's own ink colour, so they are ink on the Day theme
+  and paper on Night; the accent segment is the signature green
+  by day and the identity lime by night (the `logo.svg`
+  colourway), set by two rules in `landing.css`. Layout, sizing,
+  the wordmark, the hero badge and everything else on the landing
+  are untouched, as are the login, the console and the backend.
+  Verified in the running app: top-bar close-ups in both themes
+  show the segmented ring legible and correct, and one full
+  click-through — landing (Night) → ENTER THE CONSOLE → the
+  sign-in → seat picker → Dean → the glass console home — ran
+  with no page errors (frames in `.shotwork/logo41/`); production
+  build green in both trees.
 - **beta.40 (2026-12-02) — The door keeps Pranjay's login and
   lands in the glass console.** Pranjay's six commits (a landing
   redesign, his six-seat console and its sign-in, merged and wired

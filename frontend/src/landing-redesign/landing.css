@@ -130,6 +130,12 @@ button, [role="button"], select, summary, input:not([type="checkbox"], [type="ra
         transition: transform 0.3s var(--ease-out);
       }
       .brand-mark svg { width: 34px; height: 34px; display: block; }
+      /* The ring's proud accent segment: signature green on light
+         grounds (the website colourway), identity lime on dark
+         grounds (the logo.svg colourway). Main segments use
+         currentColor, which is var(--ink) above and flips per theme. */
+      .brand-mark .mark-accent { fill: #16a34a; }
+      :root[data-theme="dark"] .brand-mark .mark-accent { fill: #bfff3c; }
       .brand:hover .brand-mark { transform: rotate(-14deg); }
       .brand-name { font-weight: 900; font-size: 20px; letter-spacing: -0.025em; line-height: 1; white-space: nowrap; }
       .brand-name em { font-style: normal; color: var(--red); margin-left: 1px; }
