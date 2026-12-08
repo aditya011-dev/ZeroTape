@@ -795,3 +795,66 @@ Check work page.
   on the owner's machine with his Groq/Gemini keys. PDF reading
   is text-layer only — a scanned-image PDF reports honestly that
   it could not be read and asks for photographs instead.
+
+### 31. Every seat sees only its own world — scoped payloads, different homes (v2.0.0-beta.45, 2026-12-08)
+
+The owner's clarification, verbatim sense: "a teacher viewing
+console, she only sees her/his department or maybe classes, not
+other course classes, and students obviously their classes, not
+every class." Visibility scoping is the spine; per-role home
+structure rides on top.
+
+- **Backend scoping (the law).** One helper (`_seat_world` in
+  `main.py`, mirrored in `ask.py`) resolves the seat's identity
+  and its world (`routine.world_modules` — the same truth the
+  briefing has used since beta.32: a teacher's taught subjects;
+  a mentor's taught subjects plus their class's subjects; a
+  student's own courses; Dean/Assistant/Developer span the
+  record). Applied to: `GET /modules`, `GET /deadlines` (a named
+  course outside the world returns nothing), `GET /contracts`
+  and `GET /contracts/{id}` (a case naming an outside course is
+  absent from the list and 404s directly; course-less cases stay
+  as department record), `GET /students` and
+  `GET /students/at-risk` (only the seat's students, with their
+  module and deadline lists trimmed to the world),
+  `GET /misconceptions`. The record intents in `ask.py`
+  (course_status, falling_behind) answer from the seat's world;
+  naming an outside course returns the honest not-your-course
+  answer naming the seat's own courses instead. Auth-on
+  department fencing (beta.34) is untouched — this extends the
+  law to seat-level worlds in local/demo mode. Write authority
+  is unchanged (the truth table governs writes; this phase
+  governs what a seat RECEIVES).
+- **Demo-class proofs (tests + frames).** Dr Preeti Sharma
+  (teacher seat) receives SCM only — courses, deadlines, cases,
+  clusters, at-risk rows. Dr Priya Sadana (mentor seat) receives
+  Python plus her mentored class's full picture (all five).
+  Aditya (student seat) receives his class's five courses. The
+  Dean receives everything. 11 tests in `tests/test_beta45.py`.
+  Older tests that used the plain seed's generic teacher seat
+  (the CS102 teacher) as a department-wide reader were moved to
+  the lawful seat (mentor/Dean) with the reason recorded inline;
+  the Brain Lab report-card test's sensitivity to leftover
+  database state was found and neutralised by a teardown in the
+  new fixture (the card reads its profile from the live DB).
+- **Different homes.** `HomeComposition` gains the seat's desk,
+  between the greeting and the status sentence. Teacher: "Your
+  classes" (her course rows with the below-line count in words
+  and the state word), "Check work" (marks waiting for her
+  confirmation + alike pairs, one tap to the Check work page),
+  "Below the line in your classes". Mentor: "Your class" first
+  (mentees needing a look, the class's next deadlines, a
+  same-day clash line), then "Courses you teach", then the
+  class's other courses. Dean's Assistant: "Your office" (open
+  office work, meetings waiting, the department's week in
+  deadlines). Student: unchanged, already personal. Dean:
+  unchanged — the approved composition is the reference point.
+  Developer: the system surface, unchanged. Parity note: teacher
+  and mentor ACCESS stays identical everywhere (the backend pins
+  it); the desks differ because the people's work differs — a
+  person who teaches and mentors gets the mentor's desk, which
+  holds both halves.
+- **Course page.** A course outside the seat's scoped payload
+  now says so plainly ("not one of your courses — its record
+  belongs to its own teacher and class") instead of the bare
+  not-returned line, for teacher/mentor/student seats.

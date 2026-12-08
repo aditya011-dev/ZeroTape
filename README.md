@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **464 pytest tests, all passing · 163 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.44** — the official frontend lives in `frontend/`:
+- **475 pytest tests, all passing · 163 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.45** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -193,6 +193,32 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.45 (2026-12-08) — Every seat sees only its own world.**
+  The owner's clarification: a teacher viewing the console sees
+  her own classes, not other teachers' courses; a student sees
+  their own class's courses. The scoping is shaped on the BACKEND,
+  per seat — another class's data is never in the seat's payload
+  at all: `/modules`, `/deadlines`, `/contracts` (list and single),
+  `/students`, `/students/at-risk`, `/misconceptions` are all
+  filtered to the seat's world (the same `world_modules` truth the
+  briefing already used), and the record answers in `ask.py`
+  (course status, falling behind) answer from the seat's world —
+  a teacher naming another teacher's course gets the honest
+  not-your-course answer, never the data. On top of the scoping,
+  each home is now shaped around its seat's real day: the teacher
+  leads with her classes, her check-work queue and her students
+  below the line; the mentor leads with her class (mentees at
+  risk, class deadlines and clashes), then the courses she
+  teaches; the Dean's Assistant leads with her office (work,
+  meetings, the week's deadlines); the student's home stays
+  personal; the Dean's approved composition is unchanged — it is
+  the reference the others are differentiated away from. On the
+  demo class: Dr Preeti Sharma's console holds SCM only, Dr Priya
+  Sadana's holds Python plus her class's whole picture, Aditya's
+  holds his class's five courses. 475 pytest green in both trees
+  (11 new in `tests/test_beta45.py`); all six seat homes and the
+  scoped Courses views framed on demo-class data
+  (`.shotwork/beta45/`).
 - **beta.44 (2026-12-08) — Assessment checking.** A teacher
   uploads one assessment — the answer key, the marking notes, and
   the class's work as written files, photographed handwritten

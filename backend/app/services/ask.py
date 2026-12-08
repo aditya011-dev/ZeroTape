@@ -664,6 +664,36 @@ def _planner_answer(q: str, role: str, student_id: str | None, base: dict) -> di
             "summary": "\n".join(lines)}
 
 
+def _seat_world(role: str, student_id: str | None) -> list[str] | None:
+    """The visibility law (beta.45): the courses in this seat's own
+    world — a teacher's own subjects, a mentor's class and subjects,
+    a student's own courses — or None when the seat spans the whole
+    record (Dean, Dean's Assistant, Developer). Record answers are
+    built from the seat's world only: another teacher's course is
+    never in the answer, because it was never in the seat's data."""
+    if role not in ("teacher", "mentor", "student"):
+        return None
+    try:
+        from . import meets as meets_service
+        from . import routine as routine_service
+        identity = meets_service.identity_for(role, student_id)
+        return routine_service.world_modules(identity)
+    except Exception:
+        return None
+
+
+def _not_your_course(module: str, world: list[str], base: dict,
+                     intent: str) -> dict:
+    """The honest answer when a seat names a course outside its own
+    world: the course exists, but its record is not theirs to see."""
+    yours = ", ".join(world) if world else "none on record yet"
+    return {**base, "intent": intent,
+            "results": {"courses": [], "lines": []},
+            "summary": f"{module} is not one of your courses — its record "
+                       "belongs to its own teacher and class, so it is not "
+                       f"yours to see. Your courses are: {yours}."}
+
+
 def _falling_behind_answer(q: str, role: str, student_id: str | None,
                            base: dict) -> dict:
     """Who is under the pass mark, from the marked work — the same
@@ -676,8 +706,13 @@ def _falling_behind_answer(q: str, role: str, student_id: str | None,
     with db.conn() as c:
         mods = [dict(r) for r in c.execute(
             "SELECT id, name FROM modules ORDER BY id").fetchall()]
+    world = _seat_world(role, student_id)
+    if module and world is not None and module not in world:
+        return _not_your_course(module, world, base, "falling_behind")
     if module:
         mods = [m for m in mods if m["id"] == module]
+    elif world is not None:
+        mods = [m for m in mods if m["id"] in world]
     scope = f" in {module}" if module else ""
     if role == "student":
         sid = _resolve_student_id(student_id)
@@ -755,8 +790,13 @@ def _course_status_answer(q: str, role: str, student_id: str | None,
         rows = [dict(r) for r in c.execute(
             "SELECT id, name, fail_rate, threshold, students FROM "
             "modules ORDER BY fail_rate DESC").fetchall()]
+    world = _seat_world(role, student_id)
+    if module and world is not None and module not in world:
+        return _not_your_course(module, world, base, "course_status")
     if module:
         rows = [r for r in rows if r["id"] == module]
+    elif world is not None:
+        rows = [r for r in rows if r["id"] in world]
     if not rows:
         return {**base, "intent": "course_status",
                 "results": {"courses": [], "lines": []},

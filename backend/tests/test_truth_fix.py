@@ -65,7 +65,11 @@ def client():
 
 
 def _deadline(client, student="s-003", module="CS201"):
-    rows = client.get(f"/deadlines?student_id={student}&module={module}", headers=TEACHER).json()
+    # Read back as the MENTOR (beta.45 visibility law): payloads are
+    # scoped to the seat's own world, and the plain seed's generic
+    # teacher seat teaches CS102 — CS201 is the mentor's world here
+    # (and mentor/teacher parity is pinned by the tests below).
+    rows = client.get(f"/deadlines?student_id={student}&module={module}", headers=MENTOR).json()
     assert rows, "seeded deadline expected"
     return rows[0]
 
@@ -112,7 +116,7 @@ def test_deadline_writes_are_not_for_the_dean_or_the_assistant(client):
 def test_an_approved_extension_moves_the_real_deadline_row(client):
     before = _deadline(client)
     c = _extension(client, days=3)
-    rows = client.get("/deadlines?student_id=s-003&module=CS201", headers=TEACHER).json()
+    rows = client.get("/deadlines?student_id=s-003&module=CS201", headers=MENTOR).json()
     moved = next(r for r in rows if r["id"] == before["id"])
     from datetime import date, timedelta
     expected = (date.fromisoformat(before["due_date"]) + timedelta(days=3)).isoformat()

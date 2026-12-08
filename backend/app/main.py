@@ -375,15 +375,30 @@ def rules_active(x_zt_role: str | None = Header(default=None)):
 
 # ---------------- contracts ----------------
 @app.get("/contracts")
-def list_contracts(status: str | None = None, x_zt_role: str | None = Header(default=None)):
+def list_contracts(status: str | None = None, x_zt_role: str | None = Header(default=None),
+                   x_zt_student_id: str | None = Header(default=None)):
     role = require(x_zt_role, ALL, "contracts")
-    return negotiation.shape_many(negotiation.list_contracts(status), role)
+    rows = negotiation.list_contracts(status)
+    world = _seat_world(role, x_zt_student_id)
+    if world is not None:
+        # A case that names a course outside the seat's world is not
+        # in the seat's payload at all; cases naming no course stay,
+        # as department record the seat may still need to see.
+        rows = [c for c in rows
+                if not (c.get("params") or {}).get("module")
+                or (c.get("params") or {}).get("module") in world]
+    return negotiation.shape_many(rows, role)
 
 @app.get("/contracts/{cid}")
-def get_contract(cid: str, x_zt_role: str | None = Header(default=None)):
+def get_contract(cid: str, x_zt_role: str | None = Header(default=None),
+                 x_zt_student_id: str | None = Header(default=None)):
     role = require(x_zt_role, ALL, "contract detail")
     c = negotiation.get(cid)
     if not c: raise HTTPException(404, "contract not found")
+    world = _seat_world(role, x_zt_student_id)
+    named = (c.get("params") or {}).get("module")
+    if world is not None and named and named not in world:
+        raise HTTPException(404, "contract not found")
     return negotiation.shape_for_user(c, role)
 
 @app.post("/contracts")
@@ -585,19 +600,43 @@ def _student_loads() -> list[dict]:
     return out
 
 @app.get("/students")
-def students(x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "students")
-    return _student_loads()
+def students(x_zt_role: str | None = Header(default=None),
+             x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "students")
+    rows = _student_loads()
+    world = _seat_world(role, x_zt_student_id)
+    if world is not None and role in ("teacher", "mentor"):
+        rows = [s for s in rows if set(s.get("modules") or []) & set(world)]
+        for s in rows:
+            s["modules"] = [m for m in (s.get("modules") or []) if m in world]
+            s["deadlines"] = [d for d in s.get("deadlines", [])
+                              if d.get("module") in world]
+    elif world is not None and role == "student":
+        sid = x_zt_student_id
+        if sid is None:
+            sid = rows[0]["id"] if rows else None
+        rows = [s for s in rows if s["id"] == sid]
+    return rows
 
 def _opted_out_ids() -> set[str]:
     with db.conn() as c:
         return {r["student_id"] for r in c.execute("SELECT student_id FROM student_prefs WHERE analytics_opt_out=1")}
 
 @app.get("/students/at-risk")
-def at_risk(x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, STAFF, "the at-risk list")
+def at_risk(x_zt_role: str | None = Header(default=None),
+            x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, STAFF, "the at-risk list")
     opted = _opted_out_ids()
     rows = [s for s in _student_loads() if (s["load"]["score"] >= 30 or s["grade_drop_pct"] >= 10) and s["id"] not in opted]
+    world = _seat_world(role, x_zt_student_id)
+    if world is not None:
+        # Only the seat's own students, and only their own courses
+        # and deadlines ride in the payload.
+        rows = [s for s in rows if set(s.get("modules") or []) & set(world)]
+        for s in rows:
+            s["modules"] = [m for m in (s.get("modules") or []) if m in world]
+            s["deadlines"] = [d for d in s.get("deadlines", [])
+                              if d.get("module") in world]
     rows.sort(key=lambda s: -s["load"]["score"])
     return {"at_risk": rows, "method": "Workload score only: deadlines in the next 7 days, how much the work is worth, and grade trend. Things on the never-use list (see the rules) are never used.",
             "formula": "Deadlines count most, then how much the work is worth, then the grade trend — added together and capped at 100",
@@ -687,10 +726,30 @@ def _module_dict(r) -> dict:
             "mentor": r["mentor"], "description": r["description"],
             "department_id": r["department_id"] if "department_id" in keys else None}
 
+def _seat_world(role: str, student_id: str | None = None) -> list[str] | None:
+    """The visibility law (beta.45): the courses in this seat's own
+    world, shaped HERE, on the backend — another class's data is
+    never in the seat's payload at all, not merely hidden by the
+    page. A teacher's world is the subjects they teach (plus their
+    mentored class's subjects when they also mentor); a student's
+    is their own class's courses; the Dean, her Assistant and the
+    Developer span the record and get None (no narrower world)."""
+    if role not in ("teacher", "mentor", "student"):
+        return None
+    try:
+        identity = meets_service.identity_for(role, student_id)
+        return routine_service.world_modules(identity)
+    except Exception:
+        return None
+
 @app.get("/modules")
-def modules(x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "modules")
+def modules(x_zt_role: str | None = Header(default=None),
+            x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "modules")
     with db.conn() as c: rows = c.execute("SELECT * FROM modules ORDER BY fail_rate DESC").fetchall()
+    world = _seat_world(role, x_zt_student_id)
+    if world is not None:
+        rows = [r for r in rows if r["id"] in world]
     return [_module_dict(r) for r in rows]
 
 # ---------------- courses & subjects management (2026-11-04) ----------------
@@ -764,9 +823,16 @@ class DeadlineMoveIn(BaseModel): due_date: str
 
 @app.get("/deadlines")
 def deadlines_list(module: str | None = None, student_id: str | None = None,
-                   x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, ALL, "deadlines")
-    return deadlines_service.list_deadlines(module, student_id)
+                   x_zt_role: str | None = Header(default=None),
+                   x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, ALL, "deadlines")
+    world = _seat_world(role, x_zt_student_id or student_id)
+    if world is not None and module and module not in world:
+        return []  # a course outside the seat's world: nothing of it is theirs
+    rows = deadlines_service.list_deadlines(module, student_id)
+    if world is not None:
+        rows = [r for r in rows if r.get("module") in world]
+    return rows
 
 @app.post("/deadlines")
 def deadline_create(body: DeadlineIn, x_zt_role: str | None = Header(default=None)):
@@ -1751,9 +1817,14 @@ def checking_my_results(x_zt_role: str | None = Header(default=None),
 
 # ---------------- misconception miner 2.0 ----------------
 @app.get("/misconceptions")
-def misconceptions(x_zt_role: str | None = Header(default=None)):
-    require(x_zt_role, STAFF, "misconception clusters")
-    return {"clusters": mc_service.clusters(),
+def misconceptions(x_zt_role: str | None = Header(default=None),
+                   x_zt_student_id: str | None = Header(default=None)):
+    role = require(x_zt_role, STAFF, "misconception clusters")
+    clusters = mc_service.clusters()
+    world = _seat_world(role, x_zt_student_id)
+    if world is not None:
+        clusters = [cl for cl in clusters if cl.get("module") in world]
+    return {"clusters": clusters,
             "method": "Students are grouped by the exact question or topic they got wrong (from the stored per-question results), biggest group first.",
             "next_step": "A teacher can ask for a 5-minute catch-up lesson for any group — it is drafted for a teacher to approve first."}
 

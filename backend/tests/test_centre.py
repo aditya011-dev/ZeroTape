@@ -90,14 +90,14 @@ OWNER_MESSAGE = ("change the deadline to 3 days if possible and also "
 def test_owner_scenario_two_confirms_then_two_executions(client):
     cid, ctx = _paused_case(client)
     before = {d["id"]: d["due_date"] for d in
-              client.get("/deadlines", headers=TEACHER).json()}
+              client.get("/deadlines", headers=DEAN).json()}
     out = _centre(client, OWNER_MESSAGE, TEACHER, ctx)
     # Nothing executed yet: one merged confirm turn, two pending acts.
     assert _types(out) == ["confirm"]
     actions = out["turns"][0]["actions"]
     assert {a["action"] for a in actions} == {"move_deadline", "record_note"}
     after_ask = {d["id"]: d["due_date"] for d in
-                 client.get("/deadlines", headers=TEACHER).json()}
+                 client.get("/deadlines", headers=DEAN).json()}
     assert before == after_ask, "an unconfirmed order must change nothing"
     assert client.get("/students/s-003/notes", headers=TEACHER).json() == []
 
@@ -106,7 +106,7 @@ def test_owner_scenario_two_confirms_then_two_executions(client):
         r = client.post("/centre/confirm", json={"pending": a}, headers=TEACHER)
         results += r.json()["turns"]
     assert [t["type"] for t in results] == ["done", "done"]
-    moved = [d for d in client.get("/deadlines", headers=TEACHER).json()
+    moved = [d for d in client.get("/deadlines", headers=DEAN).json()
              if d["due_date"] != before[d["id"]]]
     assert len(moved) == 1 and moved[0]["student_id"] == "s-003" \
         and moved[0]["module"] == "CS201"
@@ -398,7 +398,9 @@ def test_add_and_rename_a_course_by_words(client):
     assert _types(out) == ["done"]
     out = _centre(client, "rename CS305 to Database Systems", TEACHER)
     assert _types(out) == ["done"]
-    mods = client.get("/modules", headers=TEACHER).json()
+    # Read back as the Dean: since beta.45 the teacher seat's
+    # course payload holds only her own courses, and CS305 is new.
+    mods = client.get("/modules", headers=DEAN).json()
     hit = next(m for m in mods if m["id"] == "CS305")
     assert hit["name"] == "Database Systems"
 

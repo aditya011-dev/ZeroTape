@@ -184,10 +184,13 @@ function MoreLine({ count }) {
   )
 }
 
-// The whole home composition, shared by every seat: greeting with
-// the name, the day line, the one status sentence, Needs you,
-// What's happening. The seats differ only in the data fed in.
-function HomeComposition({ name, daySentence, status, cards, ackCards, moreCount, feed }) {
+// The home composition: greeting with the name, the day line,
+// then the seat's own DESK (beta.45 — the role's real first work:
+// a teacher's classes, a mentor's class, the Assistant's office),
+// the one status sentence, Needs you, What's happening. The Dean's
+// home carries no desk — her approved composition is the reference
+// the other seats are differentiated away from.
+function HomeComposition({ name, daySentence, status, cards, ackCards, moreCount, feed, desk }) {
   const first = firstNameOf(name)
   return (
     <div className="mt-7">
@@ -200,6 +203,8 @@ function HomeComposition({ name, daySentence, status, cards, ackCards, moreCount
           {dayWords()}. {daySentence}
         </p>
       </section>
+
+      {desk}
 
       {status && (
         <section aria-label="The one thing to know" className="mock-glass mock-glass-deep home-status">
@@ -233,6 +238,215 @@ function HomeComposition({ name, daySentence, status, cards, ackCards, moreCount
         </section>
       )}
     </div>
+  )
+}
+
+// ---------- the desks (beta.45): each seat's first work ----------
+// The visibility law shapes the payloads on the backend; the desks
+// shape the home around the seat's real day. A teacher leads with
+// her classes; a mentor leads with her class; the Dean's Assistant
+// leads with the office. The Dean's home is the reference and
+// carries no desk.
+
+function courseStateWord(m) {
+  const fr = m.fail_rate || 0
+  const th = m.threshold ?? 0.2
+  if (fr > th) return 'Needs attention'
+  if (fr >= th * 0.85) return 'Being watched'
+  return 'Keeping up'
+}
+
+function CourseRows({ modules, go }) {
+  if (!modules?.length) return null
+  return (
+    <div className="mock-glass mock-glass-deep home-feed">
+      {modules.map((m) => {
+        const below = Math.round((m.fail_rate || 0) * (m.students || 0))
+        return (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => go({ name: 'course', id: m.id })}
+            className="feed-line w-full text-left transition hover:text-slate-50"
+          >
+            <span className="feed-when">{m.id}</span>
+            <span>
+              {m.name} — {countWords(below)} of {countWords(m.students || 0)} students under
+              the pass mark. {courseStateWord(m)}.
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function TeacherDesk({ modules, atRisk, checkingJobs, evidenceOpen, go }) {
+  const waitingMarks = (checkingJobs || []).reduce(
+    (n, j) => n + Math.max(0, (j.summary?.submissions || 0) - (j.summary?.confirmed || 0)),
+    0,
+  )
+  const belowNames = (atRisk || []).slice(0, 4)
+  return (
+    <>
+      <section aria-label="Your classes" className="home-group">
+        <h2 className="home-h2">Your classes</h2>
+        <CourseRows modules={modules} go={go} />
+      </section>
+      <section aria-label="Check work" className="home-group">
+        <h2 className="home-h2">Check work</h2>
+        <div className="mock-glass mock-glass-deep home-feed">
+          <div className="feed-line">
+            <span className="feed-when">Waiting</span>
+            <span>
+              {waitingMarks > 0
+                ? `${capSentence(countWords(waitingMarks))} mark${waitingMarks === 1 ? '' : 's'} waiting for your confirmation.`
+                : 'No marks are waiting for your confirmation.'}
+              {evidenceOpen > 0
+                ? ` ${capSentence(countWords(evidenceOpen))} pair${evidenceOpen === 1 ? '' : 's'} of alike work to look at.`
+                : ''}
+            </span>
+          </div>
+          <div className="feed-line">
+            <span className="feed-when">Open</span>
+            <button
+              type="button"
+              onClick={() => go({ name: 'evidence' })}
+              className="font-semibold text-slate-200 underline decoration-slate-400/60 underline-offset-4 transition hover:text-slate-50"
+            >
+              Open check work
+            </button>
+          </div>
+        </div>
+      </section>
+      {belowNames.length > 0 && (
+        <section aria-label="Below the line in your classes" className="home-group">
+          <h2 className="home-h2">Below the line in your classes</h2>
+          <div className="mock-glass mock-glass-deep home-feed">
+            {belowNames.map((s) => (
+              <div key={s.id} className="feed-line">
+                <span className="feed-when">{s.alias}</span>
+                <span>
+                  {(s.modules || []).join(', ')} — a heavy week on the record. ZeroTape is
+                  watching their deadlines.
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  )
+}
+
+function MentorDesk({ modules, myName, atRisk, deadlines, go }) {
+  const taught = (modules || []).filter((m) => myName && m.teacher === myName)
+  const rest = (modules || []).filter((m) => !taught.includes(m))
+  const today = new Date().toLocaleDateString('en-CA')
+  const seen = new Set()
+  const upcoming = []
+  for (const d of [...(deadlines || [])].sort((a, b) =>
+    String(a.due_date).localeCompare(String(b.due_date)),
+  )) {
+    const k = `${d.module}|${d.title}|${d.due_date}`
+    if (d.due_date >= today && !seen.has(k)) {
+      seen.add(k)
+      upcoming.push(d)
+    }
+  }
+  const byDay = {}
+  for (const d of upcoming) (byDay[d.due_date] = byDay[d.due_date] || []).push(d)
+  const clash = Object.entries(byDay).find(([, v]) => v.length >= 2)
+  const mentees = (atRisk || []).slice(0, 4)
+  return (
+    <>
+      <section aria-label="Your class" className="home-group">
+        <h2 className="home-h2">Your class</h2>
+        <div className="mock-glass mock-glass-deep home-feed">
+          {mentees.length > 0 ? (
+            mentees.map((s) => (
+              <div key={s.id} className="feed-line">
+                <span className="feed-when">{s.alias}</span>
+                <span>Needs a look — their week is heavy on the record.</span>
+              </div>
+            ))
+          ) : (
+            <div className="feed-line">
+              <span className="feed-when">Mentees</span>
+              <span>No one in your class is flagged on the record right now.</span>
+            </div>
+          )}
+          {upcoming.slice(0, 3).map((d, i) => (
+            <div key={i} className="feed-line">
+              <span className="feed-when">{dayMonth(d.due_date)}</span>
+              <span>
+                “{d.title}” ({d.module}) — your class has this coming.
+              </span>
+            </div>
+          ))}
+          {clash && (
+            <div className="feed-line">
+              <span className="feed-when">Same day</span>
+              <span>
+                {capSentence(countWords(clash[1].length))} deadlines land on{' '}
+                {dayMonth(clash[0])} for your class — worth a word with the teachers.
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
+      {taught.length > 0 && (
+        <section aria-label="Courses you teach" className="home-group">
+          <h2 className="home-h2">Courses you teach</h2>
+          <CourseRows modules={taught} go={go} />
+        </section>
+      )}
+      {rest.length > 0 && (
+        <section aria-label="Your class's other courses" className="home-group">
+          <h2 className="home-h2">Your class&rsquo;s other courses</h2>
+          <CourseRows modules={rest} go={go} />
+        </section>
+      )}
+    </>
+  )
+}
+
+function AssistantDesk({ tasks, meetsWaiting, deadlines }) {
+  const open = (tasks || []).filter((t) => !['Done', 'Cancelled'].includes(t.status))
+  const week = (deadlines || []).filter((d) => {
+    const x = daysLeft(d.due_date)
+    return x >= 0 && x <= 7
+  })
+  return (
+    <section aria-label="Your office" className="home-group">
+      <h2 className="home-h2">Your office</h2>
+      <div className="mock-glass mock-glass-deep home-feed">
+        <div className="feed-line">
+          <span className="feed-when">Office work</span>
+          <span>
+            {open.length > 0
+              ? `${capSentence(countWords(open.length))} piece${open.length === 1 ? '' : 's'} of office work open — first: “${open[0].title}”.`
+              : 'No office work is open right now.'}
+          </span>
+        </div>
+        <div className="feed-line">
+          <span className="feed-when">Meetings</span>
+          <span>
+            {meetsWaiting > 0
+              ? `${capSentence(countWords(meetsWaiting))} meeting${meetsWaiting === 1 ? '' : 's'} waiting to be arranged or answered.`
+              : 'No meetings are waiting on the office.'}
+          </span>
+        </div>
+        <div className="feed-line">
+          <span className="feed-when">This week</span>
+          <span>
+            {week.length > 0
+              ? `${capSentence(countWords(week.length))} deadlines land across the department in the next seven days — the letters and reminders ride on them.`
+              : 'No deadlines land across the department in the next seven days.'}
+          </span>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -1068,6 +1282,15 @@ function StaffHome({ role, view }) {
           fact: nextDeadlineFact(deadlinesQ.data, briefing.ownModules),
           picture: briefing.picture,
         })}
+        desk={
+          role === 'assistant' ? (
+            <AssistantDesk
+              tasks={tasksQ.data}
+              meetsWaiting={meetAsks.length}
+              deadlines={deadlinesQ.data}
+            />
+          ) : undefined
+        }
         status={moduleStatusSentence(modules[0])}
         cards={shown.map((c) => (
           <NeedCard key={c.key} what={c.what} move={c.move} fail={c.fail} action={c.action} />
@@ -1159,7 +1382,12 @@ function StaffHome({ role, view }) {
   )
 }
 
-// ---------- Teacher + Mentor (one home — parity) ----------
+// ---------- Teacher + Mentor (one engine, two desks — beta.45) ----------
+// Parity is about ACCESS — every gate treats the two roles alike,
+// and the backend pins it. The homes differ because the work
+// differs: a teacher's desk leads with her classes and her check
+// queue; a mentor's desk leads with her class. A person who both
+// teaches and mentors gets the mentor's desk, which holds both.
 
 function TeacherHome({ role, view }) {
   const { go, reportNeeds, startTalk } = useNav()
@@ -1168,6 +1396,8 @@ function TeacherHome({ role, view }) {
   const lessonsQ = useApi('/misconceptions/lessons')
   const feedbackQ = useApi('/feedback')
   const jobsQ = useApi('/evidence/jobs')
+  const checkingQ = useApi('/checking/jobs')
+  const riskQ = useApi('/students/at-risk')
   const modulesQ = useApi('/modules')
   const telemetryQ = useApi('/telemetry/recent?limit=40')
   const incidentsQ = useApi('/incidents')
@@ -1335,6 +1565,25 @@ function TeacherHome({ role, view }) {
           fact: nextDeadlineFact(deadlinesQ.data, briefing.ownModules),
           picture: briefing.picture,
         })}
+        desk={
+          role === 'mentor' ? (
+            <MentorDesk
+              modules={ownModuleRows}
+              myName={briefing.identity?.name}
+              atRisk={riskQ.data?.at_risk || []}
+              deadlines={deadlinesQ.data}
+              go={go}
+            />
+          ) : (
+            <TeacherDesk
+              modules={ownModuleRows}
+              atRisk={riskQ.data?.at_risk || []}
+              checkingJobs={checkingQ.data?.jobs || []}
+              evidenceOpen={openJobs.length}
+              go={go}
+            />
+          )
+        }
         status={moduleStatusSentence(statusModule)}
         cards={shown.map((c) => (
           <NeedCard key={c.key} what={c.what} move={c.move} fail={c.fail} action={c.action} />

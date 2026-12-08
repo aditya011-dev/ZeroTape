@@ -16,6 +16,7 @@ from app import db, seed
 DEV = {"X-ZT-Role": "developer"}
 DEAN = {"X-ZT-Role": "dean"}
 TEACHER = {"X-ZT-Role": "teacher"}
+MENTOR = {"X-ZT-Role": "mentor"}
 STUDENT = {"X-ZT-Role": "student"}
 ASSISTANT = {"X-ZT-Role": "assistant"}
 
@@ -176,13 +177,16 @@ def test_demo_reset(client):
 
 # ---------- students / radar / cohorts / appeal / dashboard ----------
 def test_students_modules_radar_cohorts(client):
-    students = client.get("/students", headers=TEACHER).json()
+    # Read as the MENTOR (beta.45 visibility law): payloads are
+    # scoped to the seat's own world; the mentor's world spans the
+    # plain seed's four courses, the generic teacher seat's does not.
+    students = client.get("/students", headers=MENTOR).json()
     assert len(students) >= 8 and all("load" in s and "formula" in s["load"] for s in students)
-    mods = client.get("/modules", headers=TEACHER).json()
+    mods = client.get("/modules", headers=MENTOR).json()
     assert len(mods) >= 3 and mods[0]["id"] == "CS201" and mods[0]["alert"] is True
-    coh = client.get("/cohorts", headers=TEACHER).json()
+    coh = client.get("/cohorts", headers=MENTOR).json()
     assert coh and coh[0]["question"]
-    launched = client.post(f"/cohorts/{coh[0]['id']}/launch", headers=TEACHER).json()
+    launched = client.post(f"/cohorts/{coh[0]['id']}/launch", headers=MENTOR).json()
     assert launched["channel"] and launched["micro_syllabus"]["steps"]
     assert client.post(f"/cohorts/{coh[0]['id']}/launch", headers=STUDENT).status_code == 403
 

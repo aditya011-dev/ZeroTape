@@ -84,7 +84,11 @@ export default function CoursePage({ courseId }) {
         loading={loading}
         error={modulesQ.error}
         empty={!loading && !modulesQ.error && modulesQ.data && !m}
-        emptyText={`No course called ${courseId} was returned.`}
+        emptyText={
+          ['teacher', 'mentor', 'student'].includes(getRole())
+            ? `${courseId} is not one of your courses — its record belongs to its own teacher and class, so it is not shown here.`
+            : `No course called ${courseId} was returned.`
+        }
         onRetry={modulesQ.refresh}
       />
       {m && (

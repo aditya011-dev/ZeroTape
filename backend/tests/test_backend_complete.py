@@ -20,6 +20,7 @@ from app import db, seed
 DEV = {"X-ZT-Role": "developer"}
 DEAN = {"X-ZT-Role": "dean"}
 TEACHER = {"X-ZT-Role": "teacher"}
+MENTOR = {"X-ZT-Role": "mentor"}
 STUDENT = {"X-ZT-Role": "student"}
 
 @pytest.fixture()
@@ -227,7 +228,9 @@ def test_evidence_zip_intake_safety(client):
 
 # ---------- 9. misconception miner 2.0 ----------
 def test_misconception_clusters_and_lesson_flow(client):
-    data = client.get("/misconceptions", headers=TEACHER).json()
+    # The plain seed's clusters are CS201 topics — read as the
+    # MENTOR, whose world covers CS201 (beta.45 visibility law).
+    data = client.get("/misconceptions", headers=MENTOR).json()
     clusters = {c["topic"]: c for c in data["clusters"]}
     assert clusters["recursion base case"]["size"] == 4
     assert set(clusters["recursion base case"]["students_wrong"]) == {"s-001", "s-003", "s-004", "s-006"}
@@ -275,10 +278,13 @@ def test_transparency_rbac_and_opt_out(client):
     own = client.get("/students/s-003/transparency", headers={**STUDENT, "X-ZT-Student-Id": "s-003"})
     assert own.status_code == 200
     # opt-out removes the student from the at-risk analytics list
-    assert any(s["id"] == "s-006" for s in client.get("/students/at-risk", headers=TEACHER).json()["at_risk"])
+    # (read as the Dean — the department-wide analytics view; a
+    # single-course teacher's list is scoped to her own students
+    # since beta.45)
+    assert any(s["id"] == "s-006" for s in client.get("/students/at-risk", headers=DEAN).json()["at_risk"])
     out = client.post("/students/s-006/opt-out", json={"on": True}, headers=TEACHER)
     assert out.status_code == 200 and out.json()["analytics_opt_out"] is True
-    ar = client.get("/students/at-risk", headers=TEACHER).json()
+    ar = client.get("/students/at-risk", headers=DEAN).json()
     assert not any(s["id"] == "s-006" for s in ar["at_risk"]) and ar["opted_out_excluded"] >= 1
     t6 = client.get("/students/s-006/transparency", headers=TEACHER).json()
     assert t6["opt_out"]["analytics_opt_out"] is True and "essential records only" in t6["data_used_for_you"][0]
