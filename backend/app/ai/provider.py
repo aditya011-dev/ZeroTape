@@ -63,6 +63,13 @@ class AIProvider(ABC):
         Providers that cannot chat raise ProviderError; callers must treat
         that as 'the adviser is off' and say so honestly, never improvise."""
         raise ProviderError(f"{self.name}: free-form chat is not available from this provider")
+    def read_image(self, image_b64: str, media_type: str, prompt: str) -> str:
+        """Read an image (a photographed / scanned page) and return the
+        text the provider can see in it. Advisory only — used by the
+        assessment checker to read handwritten pages. Providers that
+        cannot read images raise ProviderError; callers must record the
+        page as unread and say why, never invent its contents."""
+        raise ProviderError(f"{self.name}: reading images is not available from this provider")
 
 # ---------------------------------------------------------------- local
 class LocalDeterministicProvider(AIProvider):
@@ -165,6 +172,13 @@ class _LLMProvider(AIProvider):
             return text if len(text) <= 220 else text[:217] + "..."
     def chat(self, system, user):
         return self._chat(system, user)
+    def _vision(self, image_b64: str, media_type: str, prompt: str) -> str:
+        raise ProviderError(f"{self.name}: reading images is not available from this provider")
+    def read_image(self, image_b64, media_type, prompt):
+        started = time.perf_counter()
+        out = self._vision(image_b64, media_type, prompt)
+        self.last_latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        return out
 
 # ---------------------------------------------------------------- OpenAI-compatible (Groq / DeepSeek / OpenRouter / Ollama)
 OPENAI_COMPATIBLE_DEFAULTS = {
@@ -210,6 +224,33 @@ class OpenAICompatibleProvider(_LLMProvider):
             return data["choices"][0]["message"]["content"]
         except Exception as e:
             raise ProviderError(f"{self.name}: unexpected response shape: {e}")
+    def _vision(self, image_b64, media_type, prompt):
+        if self.needs_key and not self.api_key:
+            raise ProviderError(f"{self.name}: no API key (set ZT_LLM_API_KEY)")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key: headers["Authorization"] = f"Bearer {self.api_key}"
+        body = {"model": self.model,
+                "messages": [{"role": "user", "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {
+                        "url": f"data:{media_type};base64,{image_b64}"}}]}],
+                "temperature": 0}
+        try:
+            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+                r = client.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
+        except httpx.HTTPError as e:
+            raise ProviderError(f"{self.name}: image request failed: {e}")
+        if r.status_code != 200:
+            raise ProviderError(f"{self.name}: HTTP {r.status_code}: {r.text[:200]}")
+        try:
+            data = r.json()
+            usage = data.get("usage") or {}
+            self.last_prompt_tokens = usage.get("prompt_tokens")
+            self.last_completion_tokens = usage.get("completion_tokens")
+            self.last_tokens = usage.get("total_tokens")
+            return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            raise ProviderError(f"{self.name}: unexpected image response shape: {e}")
 
 # ---------------------------------------------------------------- Gemini
 class GeminiProvider(_LLMProvider):
@@ -244,6 +285,30 @@ class GeminiProvider(_LLMProvider):
             return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
         except Exception as e:
             raise ProviderError(f"gemini: unexpected response shape: {e}")
+    def _vision(self, image_b64, media_type, prompt):
+        if not self.api_key:
+            raise ProviderError("gemini: no API key (set ZT_GEMINI_API_KEY)")
+        url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
+        body = {"contents": [{"parts": [
+                    {"text": prompt},
+                    {"inlineData": {"mimeType": media_type, "data": image_b64}}]}],
+                "generationConfig": {"temperature": 0}}
+        try:
+            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+                r = client.post(url, json=body, headers={"X-goog-api-key": self.api_key, "Content-Type": "application/json"})
+        except httpx.HTTPError as e:
+            raise ProviderError(f"gemini: image request failed: {e}")
+        if r.status_code != 200:
+            raise ProviderError(f"gemini: HTTP {r.status_code}: {r.text[:200]}")
+        try:
+            data = r.json()
+            usage = data.get("usageMetadata") or {}
+            self.last_prompt_tokens = usage.get("promptTokenCount")
+            self.last_completion_tokens = usage.get("candidatesTokenCount")
+            self.last_tokens = usage.get("totalTokenCount")
+            return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+        except Exception as e:
+            raise ProviderError(f"gemini: unexpected image response shape: {e}")
 
 # ---------------------------------------------------------------- Bedrock (disabled stub)
 class BedrockProvider(AIProvider):
@@ -313,6 +378,22 @@ class FallbackProvider(AIProvider):
         except Exception as e:
             self._log_fallback("chat", e)
             raise ProviderError(f"{self.primary.name}: adviser unavailable ({str(e)[:200]})")
+        self.last_latency_ms = getattr(self.primary, "last_latency_ms", None)
+        self.last_tokens = getattr(self.primary, "last_tokens", None)
+        self.last_prompt_tokens = getattr(self.primary, "last_prompt_tokens", None)
+        self.last_completion_tokens = getattr(self.primary, "last_completion_tokens", None)
+        return out
+    def read_image(self, image_b64, media_type, prompt):
+        """Image reading has NO local fallback, for the same reason chat
+        does not: the deterministic provider cannot see a photographed
+        page, and inventing its contents would break the honesty law.
+        A failure is logged, then raised, so the caller records the
+        page as unread and says why."""
+        try:
+            out = self.primary.read_image(image_b64, media_type, prompt)
+        except Exception as e:
+            self._log_fallback("read_image", e)
+            raise ProviderError(f"{self.primary.name}: image reading unavailable ({str(e)[:200]})")
         self.last_latency_ms = getattr(self.primary, "last_latency_ms", None)
         self.last_tokens = getattr(self.primary, "last_tokens", None)
         self.last_prompt_tokens = getattr(self.primary, "last_prompt_tokens", None)

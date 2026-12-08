@@ -41,6 +41,16 @@ export function plainRule(key, value) {
       return `The helpers talk for at most ${value} rounds, then a person decides`
     case 'budget_threshold_escalate':
       return `Spending over $${value} goes to a person to decide`
+    case 'checking_marks_per_question':
+      return `When work is checked, each question is worth ${value} marks`
+    case 'checking_late_deduction_pct_per_day':
+      return `Work handed in late loses ${value}% for each day it is late, when work is checked`
+    case 'checking_missing_working_deduction':
+      return `When work is checked, ${value} marks come off if the working is not shown`
+    case 'checking_word_limit':
+      return `Checked answers are expected to stay within ${value} words`
+    case 'pass_mark_pct':
+      return `Pass mark: ${value}% — every student must score at least this much to pass`
     default:
       return `${humanize(key).charAt(0).toUpperCase() + humanize(key).slice(1)}: ${value}`
   }
@@ -120,6 +130,7 @@ export default function RuleBook() {
   const [suggestBusy, setSuggestBusy] = useState(false)
   const [suggestError, setSuggestError] = useState(null)
   const [suggestResult, setSuggestResult] = useState(null)
+  const [nearDismissed, setNearDismissed] = useState([])
   // Scope (beta.22, R5): a teacher's rule for their OWN subject — the
   // extra-days limit inside the department's ceiling — is live at once;
   // a rule for the whole department goes to the Dean.
@@ -130,6 +141,7 @@ export default function RuleBook() {
     setSuggestBusy(true)
     setSuggestError(null)
     setSuggestResult(null)
+    setNearDismissed([])
     try {
       const body = { text: suggestText, by: role }
       if (!isDean) {
@@ -320,6 +332,42 @@ export default function RuleBook() {
                   {suggestResult.proposal.scope_note}
                 </p>
               )}
+              {/* Typo safeguard (beta.44): a line that matched no rule
+                  but sits close to a known one is offered back as a
+                  "Did you mean" reading — with the suggester's own
+                  number, never a corrected one. Nothing is in force
+                  from it until the person files the clear wording
+                  themselves. */}
+              {Array.isArray(suggestResult.near_matches) &&
+                suggestResult.near_matches
+                  .filter((nm) => !nearDismissed.includes(nm.line))
+                  .map((nm) => (
+                    <div key={nm.line} className="mt-3 rounded-lg border border-line bg-ink px-3 py-2.5">
+                      <p className="text-sm leading-relaxed text-slate-200">
+                        One line was not understood as written: &ldquo;{nm.line}&rdquo;
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-100">
+                        Did you mean: {nm.did_you_mean}?
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500">{nm.note}</p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setSuggestText(nm.did_you_mean); setSuggestResult(null) }}
+                          className="rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-xs font-medium text-slate-100 transition hover:border-zt-teal/60 hover:text-zt-teal"
+                        >
+                          Use this wording
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNearDismissed((d) => [...d, nm.line])}
+                          className="rounded-md border border-line px-2.5 py-1.5 text-xs font-medium text-slate-400 transition hover:text-slate-200"
+                        >
+                          No, that is not what I meant
+                        </button>
+                      </div>
+                    </div>
+                  ))}
             </div>
           )}
         </Panel>

@@ -731,3 +731,67 @@ cannot ground them. The fix is routing, not wording:
   assertions that pinned the old "/100" letter and status wording
   were updated to the counts-in-words truth. 451 pytest green in
   both trees. Backend only; the frontend is untouched.
+
+### 30. Assessment checking — checked, cross-checked, evaluated; the teacher decides (v2.0.0-beta.44, 2026-12-08)
+
+The owner's interim design (before the D2L connection): a teacher
+uploads one assessment's work and ZeroTape checks it, governed by
+the teacher's own approved rules. Built as `services/checking.py`
+with five endpoints (`/checking/*`) and a checking panel on the
+Check work page.
+
+- **Upload + reading.** Teacher/mentor only (parity). Submissions
+  are code/text/notebook files as the evidence intake already
+  reads them, PLUS photographed or scanned handwritten pages
+  (jpg/png/webp) and PDFs. Images are read through the AI
+  provider's new vision capability (`read_image` on the provider
+  cascade: OpenAI-compatible image parts, Gemini inline data; the
+  fallback wrapper refuses to fall back — a page's contents are
+  never invented). PDFs get a best-effort standard-library text
+  extraction. With the local provider a handwritten page is
+  recorded as COULD NOT BE READ, with the plain reason; the
+  extracted text (or its honest absence) is stored per submission.
+- **Check (deterministic).** The answer key is split into its
+  questions; each read submission gets per-question presence
+  findings (label match, or a strong share of the key's own key
+  terms), a word count, and the class set is compared against
+  itself with the existing evidence engine — per method, never
+  blended, never a verdict (cross-check one).
+- **Cross-check + evaluation (AI, advisory).** An independent AI
+  pass marks each read submission against the key/criteria and
+  returns per-question findings and a SUGGESTED mark with
+  reasoning, the similarity evidence attached. Master Spec law:
+  no auto final grades, no plagiarism verdict — only the
+  teacher's confirmation (or their edited number) records a
+  final mark, written into the hash-chained proof chain
+  (`marks_confirmed`). Students see only their own confirmed
+  results (`/checking/my-results`, and in their transparency
+  record). With the local provider the evaluation is labelled
+  as waiting for a live provider — never fabricated.
+- **Rules govern the checking.** New compiler templates the flow
+  can truly enforce: marks per question, late deduction per day
+  (applied BY CODE to the suggested mark, both numbers shown),
+  marks off for missing working (carried into the AI evaluation),
+  word expectations (a finding, never a hidden deduction), and
+  the pass mark — "every student must score 75% to pass" is a
+  first-class compiled rule; every report is judged against the
+  pass mark in force and CITES the rule in its own words (the
+  exact proposal text rides into the AI instructions word-for-word
+  and into the report's "Rule applied" lines). Unmatched rules
+  stay guidance notes, as always.
+- **Typo safeguard.** `policy_compiler.near_matches`: a rule
+  sentence matching no template but close to a known phrasing
+  (fuzzy token match — "extention" finds "extension") returns a
+  "Did you mean: <clear wording with the suggester's own
+  number>?" in the propose response; the Rule book shows it with
+  Use-this-wording / Not-what-I-meant. Nothing is enforced from
+  a near-match without the human re-filing, and a number that
+  parses is never "corrected" (70 days stays 70 days).
+- **Honest limits.** This machine holds no live AI key: the
+  reading + evaluation pipeline is proven against an in-repo
+  provider double (vision + chat), and the local-provider
+  behaviour is pinned by tests (unreadable page honesty, waiting
+  evaluation). Live handwriting reading and live evaluation run
+  on the owner's machine with his Groq/Gemini keys. PDF reading
+  is text-layer only — a scanned-image PDF reports honestly that
+  it could not be read and asks for photographs instead.

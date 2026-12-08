@@ -19,6 +19,10 @@ Prod (Part 3): replace with Cognito/JWT role claim. Frontend is NEVER the auth s
 | GET /incidents, POST /incidents/{id}/resolve | Incident lifecycle | developer |
 | GET /audit/verify | Recompute hash chain, report first broken seq | dean, developer |
 | POST /evidence/jobs, GET /evidence/jobs, GET /evidence/jobs/{id}/report, POST /evidence/jobs/{id}/disposition | Integrity evidence (Part 1F slice) — teacher/mentor (equal roles), human disposition required | teacher, mentor (list also dean, developer) |
+| POST /checking/jobs | Assessment checking (beta.44): one assessment + answer key + submissions (text/code/notebook/image/pdf) → per-student reports: read state, per-question findings, similarity evidence, AI evaluation (advisory) | teacher, mentor |
+| GET /checking/jobs, GET /checking/jobs/{id} | Checking jobs and their reports | teacher, mentor, dean (list also developer) |
+| POST /checking/jobs/{id}/confirm | The teacher's own confirmation of a final mark — the only door a final mark enters through; audit-chained | teacher, mentor |
+| GET /checking/my-results | A student's own CONFIRMED checking results (suggestions are never shown to students) | student |
 | POST /feedback, POST /feedback/{id}/review | Reviewed feedback only — no auto-retraining | teacher, mentor, dean |
 | WS /ws/telemetry | thought, proposal, objection, vote, commit, fallback, error | developer, dean |
 

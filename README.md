@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **451 pytest tests, all passing · 158 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.43** — the official frontend lives in `frontend/`:
+- **464 pytest tests, all passing · 163 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.44** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -193,6 +193,37 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.44 (2026-12-08) — Assessment checking.** A teacher
+  uploads one assessment — the answer key, the marking notes, and
+  the class's work as written files, photographed handwritten
+  pages (images) or PDFs — and ZeroTape checks it in three passes:
+  READ (text directly; images through the AI provider's vision;
+  PDFs by a best-effort standard-library text pull — a page that
+  cannot be read is recorded as could-not-be-read with the reason,
+  its contents never invented), CHECK (deterministic: the class
+  set compared against itself with the evidence engine, per-question
+  presence findings against the key, word counts), and EVALUATE
+  (an independent AI pass per student: per-question findings, a
+  SUGGESTED mark with reasoning, the similarity evidence attached).
+  The report is advisory — no auto final grades, no copying
+  verdict; only the teacher's own confirmation records a final
+  mark, in the proof chain, and students see only their own
+  confirmed marks. The teacher's approved rules govern the
+  checking: new compiler templates (marks per question, late
+  deduction per day — applied by code, in the open — marks off for
+  missing working, word expectations) and the pass mark ("every
+  student must score 75% to pass" is a first-class compiled rule;
+  every report is judged against it and cites it in its own
+  words). A typo safeguard rides along: a rule sentence that
+  matches no template but sits close to one ("extention") comes
+  back as a "Did you mean: …?" reading with the suggester's own
+  number — nothing enforced from it, and a wrong number is never
+  "corrected". With the local provider the deterministic passes
+  run and the AI evaluation is labelled as waiting — never
+  fabricated. 464 pytest green in both trees (13 new in
+  `tests/test_beta44.py`, including the pipeline proven against an
+  in-repo provider double; live handwriting reading and live
+  evaluation run on the owner's machine with his keys).
 - **beta.43.1 (2026-12-03) — Record questions reach the record.**
   The owner asked his Dean home three plain questions on the demo
   class — "Which students are falling behind?", "How is each

@@ -44,6 +44,7 @@ from .services import auth as auth_service
 from .services import keys as keys_service
 from .services import d2l as d2l_service
 from .services import d2l_sync as d2l_sync_service
+from .services import checking as checking_service
 from .services.twin import simulate as twin_simulate
 from .brain import evaluate as brain_lab_evaluate
 from .brain import shadow as brain_lab_shadow
@@ -657,6 +658,7 @@ def student_transparency(sid: str, x_zt_role: str | None = Header(default=None),
                           "get_full_receipt": f"GET /contracts/{c['contract_id']}/receipt"} for c in affecting],
             "appeals": [{"appeal_id": a["id"], "contract_id": a["contract_id"], "outcome": a["outcome"],
                          "reasoning": a["reasoning"]} for a in my_appeals],
+            "checked_work": checking_service.results_for_student(sid),
             "notes_on_record": note_rows,
             "notes_words": "Notes and warnings on your record are written by your teacher or your mentor, in their own words. You can always see them. A warning never changes a mark by itself.",
             "opt_out": {"analytics_opt_out": opted,
@@ -1672,6 +1674,80 @@ def evidence_disposition(jid: str, body: Disposition, x_zt_role: str | None = He
         if cur.rowcount == 0: raise HTTPException(404, "evidence job not found")
     db.audit_append({"kind": "evidence_disposition", "job_id": jid, **disp})
     return {"job_id": jid, "disposition": disp}
+
+# ---------------- assessment checking (beta.44) ----------------
+class CheckingSubmission(BaseModel):
+    student_alias: str
+    kind: str = "text"          # text | code | notebook | image | pdf
+    content: str = ""           # text kinds
+    content_b64: str = ""       # image / pdf kinds
+    filename: str = ""
+    media_type: str = ""
+    is_starter: bool = False
+    days_late: int = 0
+    student_id: str | None = None
+
+class CheckingIn(BaseModel):
+    created_by: str = "teacher-1"
+    title: str
+    module: str | None = None
+    answer_key: str
+    criteria: str = ""
+    submissions: list[CheckingSubmission] = []
+
+class CheckingConfirmIn(BaseModel):
+    student_alias: str
+    final_mark: float
+    confirmed_by: str = "teacher-1"
+
+@app.post("/checking/jobs")
+def checking_create(body: CheckingIn, x_zt_role: str | None = Header(default=None)):
+    """Create a checking job: one assessment, the teacher's answer
+    key, and the class's submissions (text/code as today, plus
+    photographed pages and PDFs). Teacher/mentor only — parity."""
+    role = require(x_zt_role, {"teacher", "mentor"}, "assessment checking")
+    try:
+        return checking_service.create_job(
+            body.created_by, body.title, body.module, body.answer_key,
+            body.criteria, [s.model_dump() for s in body.submissions])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+@app.get("/checking/jobs")
+def checking_list(x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"teacher", "mentor", "dean", "developer"}, "assessment checking")
+    return {"jobs": checking_service.list_jobs()}
+
+@app.get("/checking/jobs/{jid}")
+def checking_get(jid: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"teacher", "mentor", "dean"}, "assessment checking")
+    job = checking_service.get_job(jid)
+    if not job: raise HTTPException(404, "checking job not found")
+    return job
+
+@app.post("/checking/jobs/{jid}/confirm")
+def checking_confirm(jid: str, body: CheckingConfirmIn,
+                     x_zt_role: str | None = Header(default=None)):
+    """The teacher's own confirmation — the only door through which
+    a final mark enters the record. Teacher/mentor only."""
+    require(x_zt_role, {"teacher", "mentor"}, "confirming marks")
+    try:
+        return checking_service.confirm_mark(jid, body.student_alias,
+                                             body.final_mark, body.confirmed_by)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+@app.get("/checking/my-results")
+def checking_my_results(x_zt_role: str | None = Header(default=None),
+                        x_zt_student_id: str | None = Header(default=None)):
+    """A student's own CONFIRMED results only. Suggestions are the
+    teacher's working notes and are never shown to students."""
+    role = require(x_zt_role, {"student"}, "your checked work")
+    sid = x_zt_student_id
+    if sid is None:
+        loads = _student_loads()
+        sid = loads[0]["id"] if loads else None
+    return {"results": checking_service.results_for_student(sid or "")}
 
 # ---------------- misconception miner 2.0 ----------------
 @app.get("/misconceptions")

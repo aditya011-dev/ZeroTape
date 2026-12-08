@@ -129,7 +129,13 @@ def propose(text: str, proposer: str, role: str,
     return {"proposal": _get(pid),
             "understood": mapped or None,
             "understood_nothing": not mapped,
-            "contradictions": found["contradictions"]}
+            "contradictions": found["contradictions"],
+            # Typo safeguard (beta.44): lines no template understood
+            # but that sit close to a known phrasing come back as a
+            # "Did you mean" reading for the suggester to confirm or
+            # reject. Advisory only — a near-match is never filed,
+            # never applied, and keeps the suggester's own number.
+            "near_matches": policy_compiler.near_matches(text)}
 
 
 def _get(pid: str) -> dict | None:

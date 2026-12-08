@@ -393,6 +393,37 @@ export function EvidenceExplainerSection({ bare = false }) {
 
 // The three blocks under one head: notes and warnings, the data held
 // (and never used), and how work is checked.
+// Checked work (beta.44): the student's own CONFIRMED marks only.
+// A suggestion is the teacher's working note and is never shown to a
+// student — this section appears only once a teacher has confirmed
+// a mark, and only ever the student's own.
+function CheckedWorkSection({ tQ, bare = false }) {
+  const rows = tQ?.data?.checked_work || []
+  if (!rows.length) return null
+  const inner = (
+    <div className="space-y-2">
+      {rows.map((r, i) => (
+        <p key={i} className="text-sm leading-relaxed text-slate-300">
+          {r.assessment}
+          {r.module ? ` (${r.module})` : ''} — your teacher confirmed your mark:{' '}
+          <span className="font-medium text-slate-100">{r.final_mark}</span>
+        </p>
+      ))}
+      <p className="text-xs leading-relaxed text-slate-500">
+        Marks appear here only after your teacher has checked the work and confirmed the
+        mark themselves.
+      </p>
+    </div>
+  )
+  if (bare) return inner
+  return (
+    <section aria-label="Your checked work">
+      <SectionHead kicker="Your record" title="Your checked work" />
+      {inner}
+    </section>
+  )
+}
+
 export function WhatZeroTapeHoldsSection({ tQ }) {
   const { data } = tQ
   if (!data) return null
@@ -401,6 +432,7 @@ export function WhatZeroTapeHoldsSection({ tQ }) {
       <SectionHead kicker="Your record" title="What ZeroTape holds about you" />
       <div className="space-y-10">
         <NotesSection tQ={tQ} bare />
+        <CheckedWorkSection tQ={tQ} bare />
         <HoldsSection tQ={tQ} bare />
         <EvidenceExplainerSection bare />
       </div>
