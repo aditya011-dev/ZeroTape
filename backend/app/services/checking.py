@@ -38,6 +38,7 @@ from .. import db
 from ..ai.provider import ProviderError, get_provider
 from . import evidence as evidence_service
 from . import policy_compiler
+from . import teacher_rules as teacher_rules_service
 
 DISCLAIMER = ("Every mark here is a suggestion for the teacher. ZeroTape never "
               "records a final mark on its own — the teacher confirms or "
@@ -255,7 +256,7 @@ _EVAL_SYSTEM = (
 
 def _evaluate(provider, *, title: str, key_text: str, criteria: str,
               questions: list[dict], findings: list[dict], work: str,
-              rules: dict) -> dict:
+              rules: dict, teacher_texts: list[dict] | None = None) -> dict:
     """The AI pass for one submission. Any provider failure — above
     all the local provider, which cannot do this at all — returns the
     honest waiting state; an evaluation is never fabricated."""
@@ -267,9 +268,19 @@ def _evaluate(provider, *, title: str, key_text: str, criteria: str,
         written = e.get("exact_text") or e.get("source", "the rule book")
         rule_lines.append(f'- {k} = {e["value"]} — rule as written: "{written}"')
     det = "\n".join(f"- {f['finding']}" for f in findings)
+    # beta.46: the class teacher's own rules ride into the
+    # evaluation in her EXACT words — literal enforcement, part (b).
+    teacher_block = ""
+    if teacher_texts:
+        joined = "\n".join(f'- "{t["text"]}" (rule by {t["teacher_name"]})'
+                           for t in teacher_texts)
+        teacher_block = ("\nTEACHER'S OWN RULES FOR THIS CLASS, IN HER "
+                         "EXACT WORDS — judge by them as written:\n"
+                         f"{joined}\n")
     user = (f"Assessment: {title}\n\nANSWER KEY:\n{key_text[:6000]}\n\n"
             f"MARKING NOTES FROM THE TEACHER:\n{criteria or '(none)'}\n\n"
-            f"CHECKING RULES IN FORCE:\n{chr(10).join(rule_lines) or '(none)'}\n\n"
+            f"CHECKING RULES IN FORCE:\n{chr(10).join(rule_lines) or '(none)'}\n"
+            f"{teacher_block}\n"
             f"WHAT THE PLAIN CHECKS FOUND:\n{det or '(nothing to note)'}\n\n"
             f"THE STUDENT'S WORK, AS READ:\n{work[:12000]}")
     try:
@@ -312,6 +323,19 @@ def create_job(created_by: str, title: str, module: str | None,
             raise ValueError(f"one file is too large to check: {s.get('filename') or s.get('student_alias') or 'a submission'}")
     provider = get_provider()
     rules = checking_rules()
+    # beta.46: the teacher tier overlays the core FOR THIS CLASS —
+    # her compiled values bind per key (pass mark included), and
+    # every live rule's exact words are gathered for the AI
+    # instructions and the reports' citations.
+    module_norm = (module or "").strip().upper() or None
+    teacher_texts: list[dict] = []
+    if module_norm:
+        for key, entry in teacher_rules_service.compiled_for_module(
+                module_norm).items():
+            if key.startswith("checking_") or key == "pass_mark_pct":
+                rules[key] = entry
+        teacher_texts = teacher_rules_service.live_texts_for_module(
+            module_norm)
     questions = parse_key(answer_key)
     # Per-question marks: the key's own numbers win; the marks-per-
     # question rule fills in when the key does not state them.
@@ -388,8 +412,21 @@ def create_job(created_by: str, title: str, module: str | None,
                 report["similar_work"] = similar_by_alias.get(alias, [])
                 ev = _evaluate(provider, title=title, key_text=answer_key,
                                criteria=criteria or "", questions=questions,
-                               findings=qf, work=work, rules=rules)
+                               findings=qf, work=work, rules=rules,
+                               teacher_texts=teacher_texts)
                 report["evaluation"] = ev
+                for t in teacher_texts:
+                    if ev.get("status") == "done":
+                        report["rules_applied"].append(
+                            f'Teacher\'s rule for this class: "{t["text"]}" '
+                            f'(by {t["teacher_name"]}) — carried into the '
+                            "AI evaluation word for word.")
+                    else:
+                        report["rules_applied"].append(
+                            f'Teacher\'s rule for this class: "{t["text"]}" '
+                            f'(by {t["teacher_name"]}) — will be carried '
+                            "into the AI evaluation word for word when a "
+                            "live AI is connected.")
                 if ev.get("status") == "done":
                     counts["evaluated"] += 1
                     suggested = ev.get("suggested_mark")

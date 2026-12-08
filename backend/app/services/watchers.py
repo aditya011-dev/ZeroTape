@@ -52,6 +52,7 @@ from ..core.plain import date_words
 from . import departments as departments_service
 from . import mail as mail_service
 from . import meets as meets_service
+from . import teacher_rules as teacher_rules_service
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,14 @@ SETTING_RANGES = {"failing_count": (1, 1000),
 # no new channel opens).
 ESCALATE_AFTER_HOURS = 48.0
 PASS_LINE = 0.5  # a student's correct share below this = below the line
+
+
+def _pass_line(module: str) -> float:
+    """The line that binds in this course (beta.46): a teacher's
+    live pass-mark rule for her classes replaces the built-in line
+    here — the failing sweep judges her classes by her mark."""
+    pm = teacher_rules_service.pass_mark_for(module)
+    return (pm / 100.0) if pm is not None else PASS_LINE
 
 KIND_WORDS = {"deadline": "A deadline coming close",
               "failing": "Too many students failing one course",
@@ -171,7 +180,7 @@ def _d2l_below_line(student_id: str, module: str) -> bool | None:
                       "IS NOT NULL", (student_id, module)).fetchone()
     if not r or not r["n"]:
         return None
-    return r["a"] < PASS_LINE
+    return r["a"] < _pass_line(module)
 
 
 def _below_line(student_id: str, module: str) -> bool:
@@ -186,7 +195,7 @@ def _below_line(student_id: str, module: str) -> bool:
                       "FROM question_results WHERE student_id=? "
                       "AND module=?", (student_id, module)).fetchone()
         if r["n"]:
-            return (r["s"] / r["n"]) < PASS_LINE
+            return (r["s"] / r["n"]) < _pass_line(module)
         d2l_word = _d2l_below_line(student_id, module)
         if d2l_word is not None:
             return d2l_word
@@ -209,12 +218,24 @@ def failing_count(module: str) -> int:
         d2l_rows = c.execute("SELECT DISTINCT student_id FROM d2l_marks "
                              "WHERE module_id=? AND student_id IS NOT NULL",
                              (module,)).fetchall()
-    total = sum(1 for r in rows if (r["s"] / r["n"]) < PASS_LINE)
+    total = sum(1 for r in rows if (r["s"] / r["n"]) < _pass_line(module))
     for r in d2l_rows:
         if r["student_id"] not in counted \
                 and _d2l_below_line(r["student_id"], module):
             total += 1
     return total
+
+
+def effective_below(module: str) -> int | None:
+    """The below-the-line count under a teacher's live pass-mark
+    rule for this course (beta.46) — or None when no teacher rule
+    binds here, in which case the stored fail_rate speaks as
+    before. Consumers (module tiles, briefings, the report card,
+    course answers) use this to judge a ruled course by its
+    teacher's mark without touching any other course."""
+    if teacher_rules_service.pass_mark_for(module) is None:
+        return None
+    return failing_count(module)
 
 
 def _days_words(days: int) -> str:

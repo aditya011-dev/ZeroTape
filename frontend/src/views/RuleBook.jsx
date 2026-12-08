@@ -19,6 +19,85 @@ import { shareWords } from '../convo/sentences'
 // sit at this page's foot lives in the Developer view now
 // (components/HandbookWriter.jsx); its endpoint is unchanged.
 
+// Teacher rules (beta.46) — the scoped tier's standing list. A
+// teacher's rules for her own classes: proposed by the teacher,
+// checked by the Dean's helper, live for the time being, enforced
+// literally in her classes only. The Dean retires or promotes
+// from here (the instant notice itself lives in her home feed);
+// a teacher sees her own rules and what became of them.
+function TeacherRulesPanel({ role }) {
+  const canSee = role === 'dean' || role === 'developer' || role === 'teacher' || role === 'mentor'
+  const q = useApi(canSee ? '/teacher-rules' : null)
+  const [busyId, setBusyId] = useState(null)
+  const [note, setNote] = useState('')
+  if (!canSee) return null
+  const rules = Array.isArray(q.data) ? q.data : []
+  const act = async (r, kind) => {
+    setBusyId(r.id)
+    setNote('')
+    try {
+      await api.post(`/teacher-rules/${r.id}/${kind}`, {})
+      setNote(
+        kind === 'retire'
+          ? 'Done — recorded. The rule is retired and stops shaping her classes from now.'
+          : 'Done — recorded. The rule now travels the core path as the Dean\u2019s own, for everyone.',
+      )
+      q.refresh()
+    } catch {
+      setNote('That did not go through just now — nothing was changed. Try again in a moment.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+  const statusWords = {
+    live: 'Live for the time being',
+    'not passed': 'Not live — see the note',
+    retired: 'Retired by the Dean',
+    promoted: 'Made a core rule by the Dean',
+  }
+  return (
+    <Panel title="Teachers' own rules" kicker="Rules">
+      <PanelState
+        loading={q.loading}
+        error={q.error}
+        empty={!q.loading && !q.error && rules.length === 0}
+        emptyText="No teacher rules yet. A teacher adds one from the conversation — say “add a rule” — and it is checked and live for her classes at once."
+        onRetry={q.refresh}
+      />
+      {rules.length > 0 && (
+        <ul className="divide-y divide-line">
+          {rules.map((r) => (
+            <li key={r.id} className="py-3 first:pt-0 last:pb-0">
+              <p className="text-sm leading-relaxed text-slate-200">“{r.text}”</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                {role === 'dean' || role === 'developer' ? `By ${r.teacher_name} — ` : ''}
+                covers {(r.modules || []).join(', ') || 'no classes'} ·{' '}
+                {statusWords[r.status] || r.status}
+              </p>
+              {r.status === 'not passed' && r.check_note && (
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-400">{r.check_note}</p>
+              )}
+              {r.status === 'live' && (role === 'dean' || role === 'developer') && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <ActionButton busy={busyId === r.id} onClick={() => act(r, 'retire')}>
+                    Retire this rule
+                  </ActionButton>
+                  {role === 'dean' && (
+                    <ActionButton busy={busyId === r.id} onClick={() => act(r, 'promote')}>
+                      Make it a rule for everyone
+                    </ActionButton>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {note && <p className="mt-3 text-sm leading-relaxed text-slate-300">{note}</p>}
+    </Panel>
+  )
+}
+
 // One rule in plain words. Known rules get a full sentence; anything else
 // falls back to the humanised name with its value, so nothing is hidden.
 export function plainRule(key, value) {
@@ -169,7 +248,7 @@ export default function RuleBook() {
       <PageHead
         kicker="Rules"
         title="Rules"
-        intro="Every rule running now, where it came from, and what is never used to judge a student. Teachers and mentors can suggest a rule in plain words — the Dean approves before it goes live; the Dean's own rules go live at once. A teacher's own extra-days limit, inside the department's, goes live at once too."
+        intro="Every rule running now, where it came from, and what is never used to judge a student. Teachers and mentors can suggest a rule in plain words — the Dean approves before it goes live; the Dean's own rules go live at once. A teacher's own rule for her own classes is checked by the Dean's helper and goes live for the time being at once — the Dean is told the moment it happens, and can retire it at any time."
       />
       <Panel title="Rules running now" kicker="Rules">
         <PanelState
@@ -238,6 +317,8 @@ export default function RuleBook() {
           </div>
         )}
       </Panel>
+
+      <TeacherRulesPanel role={role} />
 
       {canSuggest && (
         <Panel title="Suggest a rule" kicker="Rules">

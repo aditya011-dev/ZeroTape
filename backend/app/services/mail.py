@@ -1252,7 +1252,10 @@ def _module_facts(module: dict) -> dict:
         done = ("The helpers are watching it with me, and help is being "
                 "arranged for the students who are slipping.")
     total = module["students"] or 0
-    below = round((module["fail_rate"] or 0) * total)
+    from . import watchers as _watchers
+    _eff = _watchers.effective_below(module["id"])
+    below = _eff if _eff is not None else round((module["fail_rate"] or 0) * total)
+    _rate = (_eff / total) if (_eff is not None and total) else (module["fail_rate"] or 0)
     # The letter's own sentence counts students in words (beta.43.1 —
     # the beta.37 law swept to this remainder): a fail rate is not
     # "34 out of 100 students". fail_out/limit_out stay in the facts
@@ -1261,7 +1264,7 @@ def _module_facts(module: dict) -> dict:
                    f"students are failing it" if total
                    else "students are failing it")
     return {"module": module["id"], "module_name": module["name"],
-            "fail_out": round((module["fail_rate"] or 0) * 100),
+            "fail_out": round(_rate * 100),
             "limit_out": round((module["threshold"] or 0) * 100),
             "fail_clause": fail_clause,
             "students": module["students"], "done_words": done}

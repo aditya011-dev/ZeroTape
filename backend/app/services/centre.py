@@ -621,6 +621,21 @@ def _m_extension(seg, low, role):
     return None
 
 
+def _m_rule_card(seg, low, role):
+    """beta.46: a BARE "add a rule" / "new rule" from a teacher or
+    mentor opens the in-chat rule card — the front door for the
+    teacher-rule tier. (A rule WITH its words still files through
+    suggest_rule, as before.) Students and other seats never get
+    the card: teacher rules are teachers' to propose."""
+    if role not in ("teacher", "mentor"):
+        return None
+    if re.fullmatch(r"\s*(please\s+)?(add|new|make|create|set)\s+"
+                    r"(a\s+)?(new\s+)?rule\s*[.!]?\s*", seg, re.I) \
+            or re.fullmatch(r"\s*rule\s+card\s*[.!]?\s*", seg, re.I):
+        return {"action": "rule_card", "slots": {}}
+    return None
+
+
 def _m_rule_suggest(seg, low, role):
     m = re.search(r"\b(?:suggest|propose|add|make|create|new)\s+(?:a\s+)?rule\b\s*[:\-—]?\s*(.*)$",
                   seg, re.I)
@@ -770,7 +785,8 @@ def _m_case_answer(seg, low, role):
 
 _MATCHERS = [_m_rule_decide, _m_directive_retire, _m_directive_issue,
              _m_challenge, _m_note, _m_feedback_read, _m_ask_person,
-             _m_deadline, _m_extension, _m_rule_suggest, _m_course,
+             _m_deadline, _m_extension, _m_rule_card, _m_rule_suggest,
+             _m_course,
              _m_limit, _m_assign, _m_task, _m_evidence, _m_case_answer]
 
 _QUESTION_START = re.compile(
@@ -2864,6 +2880,26 @@ def handle(text: str, role: str, student_id: str | None = None,
 
     shared: dict = {}
     for intent in intents:
+        if intent["action"] == "rule_card":
+            # The card IS the confirm surface (beta.46): it opens
+            # inline, the teacher writes the rule inside it, sees
+            # the understood reading, and the Dean-agent check runs
+            # from the card — the receipt lands in the same thread.
+            from . import teacher_rules as _tr
+            me = meets_service.identity_for(role, student_id)
+            mods = _tr.teacher_modules(me["id"])
+            _record(role, text, "rule_card", "opened")
+            turns.append(_turn(
+                "rule_card",
+                "Of course — the card below is yours. Write the rule "
+                "in your own words; you will see what ZeroTape "
+                "understood before anything goes live."
+                if mods else
+                "The card below is yours — though ZeroTape holds no "
+                "classes in your name yet, so a rule would have "
+                "nothing to cover for now.",
+                modules=mods))
+            continue
         if intent["action"] == "ask_person" \
                 and intent["slots"].get("target_role") == role:
             turns.extend(_self_ask_turns(intent, role, student_id, text,

@@ -19,6 +19,11 @@ Prod (Part 3): replace with Cognito/JWT role claim. Frontend is NEVER the auth s
 | GET /incidents, POST /incidents/{id}/resolve | Incident lifecycle | developer |
 | GET /audit/verify | Recompute hash chain, report first broken seq | dean, developer |
 | POST /evidence/jobs, GET /evidence/jobs, GET /evidence/jobs/{id}/report, POST /evidence/jobs/{id}/disposition | Integrity evidence (Part 1F slice) — teacher/mentor (equal roles), human disposition required | teacher, mentor (list also dean, developer) |
+| POST /teacher-rules/preview | What ZeroTape understood from a teacher's rule, before anything is filed — plain lines (pass mark pinned: "Pass mark for your classes: 75%"), typo near-matches, the classes it would cover (beta.46) | teacher, mentor |
+| POST /teacher-rules | Propose a teacher rule: the Dean agent checks it (fairness, validity, no core conflict) → live provisionally for her classes, or not live with the reason; the Dean is notified at that instant | teacher, mentor |
+| GET /teacher-rules | Teacher rules: the Dean/Developer see all (the Dean's instant-notice feed reads this); a teacher/mentor sees her own | dean, developer, teacher, mentor |
+| POST /teacher-rules/{id}/retire | Retire a teacher rule — enforcement stops from that moment; audit-chained | dean, developer |
+| POST /teacher-rules/{id}/promote | Promote a teacher rule toward the core: files its text through the existing core path as the Dean's own suggestion | dean |
 | POST /checking/jobs | Assessment checking (beta.44): one assessment + answer key + submissions (text/code/notebook/image/pdf) → per-student reports: read state, per-question findings, similarity evidence, AI evaluation (advisory) | teacher, mentor |
 | GET /checking/jobs, GET /checking/jobs/{id} | Checking jobs and their reports | teacher, mentor, dean (list also developer) |
 | POST /checking/jobs/{id}/confirm | The teacher's own confirmation of a final mark — the only door a final mark enters through; audit-chained | teacher, mentor |

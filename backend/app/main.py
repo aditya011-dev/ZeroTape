@@ -40,6 +40,7 @@ from .services import mail as mail_service
 from .services import assignments as assignments_service
 from .services import routine as routine_service
 from .services import watchers as watchers_service
+from .services import teacher_rules as teacher_rules_service
 from .services import auth as auth_service
 from .services import keys as keys_service
 from .services import d2l as d2l_service
@@ -372,6 +373,60 @@ def rule_decide(pid: str, body: RuleDecideIn, x_zt_role: str | None = Header(def
 def rules_active(x_zt_role: str | None = Header(default=None)):
     require(x_zt_role, ALL, "the rules in use")
     return rules_service.active()
+
+# ---------------- teacher rules: the scoped tier (beta.46) ----------------
+# A teacher's own rules for her own classes: proposed by a teacher
+# or mentor, checked by the Dean agent, live provisionally at
+# once, with the Dean told at that instant (her home feed reads
+# GET /teacher-rules). Core rules are untouched by this tier.
+
+class TeacherRuleIn(BaseModel):
+    text: str
+
+@app.post("/teacher-rules/preview")
+def teacher_rule_preview(body: TeacherRuleIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"teacher", "mentor"}, "preview a rule for your classes")
+    me = meets_service.identity_for(role, None)
+    return teacher_rules_service.preview(body.text, teacher_id=me["id"])
+
+@app.post("/teacher-rules")
+def teacher_rule_propose(body: TeacherRuleIn, x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"teacher", "mentor"}, "add a rule for your classes")
+    if not body.text.strip(): raise HTTPException(400, "no rule text supplied")
+    me = meets_service.identity_for(role, None)
+    out = teacher_rules_service.propose(body.text, teacher_id=me["id"],
+                                        teacher_name=me["name"])
+    telemetry.emit("Dean", "thought",
+                   f"Teacher rule by {out['teacher_name']} for {', '.join(out['modules'])}: {out['status']}",
+                   contract_id=None)
+    return out
+
+@app.get("/teacher-rules")
+def teacher_rules_list(x_zt_role: str | None = Header(default=None)):
+    role = require(x_zt_role, {"dean", "developer", "teacher", "mentor"},
+                   "teacher rules")
+    if role in {"teacher", "mentor"}:
+        me = meets_service.identity_for(role, None)
+        return teacher_rules_service.list_rules(teacher_id=me["id"])
+    return teacher_rules_service.list_rules()
+
+@app.post("/teacher-rules/{rid}/retire")
+def teacher_rule_retire(rid: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean", "developer"}, "retire a teacher rule")
+    out = teacher_rules_service.retire(rid, by="the Dean")
+    if not out: raise HTTPException(404, "no such teacher rule")
+    return out
+
+@app.post("/teacher-rules/{rid}/promote")
+def teacher_rule_promote(rid: str, x_zt_role: str | None = Header(default=None)):
+    require(x_zt_role, {"dean"}, "promote a teacher rule")
+    rule = teacher_rules_service.get(rid)
+    if not rule: raise HTTPException(404, "no such teacher rule")
+    # Promotion walks the EXISTING core path, as the Dean's own
+    # suggestion — a compiled rule goes live core-wide at once; a
+    # literal one becomes the Dean's guidance note, honestly.
+    rules_service.propose(rule["text"], "the Dean", "dean")
+    return teacher_rules_service.mark_promoted(rid, by="the Dean")
 
 # ---------------- contracts ----------------
 @app.get("/contracts")
@@ -720,8 +775,15 @@ def student_opt_out(sid: str, body: Toggle, x_zt_role: str | None = Header(defau
 
 def _module_dict(r) -> dict:
     keys = r.keys()
-    return {"id": r["id"], "name": r["name"], "fail_rate": r["fail_rate"], "threshold": r["threshold"],
-            "students": r["students"], "cohort": r["cohort"], "alert": r["fail_rate"] > r["threshold"],
+    fail_rate = r["fail_rate"]
+    # beta.46: a course under a teacher's live pass-mark rule shows
+    # its standing by HER mark — the count behind the tile is the
+    # watchers' count at her line, not the stored built-in rate.
+    _eff = watchers_service.effective_below(r["id"])
+    if _eff is not None and r["students"]:
+        fail_rate = _eff / r["students"]
+    return {"id": r["id"], "name": r["name"], "fail_rate": fail_rate, "threshold": r["threshold"],
+            "students": r["students"], "cohort": r["cohort"], "alert": fail_rate > r["threshold"],
             "credits": r["credits"], "semester": r["semester"], "teacher": r["teacher"],
             "mentor": r["mentor"], "description": r["description"],
             "department_id": r["department_id"] if "department_id" in keys else None}

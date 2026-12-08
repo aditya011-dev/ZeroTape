@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **475 pytest tests, all passing · 163 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.45** — the official frontend lives in `frontend/`:
+- **492 pytest tests, all passing · 168 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.46** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -193,6 +193,37 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.46 (2026-12-08) — Teacher rules: a scoped tier, literally
+  enforced.** Two tiers, kept apart: CORE rules (changeable only
+  by the Dean or the Developer, exactly as before) and TEACHER
+  rules — owned by one teacher, bound to the classes she teaches,
+  stored with their exact words. A teacher or mentor proposes
+  (students never) → the DEAN AGENT checks deterministically —
+  fairness scan (a rule naming a banned trait never goes live),
+  validity, and no conflict with core (a teacher rule may tighten
+  a core cap for her classes, never widen it) → on a pass the rule
+  is live PROVISIONALLY at once, and the Dean is told at that very
+  instant: a card in her home feed naming the teacher, the rule's
+  words and the classes, with a retire control; the Rule book
+  carries the standing list with retire and promote (promotion
+  walks the existing core path as the Dean's own). Retirement
+  stops enforcement from that moment; every step is in the proof
+  chain. Enforcement is literal: compiled values bind in her
+  classes (the pass-mark template is first-class — "every student
+  must score 75% to pass" moves the below-line counts, the course
+  state words, the failing watcher sweep and the checking
+  reports' pass/fail for HER classes only, judged against her
+  75%, with the rule cited word-for-word), and every live rule's
+  exact text rides into the AI checking instructions for her
+  classes and is cited verbatim in the reports. The front door is
+  an in-chat RULE CARD: a teacher saying "add a rule" in the
+  conversation gets the card inline — write → see what ZeroTape
+  understood ("Pass mark for your classes: 75%", with the typo
+  near-match beside it) → confirm → the check runs and the
+  receipt lands in the same thread. 492 pytest green in both
+  trees (17 new in `tests/test_beta46.py`); the card flow, the
+  Dean's notice and the moved counts framed on demo-class data
+  (`.shotwork/beta46/`).
 - **beta.45 (2026-12-08) — Every seat sees only its own world.**
   The owner's clarification: a teacher viewing the console sees
   her own classes, not other teachers' courses; a student sees

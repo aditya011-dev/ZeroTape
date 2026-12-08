@@ -348,10 +348,16 @@ def checkins_for(identity: dict, role: str, student_id: str | None,
                                  "fail_rate DESC").fetchall()
         except Exception:
             rows = []
+        from . import watchers as _watchers
         for r in rows:
             if world is not None and r["id"] not in world:
                 continue
-            if (r["fail_rate"] or 0) <= (r["threshold"] or 0):
+            # beta.46: a ruled course is judged by its teacher's
+            # pass mark here too — selection and count alike.
+            _eff = _watchers.effective_below(r["id"])
+            _rate = (_eff / r["students"]) if (_eff is not None and r["students"]) \
+                else (r["fail_rate"] or 0)
+            if _rate <= (r["threshold"] or 0):
                 continue
             module = r["id"]
             key = f"assign:{module}:{today.isoformat()}"
@@ -384,7 +390,7 @@ def checkins_for(identity: dict, role: str, student_id: str | None,
             # voice; never a share dressed up as "23 out of 100".
             total = r["students"] or 0
             if total:
-                below = round((r["fail_rate"] or 0) * total)
+                below = _eff if _eff is not None else round((r["fail_rate"] or 0) * total)
                 say = (f"{module} ({r['name']}) is past its failing line — "
                        f"{count_words(below)} of {count_words(total)} "
                        f"students are under the pass mark, and nobody "

@@ -295,12 +295,135 @@ const LINK_ROUTES = {
   evidence: { route: { name: 'evidence' }, label: 'Look at the pair' },
 }
 
+// The in-chat rule card (beta.46) — the front door for a teacher's
+// own rules. It opens inline when a teacher or mentor says "add a
+// rule": write the rule → see what ZeroTape understood (with the
+// typo near-match suggestion) → confirm → the Dean-agent check
+// runs and the answer lands in this same card, in the same thread.
+// No new page; the card is the whole surface.
+function RuleCard({ turn }) {
+  const [text, setText] = useState('')
+  const [stage, setStage] = useState('write') // write | preview | done
+  const [preview, setPreview] = useState(null)
+  const [result, setResult] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState('')
+  const modules = Array.isArray(turn.modules) ? turn.modules : []
+
+  const seeUnderstood = async (value) => {
+    setBusy(true)
+    setFailed('')
+    try {
+      const out = await api.post('/teacher-rules/preview', { text: value })
+      setPreview(out)
+      setStage('preview')
+    } catch {
+      setFailed('ZeroTape could not read that just now — nothing was filed. Try again in a moment.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const confirm = async () => {
+    setBusy(true)
+    setFailed('')
+    try {
+      const out = await api.post('/teacher-rules', { text })
+      setResult(out)
+      setStage('done')
+    } catch {
+      setFailed('ZeroTape could not file that just now — nothing was added. Try again in a moment.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ZTTurn arrive tag={{ text: 'A rule for your classes', tone: 'amber' }}>
+      <p>{turn.say}</p>
+      {modules.length > 0 && (
+        <p className="text-[14px] opacity-80">
+          It will cover {modules.length === 1 ? 'your class' : 'your classes'}:{' '}
+          {modules.join(', ')} — and no one else's.
+        </p>
+      )}
+      {stage !== 'done' && (
+        <textarea
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            if (stage === 'preview') setStage('write')
+          }}
+          rows={2}
+          placeholder="Write the rule in your own words — for example: every student must score 75% to pass"
+          className="mt-1 w-full rounded-xl border border-black/10 bg-white/70 px-3 py-2 text-[14.5px] text-[#201d15] placeholder:text-[#201d15]/40"
+        />
+      )}
+      {stage === 'write' && (
+        <Chips>
+          <Chip tone="go" busy={busy || !text.trim()} onClick={() => seeUnderstood(text)}>
+            See what ZeroTape understood
+          </Chip>
+        </Chips>
+      )}
+      {stage === 'preview' && preview && (
+        <div className="space-y-2 pt-1">
+          {(preview.lines || []).map((line, i) => (
+            <p key={i} className="font-medium">{line}</p>
+          ))}
+          {(preview.near_matches || []).map((n, i) => (
+            <div key={i} className="space-y-1">
+              <p>Did you mean: “{n.suggestion}”?</p>
+              <Chips>
+                <Chip
+                  busy={busy}
+                  onClick={() => {
+                    setText(n.suggestion)
+                    seeUnderstood(n.suggestion)
+                  }}
+                >
+                  Use this wording
+                </Chip>
+              </Chips>
+            </div>
+          ))}
+          <Chips>
+            <Chip tone="go" busy={busy} onClick={confirm}>
+              Add this rule for my classes
+            </Chip>
+            <Chip busy={busy} onClick={() => setStage('write')}>
+              Write it again
+            </Chip>
+          </Chips>
+        </div>
+      )}
+      {stage === 'done' && result && (
+        <div className="space-y-1 pt-1">
+          <p>“{result.text}”</p>
+          {result.status === 'live' ? (
+            <p className="font-medium">
+              Live now for your classes ({(result.modules || []).join(', ')}) — for the
+              time being. The Dean has been told in her console at this very moment,
+              and every step is on the record.
+            </p>
+          ) : (
+            <p className="font-medium">{result.check_note}</p>
+          )}
+        </div>
+      )}
+      {failed && <p className="pt-1 font-medium">{failed}</p>}
+    </ZTTurn>
+  )
+}
+
 // One turn from the Centre, rendered in the conversation language:
 // narration in sentences, a confirm with tap answers before anything
 // consequential runs, clarify chips when a reference could mean more
 // than one thing, and a receipt link on what was done.
 function CentreTurn({ turn, busy, answered, onConfirm, onCancel, onClarify }) {
   const { go } = useNav()
+  if (turn.type === 'rule_card') {
+    return <RuleCard turn={turn} />
+  }
   if (turn.type === 'answer' && turn.answer) {
     return (
       <ZTTurn arrive>

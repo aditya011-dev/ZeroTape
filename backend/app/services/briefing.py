@@ -40,6 +40,7 @@ from . import directives as directives_service
 from . import meets as meets_service
 from . import rules as rules_service
 from . import routine as routine_service
+from . import watchers as watchers_service
 
 WINDOW_DAYS = 7
 SETTLED = ("COMMITTED", "REJECTED", "ESCALATED")
@@ -301,7 +302,12 @@ def recommendation_for(identity: dict, role: str,
             for r in rows:
                 if world is not None and r["id"] not in world:
                     continue  # their own Jarvis speaks of their own courses
-                over = (r["fail_rate"] or 0) - (r["threshold"] or 0)
+                # beta.46: a ruled course is judged by its teacher's
+                # pass mark — selection and count alike.
+                eff = watchers_service.effective_below(r["id"])
+                rate = (eff / r["students"]) if (eff is not None and r["students"]) \
+                    else (r["fail_rate"] or 0)
+                over = rate - (r["threshold"] or 0)
                 if over > 0 and (worst is None or over > worst[0]):
                     worst = (over, r)
             if worst:
@@ -310,7 +316,8 @@ def recommendation_for(identity: dict, role: str,
                 # of 100 dressed as a count of students.
                 total = r["students"] or 0
                 if total:
-                    below = round((r["fail_rate"] or 0) * total)
+                    eff = watchers_service.effective_below(r["id"])
+                    below = eff if eff is not None else round((r["fail_rate"] or 0) * total)
                     return (f"{prefix}look at {r['id']} — "
                             f"{count_words(below)} of {count_words(total)} "
                             f"students are under the pass mark, past the "
@@ -592,15 +599,21 @@ def check_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
                 rows = c.execute("SELECT id, fail_rate, threshold, students "
                                  "FROM modules ORDER BY fail_rate DESC").fetchall()
             world = routine_service.world_modules(identity)
+
+            def _rate(r):
+                eff = watchers_service.effective_below(r["id"])
+                return (eff / r["students"]) if (eff is not None and r["students"]) \
+                    else (r["fail_rate"] or 0)
             over = [r for r in rows
-                    if (r["fail_rate"] or 0) > (r["threshold"] or 0)
+                    if _rate(r) > (r["threshold"] or 0)
                     and (world is None or r["id"] in world)]
             for r in over[:3]:
                 # Real counts in words (beta.37), as the home status
                 # panel speaks them — never "N out of 100 students".
                 total = r["students"] or 0
                 if total:
-                    below = round((r["fail_rate"] or 0) * total)
+                    eff = watchers_service.effective_below(r["id"])
+                    below = eff if eff is not None else round((r["fail_rate"] or 0) * total)
                     problems.append(f"{r['id']} is past its failing line — "
                                     f"{count_words(below)} of "
                                     f"{count_words(total)} students are "

@@ -858,3 +858,91 @@ structure rides on top.
   now says so plainly ("not one of your courses — its record
   belongs to its own teacher and class") instead of the bare
   not-returned line, for teacher/mentor/student seats.
+
+### 32. Teacher rules — the scoped tier, literally enforced (v2.0.0-beta.46, 2026-12-08)
+
+The owner's order, verbatim sense: rules must be LITERALLY
+enforced; while chatting normally, a card appears in the chat
+itself that directly lets the user add a rule, and it gets
+followed; these rules are TEACHER-SPECIFIC — core rules remain
+as-is, untouched by everyone; only the Dean or admins can add
+core rules; only teachers can suggest teacher rules; the teacher
+proposes, the DEAN AGENT checks it is valid and fair and passes
+it FOR THE TIME BEING, and the Dean is told AT THAT VERY INSTANT
+in her console that this rule was added by this teacher for these
+classes she teaches. Plus his pinned example: "every student
+must score 75% to pass" as a first-class compiled rule kind.
+
+- **The tier** (`services/teacher_rules.py`, table
+  `teacher_rules`). A rule is owned by one teacher/mentor, bound
+  to the classes she teaches (subject_teachers), stored with its
+  EXACT text and its compiled values. Core policy is never
+  written by this tier (a pin asserts the compiled core set and
+  POLICY are unchanged after a teacher rule goes live).
+- **The Dean-agent check** (deterministic): fairness scan over
+  the Fairness Firewall's banned traits (both spellings) → never
+  live; validity (a template reading, or a literal instruction
+  of at least a few words; self-contradictions fail); core
+  conflict (cap keys — extra days, teaching-assistant budget and
+  weeks, budget line, rounds, failing share — a teacher value
+  above the core value fails; a pass mark below the university's
+  own 50% line, or above 100%, fails). Failures are answered in
+  the fixing language with what to change — never a cold verdict.
+  A teacher with no classes on record is told plainly there is
+  nothing for the rule to cover.
+- **Literal enforcement.** (a) Compiled values bind in her
+  classes through one read — `teacher_rules.pass_mark_for` /
+  `compiled_for_module` / `live_texts_for_module` — consumed by:
+  the watchers' below-line judgement (`_pass_line`, so the
+  failing sweep counts her classes by her mark), `ask.py`'s
+  falling-behind and course-status answers, the `/modules`
+  payload (a ruled course's fail_rate is the watchers' count at
+  her line over the class size), briefings, the routine's
+  assignment proposals, the status conversation, the failing-mail
+  facts, the free-form grounding builders, the negotiation report
+  card, and checking (the tier overlays the core per key for the
+  job's module). (b) Every live rule's exact text rides
+  word-for-word into the AI evaluation prompt for her classes
+  ("TEACHER'S OWN RULES FOR THIS CLASS, IN HER EXACT WORDS") and
+  each report cites it verbatim — "carried into the AI evaluation
+  word for word", or, while the evaluation honestly waits for a
+  live provider, "will be carried … when a live AI is
+  connected". (c) Another teacher's classes and the core default
+  are untouched — pinned by tests on the demo class (SCM moves,
+  PY and EVS do not).
+- **The pinned pass-mark case, all four wires test-pinned:**
+  counts and state words (failing_count, /modules, course
+  answers), the failing sweep (its fired detail and audit carry
+  the new count), checking reports (a suggested 60 is BELOW the
+  pass mark at her 75, with the rule's exact text cited; an EVS
+  report in the same run has no pass line at all), and the
+  understood-preview line, verbatim: "Pass mark for your
+  classes: 75%".
+- **Instant Dean notice.** The Dean's home feed gains a card the
+  moment a rule passes — teacher named, classes named, the rule
+  in her words, a Retire control on the card — and the Rule book
+  carries the standing list (Teachers' own rules) with retire
+  and promote controls; promotion files the text through the
+  existing core path as the Dean's own suggestion and marks the
+  teacher rule promoted. Retirement stops enforcement from that
+  moment (a pin watches the counts fall back). Audit kinds:
+  teacher_rule_proposed / _checked / _dean_notified / _retired /
+  _promoted.
+- **The in-chat rule card.** A bare "add a rule" / "new rule"
+  from a teacher or mentor returns a `rule_card` Centre turn
+  (a new matcher ahead of suggest_rule; a rule spoken WITH its
+  words still files through the existing core path, untouched).
+  The card (Thread.jsx `RuleCard`) runs the whole flow inline:
+  write → POST /teacher-rules/preview (understood lines + typo
+  near-match with "Use this wording") → POST /teacher-rules →
+  the receipt in the same thread ("Live now for your classes —
+  for the time being. The Dean has been told in her console at
+  this very moment"). Students get no card and no endpoints
+  (403s pinned); the Dean cannot use the teacher tier (her door
+  is the core path).
+- 17 tests in `tests/test_beta46.py`; 492 green in both trees.
+  Frames: `.shotwork/beta46/` — the card's preview with the
+  pinned line on demo-class data, the live receipt, and the
+  Dean's home where the status sentence and the proposal card
+  both read "twenty of thirty" under Preeti's 75% line, beside
+  her notice card.

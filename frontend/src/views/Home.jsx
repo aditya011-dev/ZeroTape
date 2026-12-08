@@ -1154,6 +1154,7 @@ function StaffHome({ role, view }) {
   const contractsQ = useApi('/contracts')
   const directivesQ = useApi(`/directives?for_role=${role}`)
   const proposalsQ = useApi(isDean ? '/rules/proposals' : null)
+  const teacherRulesQ = useApi(isDean ? '/teacher-rules' : null)
   const tasksQ = useApi('/tasks')
   const deadlinesQ = useApi('/deadlines')
   const modulesQ = useApi('/modules')
@@ -1263,6 +1264,32 @@ function StaffHome({ role, view }) {
         what: `${capSentence(countWords(n))} decision${n === 1 ? '' : 's'} the helpers could not settle — waiting for a person.`,
         move: 'The helpers could not agree, so they stopped. Each one waits with the teacher of its subject, or the Dean.',
         action: { label: 'Open the decisions', onClick: () => go({ name: 'decisions' }) },
+      })
+    }
+    // beta.46: the instant Dean notice — a teacher's rule that the
+    // Dean agent passed is live for the time being, and the Dean
+    // hears of it here, at once, with the teacher and her classes
+    // named and a retire control on the card itself.
+    const liveTeacherRules = (Array.isArray(teacherRulesQ.data) ? teacherRulesQ.data : [])
+      .filter((r) => r.status === 'live')
+    for (const r of liveTeacherRules) {
+      const key = `trule-${r.id}`
+      all.push({
+        key,
+        what: `A new rule is live for the time being — ${r.teacher_name} set it for ${(r.modules || []).join(', ') || 'her classes'}.`,
+        move: `In her words: “${r.text}”. It shapes only her classes, and the Dean's helper checked it is fair and inside the core rules. Retire it here, or make it a rule for everyone from the Rule book.`,
+        action: {
+          label: 'Retire this rule',
+          busy: cards.busyKey === key,
+          onClick: () =>
+            cards.run(
+              key,
+              () => api.post(`/teacher-rules/${r.id}/retire`, {}),
+              'Done — recorded. The rule is retired, and it stops shaping her classes from now.',
+              teacherRulesQ.refresh,
+            ),
+        },
+        fail: cards.fails[key],
       })
     }
     const acked = new Set(cards.acks.map((a) => a.key))

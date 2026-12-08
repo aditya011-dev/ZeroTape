@@ -38,7 +38,9 @@ def _failing_module(negotiation, tag: str) -> dict:
     # counts students in words like every other surface (beta.43.1 —
     # the beta.37 law swept to this remainder).
     total = mod["students"] or 0
-    below = round((mod["fail_rate"] or 0) * total)
+    from . import watchers as _watchers
+    _eff = _watchers.effective_below(mod["id"])
+    below = _eff if _eff is not None else round((mod["fail_rate"] or 0) * total)
     reason = (f"Too many students are failing CS201 — "
               f"{count_words(below)} of {count_words(total)} students "
               f"are under the pass mark, past the failing line"

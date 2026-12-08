@@ -39,6 +39,7 @@ from ..core.policy import POLICY
 from . import departments as departments_service
 from . import learning as learning_service
 from . import misconceptions as mc_service
+from . import teacher_rules as teacher_rules_service
 from . import trust as trust_service
 
 STAFF_ROLES = {"dean", "assistant", "teacher", "mentor", "developer"}
@@ -718,8 +719,11 @@ def _falling_behind_answer(q: str, role: str, student_id: str | None,
         sid = _resolve_student_id(student_id)
         mine = []
         for m in mods:
+            # beta.46: the line is the course's teacher's pass mark
+            # where her live rule sets one, else the built-in line.
+            line = teacher_rules_service.pass_mark_for(m["id"]) or 50
             for a in _marks(m["id"]):
-                if a["student_id"] == sid and a["pct"] < 50:
+                if a["student_id"] == sid and a["pct"] < line:
                     mine.append((m, a))
         if not mine:
             return {**base, "intent": "falling_behind",
@@ -744,7 +748,8 @@ def _falling_behind_answer(q: str, role: str, student_id: str | None,
     per_course = []
     for m in mods:
         rows = _marks(m["id"])
-        below = sorted((a for a in rows if a["pct"] < 50),
+        line = teacher_rules_service.pass_mark_for(m["id"]) or 50
+        below = sorted((a for a in rows if a["pct"] < line),
                        key=lambda a: (a["pct"], a["alias"]))
         if below:
             per_course.append({"module": m["id"], "name": m["name"],
@@ -806,17 +811,23 @@ def _course_status_answer(q: str, role: str, student_id: str | None,
              if module else "From the record — how each course stands:"]
     card: list[str] = []
     out_rows: list[dict] = []
+    from . import watchers as watchers_service
     for r in rows:
         total = r["students"] or 0
         fr = r["fail_rate"] or 0
         th = r["threshold"] if r["threshold"] is not None else 0.2
+        # beta.46: a course under a teacher's pass-mark rule is
+        # judged by her mark — the count and the state word both.
+        eff = watchers_service.effective_below(r["id"])
+        if eff is not None and total:
+            fr = eff / total
         if fr > th:
             state = "Needs attention"
         elif round(fr * 100) >= round(th * 100) * 0.85:
             state = "Being watched"
         else:
             state = "Keeping up"
-        below = round(fr * total) if total else 0
+        below = eff if eff is not None else (round(fr * total) if total else 0)
         if total:
             line = (f"{r['id']} ({r['name']}) — "
                     f"{count_words(below)} of {count_words(total)} "
@@ -1261,7 +1272,13 @@ def _staff_pack() -> tuple[str, list[str]]:
         sections.append(("open tasks", "OPEN TASKS:\n" + "\n".join(lines)))
 
     if mod_rows:
-        lines = [f"- {m['id']} ({m['name']}): {round((m['fail_rate'] or 0) * 100)} out of 100 students failing, help line is {round((m['threshold'] or 0) * 100)} out of 100, {m['students']} students enrolled."
+        from . import watchers as _watchers
+
+        def _ground_rate(m):
+            e = _watchers.effective_below(m['id'])
+            return (e / m['students']) if (e is not None and m['students']) \
+                else (m['fail_rate'] or 0)
+        lines = [f"- {m['id']} ({m['name']}): {round(_ground_rate(m) * 100)} out of 100 students failing, help line is {round((m['threshold'] or 0) * 100)} out of 100, {m['students']} students enrolled."
                  for m in mod_rows]
         sections.append(("courses", "COURSES:\n" + "\n".join(lines)))
 
@@ -1344,11 +1361,15 @@ def _student_pack(sid: str) -> tuple[str, list[str]] | None:
         sections.append(("your tricky questions", "QUESTIONS YOU FOUND HARD (from your own practice results):\n" + "\n".join(lines)))
 
     if my_modules:
+        from . import watchers as _watchers2
         lines = []
         for code in my_modules:
             m = mod_rows.get(code)
             if m:
-                lines.append(f"- {code} ({m['name']}): across the whole class, {round((m['fail_rate'] or 0) * 100)} out of 100 students are failing it.")
+                _e = _watchers2.effective_below(code)
+                _r = (_e / m['students']) if (_e is not None and m['students']) \
+                    else (m['fail_rate'] or 0)
+                lines.append(f"- {code} ({m['name']}): across the whole class, {round(_r * 100)} out of 100 students are failing it.")
         if lines:
             sections.append(("your courses", "YOUR COURSES:\n" + "\n".join(lines)))
 

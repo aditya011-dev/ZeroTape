@@ -353,17 +353,24 @@ def status_payload(role: str, student_id: str | None,
     else:
         lines.append("Nothing needs you right now.")
     try:
+        from . import watchers as _watchers
         with db.conn() as c:
-            m = c.execute("SELECT id, fail_rate, threshold, students "
-                          "FROM modules ORDER BY fail_rate DESC "
-                          "LIMIT 1").fetchone()
-        if m and (m["fail_rate"] or 0) > (m["threshold"] or 0):
+            rows = c.execute("SELECT id, fail_rate, threshold, students "
+                             "FROM modules").fetchall()
+
+        def _eff_rate(r):
+            e = _watchers.effective_below(r["id"])
+            return (e / r["students"]) if (e is not None and r["students"]) \
+                else (r["fail_rate"] or 0)
+        m = max(rows, key=_eff_rate, default=None)
+        if m and _eff_rate(m) > (m["threshold"] or 0):
             # The real count in words (beta.43.1 — the beta.37 law
             # swept to this remainder): a fail rate is not a count
             # of students out of 100.
             total = m["students"] or 0
             if total:
-                below = round((m["fail_rate"] or 0) * total)
+                _e = _watchers.effective_below(m["id"])
+                below = _e if _e is not None else round((m["fail_rate"] or 0) * total)
                 lines.append(f"The one to watch is {m['id']} — "
                              f"{count_words(below)} of "
                              f"{count_words(total)} students are "

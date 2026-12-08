@@ -238,6 +238,9 @@ CREATE TABLE IF NOT EXISTS d2l_marks(id TEXT PRIMARY KEY,
 CREATE TABLE IF NOT EXISTS checking_jobs(id TEXT PRIMARY KEY, created_by TEXT,
   title TEXT, module TEXT, answer_key TEXT, criteria TEXT,
   status TEXT, created_at TEXT, summary TEXT);
+CREATE TABLE IF NOT EXISTS teacher_rules(id TEXT PRIMARY KEY, teacher_id TEXT,
+  teacher_name TEXT, text TEXT, modules TEXT, mapped TEXT, status TEXT,
+  check_note TEXT, created_at TEXT, decided_at TEXT);
 CREATE TABLE IF NOT EXISTS checking_reports(id TEXT PRIMARY KEY, job_id TEXT,
   student_alias TEXT, student_id TEXT, kind TEXT, filename TEXT,
   read_status TEXT, read_note TEXT, extracted_text TEXT, report TEXT,
@@ -361,7 +364,7 @@ def reset_db():
                   "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs","brain_shadow",
                   "watcher_settings","watcher_log","users","role_keys","role_claims","contact_prefs",
                   "d2l_tokens","d2l_links","d2l_deadline_links","d2l_submissions","d2l_marks",
-                  "checking_jobs","checking_reports"]:
+                  "checking_jobs","checking_reports","teacher_rules"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a
