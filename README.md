@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **519 pytest tests, all passing · 170 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.48** — the official frontend lives in `frontend/`:
+- **603 pytest tests, all passing · 170 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.49** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -193,6 +193,56 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.49 (2026-12-09) — the record-answering sweep: every
+  question family cross-verified, the failure classes fixed.**
+  The owner's live test put two questions to the Teacher seat on
+  the demo class and both were deflected although the record
+  holds the data: "how many are failing in my subject , whats
+  the percentage and actual number" was answered with decision
+  counts ("Decisions so far: ."), and "who is scoring maximum
+  right now" fell into general knowledge. His standing
+  instruction the same morning: the examples are symptoms, not
+  the scope — cross-verify every aspect. So this version is a
+  sweep of the whole record-answering surface: every family
+  (failing counts, top scorer, falling behind, course status,
+  per-student standing, meetings and their status, deadlines and
+  clashes, decision counts, workload, rules in force, jobs,
+  checking results, agents, cost, the audit chain) tried with
+  multiple human paraphrases — casual wording, typos, word-order
+  changes, "my subject / my class" phrasings — for every seat,
+  on both /centre and /ask, and the failures fixed at the class
+  level. New deterministic owners: the FAILING-COUNT family
+  (per subject in the asker's world; the count in words — "seven
+  of thirty students"; the share stated as a share when asked —
+  "23% of the class, about one in four", never a rate dressed as
+  a count; the pass line is her live teacher rule where one
+  exists), the TOP-SCORER family (per subject, ties named
+  together; a student hears only her own best), STUDENT STANDING
+  (own marks per course; a classmate's marks are refused with
+  the privacy line; staff see a named student's marks inside
+  their own world only), RULES IN FORCE (the pass mark per
+  course with its source, her live rules word for word), JOBS
+  (her own jobs as Needs you / Waiting / Done) and CHECKING
+  RESULTS (a student's confirmed marks only). Class fixes
+  behind them: course NAMES resolve ("physics", "python",
+  "maths") and a rankings question about a named course is
+  answered from that course, not the overall aggregate; the
+  decision-count branch owns only decision-world questions and
+  an empty count is a plain sentence; the planner and clash
+  answers are scoped to the asker's world (a teacher no longer
+  reads the whole department's deadlines); the at-risk and
+  collision answers give a student only her own row; authority
+  questions ("who can change a deadline") and meeting-status
+  questions ("did the mentor agree…") are no longer stolen by
+  the Centre's order matchers; a teacher's 75% rule moves the
+  failing count, the rankings line and the rules answer
+  together. The sweep is permanent: 84 tests in
+  `tests/test_beta49.py`, including the owner's two questions
+  verbatim on both routes and a net that fails if a student
+  answer ever names a classmate. Found on the way: the Brain
+  Lab report-card test read its world from whatever database
+  the previous test file left behind — it now pins its own
+  world through its fixture. 603 pytest green in both trees.
 - **beta.48 (2026-12-09) — checking without an answer key, and a
   correction memory.** The owner's order, over a screenshot of the
   beta.44 form: "NO answer keys — then what will be the use case

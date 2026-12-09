@@ -1086,3 +1086,79 @@ ZeroTape remembers it and applies for further checking."
   in `.shotwork/beta48/`. Live checking runs on the owner's Mac
   with his keys; on this machine the flow is proven against the
   in-repo test double, as everywhere in the suite.
+
+### 35. The record-answering sweep — every family cross-verified (v2.0.0-beta.49, 2026-12-09)
+
+The owner's live test (Teacher seat, demo class) deflected two
+questions the record could answer — a failing-count question
+answered with decision counts ("Decisions so far: ."), and a
+top-scorer question sent to general knowledge. Under his
+standing instruction (examples are symptoms, not scope), the
+whole record-answering surface was swept: every family ×
+multiple paraphrases (casual, typos, word order, seat-relative
+"my subject / my class") × every seat × both /centre and
+/ask, against the demo class, and the failure classes fixed
+at the class level in `services/ask.py` and `services/centre.py`:
+
+- **New deterministic families.** `failing_count` — per subject
+  in the asker's beta.45 world: the count in words ("seven of
+  thirty students"), names only when asked, the share stated
+  as a share when a percentage is asked ("23% of the class,
+  about one in four" — a share is never dressed as a count),
+  the pass line read from her live teacher rule where one
+  exists (`teacher_rules.pass_mark_for`), else the built-in
+  50; a named outside course earns the not-your-course answer;
+  a student hears only her own standing. `top_scorer` — the
+  narrow superlative family ("scoring maximum", "top scorer",
+  "highest score in my…"): per subject, ties named together
+  (SCM's top is a four-way tie at 19 of 20), a student hears
+  only her own best. `standing` — first-person marks ("how am
+  I doing", "my score in python") and named-student shapes for
+  staff, world-filtered; a student asking for a classmate gets
+  the privacy line plus her own standing. `rules_in_force` —
+  the pass mark per course with its source (her rule cited /
+  the built-in line) and her live rules word for word.
+  `jobs` — her own jobs grouped Needs you / Waiting / Done
+  from the spine. `checking_results` — a student's confirmed
+  checking marks only.
+- **Course names resolve.** `_named_module` now matches a
+  course by the words of its name (longest token first,
+  singulars included, a stoplist for generic words), after the
+  code and id matches — "physics", "python", "maths (dca)"
+  all land; and the rankings answer scopes by it, so "topper
+  in SCM" is answered from SCM, not the overall aggregate.
+- **Precedence and theft fixes.** The decision-count branch
+  claims a "how many" question only when it names the
+  decision world or uses a decision status word without
+  naming another world, and an empty count is the plain
+  sentence "No decisions have been recorded yet." The agent
+  branch yields to any record signal ("list the students
+  failing…" is no longer "The Student agent has suggested 0
+  decision(s)"). The planner signal never claims an
+  authority-shaped question ("who can change my deadline?").
+  In the Centre, the deadline-move and extension matchers step
+  aside for questions about people, and the meeting-request
+  flow steps aside for meeting-status questions ("did the
+  mentor agree to the meeting" reaches meet_status on both
+  routes).
+- **Scope leaks closed.** The planner and same-day-clash
+  answers are built from the asker's world (the SCM teacher
+  saw all 240 department deadlines with names; she now sees
+  her 60); the at-risk answer gives a student only her own
+  row; the deadline-collision answer likewise.
+- **One pass line everywhere.** The rankings failing list is
+  judged by the named course's pass line (her rule where
+  live), labelled as such — so a teacher's 75% rule moves
+  the failing count, the rankings line, the watchers (beta.46)
+  and the rules answer together, pinned in the battery.
+- **The battery is permanent.** `tests/test_beta49.py` (84
+  tests): the paraphrase battery as data (66 cases × both
+  routes), the owner's two questions verbatim, the precedence
+  traps, the teacher-rule coherence pin, arranged-job and
+  confirmed-checking pins, and a privacy net that fails if any
+  student answer names a classmate. Every battery answer is
+  also asserted fragment-free (no ": .", no dangling colon)
+  and record-sourced. Found on the way: the Brain Lab
+  report-card test inherited its world from the previous test
+  file's leftover database — it now pins its own world
+  through its fixture. 603 pytest green in both trees.

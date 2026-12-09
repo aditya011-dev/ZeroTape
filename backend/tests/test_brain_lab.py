@@ -131,7 +131,13 @@ def test_training_is_deterministic_per_seed():
     assert a1 == a2
 
 
-def test_report_card_policy_at_least_baseline_on_resolved():
+def test_report_card_policy_at_least_baseline_on_resolved(client):
+    # The card's world profile is read from the live record
+    # (university_profile), so this test must pin its own world
+    # through the fixture — beta.49's demo-class tests showed it
+    # silently inherited whatever database the previous test file
+    # left behind, and the shipped policy is trained for the
+    # seeded university, not the demo class.
     policy = brain_evaluate.load_policy()
     card = brain_evaluate.report_card(policy, episodes=150,
                                       seed=brain_evaluate.EVAL_SEED)

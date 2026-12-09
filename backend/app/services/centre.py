@@ -591,8 +591,21 @@ def _m_ask_person(seg, low, role):
                       "topic": _topic_from(seg, seg[m.end():])}}
 
 
+def _question_about_people(low: str) -> bool:
+    """A question about WHO may do a thing is for the authority
+    answer, never an order (beta.49): "who can change a deadline"
+    was read as a deadline move missing its date and answered
+    "To when?", and "can the assistant change deadlines" the same.
+    Governed matchers for deadline and extension work defer to it."""
+    return bool(re.search(r"\bwho\b", low)
+                or re.search(r"\bcan the (dean's assistant|dean|"
+                             r"assistant|mentor|teacher|student)\b", low))
+
+
 def _m_deadline(seg, low, role):
     if "deadline" not in low:
+        return None
+    if _question_about_people(low):
         return None
     new_date, shift = _date_slot(seg)
     if re.search(r"\b(set|add|create|new)\b.{0,18}\bdeadline\b", low) and \
@@ -612,6 +625,8 @@ def _m_deadline(seg, low, role):
 
 
 def _m_extension(seg, low, role):
+    if _question_about_people(low):
+        return None
     days = _days(low)
     if re.search(r"\b(more time|extra time|extension)\b", low) or \
             (days and re.search(r"\b(more days|extra days)\b", low)) or \
@@ -2520,6 +2535,15 @@ def _meeting_request(seg: str, role: str) -> dict | None:
     if "deadline" in low:
         return None
     if re.search(r"\bwhen (is|was|does)\b", low):
+        return None
+    # A question about a meeting's STATE is not a request to make
+    # one (beta.49): "did the mentor agree to the meeting" was
+    # read as a fresh meeting request and answered with a course
+    # hunt. The meet-status intent owns these.
+    if re.search(r"\b(approved|agreed|accepted|declined|decided|"
+                 r"replied|responded|booked)\b", low) \
+            or re.search(r"\bdid\b[^.?!]*\b(agree|approve|accept|"
+                         r"decline|reply|respond|say)\b", low):
         return None
     if re.search(r"\b(draft|write|compose|prepare|summarise|summarize|"
                  r"summary|agenda|minutes)\b", low):

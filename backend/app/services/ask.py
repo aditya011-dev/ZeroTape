@@ -227,26 +227,48 @@ def _falling_behind_signal(q: str) -> bool:
         return True
     if re.search(r"\bany students?\b[^.?!]*\b(struggling|slipping|behind)\b", q):
         return True
+    if re.search(r"\b(list|names?|which students?)\b[^.?!]*\bfailing\b", q):
+        return True
     return False
+
+
+_NAME_STOP = {"code", "data", "studies", "science", "management",
+              "general", "basic", "advanced", "course", "class"}
 
 
 def _named_module(q: str) -> str | None:
     """The course a question names, if any: a code with digits
-    (CS201 — via _scope_words) or one of the record's own module
-    ids standing as a whole word. The demo class's codes are
-    letter-only (SCM, DCA, PY), which the digit-shaped _scope_words
-    cannot see; a question naming one still names a course."""
+    (CS201 — via _scope_words), one of the record's own module
+    ids standing as a whole word, or the course's own NAME as a
+    person would say it ("physics", "python", "maths"). The demo
+    class's codes are letter-only (SCM, DCA, PY), which the
+    digit-shaped _scope_words cannot see; a question naming one
+    still names a course — and a question naming the subject in
+    plain words ("how is physics doing") names it too (beta.49:
+    before this, name-shaped questions were answered for the
+    wrong scope or not at all)."""
     module, _year = _scope_words(q)
     if module:
         return module
     try:
         with db.conn() as c:
-            ids = [r["id"] for r in
-                   c.execute("SELECT id FROM modules").fetchall()]
+            rows = [dict(r) for r in
+                    c.execute("SELECT id, name FROM modules").fetchall()]
     except Exception:
         return None
-    for mid in ids:
-        if re.search(rf"\b{re.escape(mid)}\b", q, re.IGNORECASE):
+    for r in rows:
+        if re.search(rf"\b{re.escape(r['id'])}\b", q, re.IGNORECASE):
+            return r["id"]
+    tokens: list[tuple[str, str]] = []
+    for r in rows:
+        for w in re.findall(r"[A-Za-z]{4,}", (r["name"] or "").lower()):
+            if w in _NAME_STOP:
+                continue
+            tokens.append((w, r["id"]))
+            if w.endswith("s"):
+                tokens.append((w[:-1], r["id"]))
+    for w, mid in sorted(tokens, key=lambda t: -len(t[0])):
+        if re.search(rf"\b{re.escape(w)}\b", q):
             return mid
     return None
 
@@ -257,11 +279,112 @@ def _course_status_signal(q: str) -> bool:
     from general knowledge while the Courses page renders the true
     standing from the same record. A course word (or a named course
     code) plus a standing word owns it; "how is the department" and
-    the other status small-talk name no course and stay untouched."""
+    the other status small-talk name no course and stay untouched.
+    Beta.49: the seat-relative shapes count too — "status of my
+    subject" and "how are my classes doing" name the asker's own
+    courses as plainly as a code does."""
     standing = r"\b(doing|status|performing|progress|going|standing)\b"
-    if re.search(r"\bcourses?\b", q) and re.search(standing, q):
+    if re.search(r"\b(courses?|subjects?|classes)\b", q) \
+            and re.search(standing, q):
         return True
     return bool(_named_module(q) and re.search(standing, q))
+
+
+# ------------------------------------------------- the beta.49 families
+# The owner's live test (2026-12-09) found whole question families
+# with no deterministic owner, and his standing instruction turned
+# the two examples into a sweep of the whole surface: every family
+# below was found by running paraphrase batteries per seat, not by
+# guessing. The classes fixed, once, at the signal level: a count
+# word must never steal a marks question; a course may be named by
+# its name, its code, or the asker's own seat ("my subject"); a
+# student asking about marks hears about their own record only.
+
+_FAILING_COUNT_RES = (
+    r"how many\b[^.?!]*\bfail",
+    r"how many\b[^.?!]*\bbelow (the )?(pass mark|line)\b",
+    r"\bnumber of\b[^.?!]*\b(failing|failed|below)\b",
+    r"\bcount of\b[^.?!]*\bfail",
+    r"\bfail(ing|ed)? (count|number|percentage|percent|rate)\b",
+    r"\bpercentage\b[^.?!]*\bfail",
+    r"\bpercent\b[^.?!]*\bfail",
+    r"\bwhat (percentage|percent|share)\b[^.?!]*\b(fail|below|pass)\b",
+    r"\bhow many\b[^.?!]*\bnot pass",
+)
+
+
+def _failing_count_signal(q: str) -> bool:
+    """A COUNT of the students under the pass mark (beta.49) —
+    "how many are failing in my subject, what's the percentage and
+    actual number" was grabbed by the decision-count branch and
+    answered "Decisions so far: ." — a counting word must never
+    steal a marks question."""
+    return any(re.search(p, q) for p in _FAILING_COUNT_RES)
+
+
+_TOP_SCORER_RES = (
+    r"scoring (the )?(maximum|most|highest|best)",
+    r"scored the (most|highest|maximum)",
+    r"\btop ?scorer\b",
+    r"\bhighest scorer\b",
+    r"\bmaximum (marks|score)\b",
+    r"\bhighest score in my\b",
+    r"\bbest (marks|score) in my\b",
+    r"\bwho (is|has) the top score\b",
+)
+
+
+def _top_scorer_signal(q: str) -> bool:
+    """Who is scoring the most (beta.49) — "who is scoring maximum
+    right now" fell to general knowledge although the record holds
+    the marks. Only the falling-through family is claimed here;
+    the older rankings phrasings ("topper", "best performer") keep
+    their own intent, now scoped by the named course."""
+    if re.search(r"\bagents?\b", q):
+        return False
+    return any(re.search(p, q) for p in _TOP_SCORER_RES)
+
+
+def _jobs_signal(q: str) -> bool:
+    """The asker's own jobs on the spine (beta.49) — "my jobs" had
+    no owner at all and fell to open conversation."""
+    return bool(re.search(r"\bjobs?\b", q)
+                and re.search(r"\b(my|waiting|what|show|list|status|open|done)\b", q))
+
+
+def _rules_signal(q: str) -> bool:
+    """The rules in force, and above all the pass mark (beta.49) —
+    "what is the pass mark in SCM" is a record fact (the teacher's
+    live rule, else the built-in line) that nothing owned."""
+    if "pass mark" in q or "passing mark" in q or "pass marks" in q:
+        return True
+    return bool(re.search(r"\brules?\b", q)
+                and re.search(r"\b(apply|applies|in force|force|what|which|list|show|my)\b", q))
+
+
+def _checking_signal(q: str) -> bool:
+    """A student's own checking results (beta.49) — "did my work
+    get checked" fell to general knowledge; the record holds the
+    confirmed results (suggestions are never the student's)."""
+    return bool(re.search(r"\bcheck", q)
+                and re.search(r"\b(my|result|results|marks?|work|answers?|sheet)\b", q))
+
+
+_STANDING_RES = (
+    r"\bhow am i doing\b", r"\bhow are my (marks|scores)\b",
+    r"\bmy (marks|scores?|standing|results)\b",
+    r"\bam i (failing|passing|behind|doing okay|doing ok)\b",
+    r"\bwhere do i stand\b",
+    r"\bwhat did\b[^.?!]*\b(score|marks?|get|got|grade)\b",
+    r"['’]s (marks?|score|results?|grade)\b",
+)
+
+
+def _standing_signal(q: str) -> bool:
+    """A student's own standing (beta.49) — "how am I doing",
+    "what are my marks", "am I failing" all fell through, though
+    the record holds the student's own marked work."""
+    return any(re.search(p, q) for p in _STANDING_RES)
 
 
 # A question that asks to SEE the meetings is a listing question for
@@ -300,12 +423,17 @@ def _meetings_signal(q: str) -> bool:
 
 def record_signals(q: str) -> str | None:
     """Which of the deterministic record intents owns this
-    question — "rankings", "date_clashes", "falling_behind",
-    "course_status", "meetings" or "planner" — or None.
-    The Centre uses the same test to claim a statement-shaped record
-    question ("any serious dates clashing") for the record before
-    the conversation path can see it."""
+    question — or None. The Centre uses the same test to claim a
+    statement-shaped record question ("any serious dates
+    clashing") for the record before the conversation path can
+    see it. Order is precedence: the beta.49 families claim their
+    falling-through phrasings ahead of the older intents whose
+    keywords overlap them ("highest scorer" contains the rankings
+    keyword "highest score"; a failing COUNT must land before any
+    generic counting branch can see the question)."""
     q = (q or "").lower()
+    if _top_scorer_signal(q):
+        return "top_scorer"
     if _ranking_signal(q):
         return "rankings"
     if re.search(r"\bclash", q) or re.search(r"\bconflict", q) or (
@@ -314,17 +442,41 @@ def record_signals(q: str) -> str | None:
         return "date_clashes"
     if _falling_behind_signal(q):
         return "falling_behind"
+    if _failing_count_signal(q):
+        return "failing_count"
     if _course_status_signal(q):
         return "course_status"
     if _meetings_signal(q):
         return "meetings"
-    if (re.search(r"\bplanner\b", q) or re.search(r"\bupcoming\b", q)
+    # An authority question ("who can change my deadline?", "can the
+    # teacher extend it?") is never a planner question even though
+    # it names a deadline — who_does_what owns it. (beta.49 sweep:
+    # the widened planner words stole it; pinned by test_truth_fix.)
+    _authority_q = re.search(
+        r"^\s*(who can|who is allowed|who may|"
+        r"can (the|a|an|i|we|you|he|she|they)\b)", q)
+    if not _authority_q and (
+            re.search(r"\bplanner\b", q) or re.search(r"\bupcoming\b", q)
             or "coming up" in q or re.search(r"\btimetable\b", q)
             or ("planned" in q and "what" in q)
             or (re.search(r"\bschedule[ds]?\b", q)
                 and "intervention" not in q
-                and any(w in q for w in ("what", "show", "exam", "class", "when")))):
+                and any(w in q for w in ("what", "show", "exam", "class", "when")))
+            or (re.search(r"\bdeadlines?\b", q)
+                and any(w in q for w in
+                        ("what", "when", "next", "show", "list", "this week")))
+            or (re.search(r"\bdue\b", q)
+                and any(w in q for w in
+                        ("what", "when", "next", "anything", "something")))):
         return "planner"
+    if _jobs_signal(q):
+        return "jobs"
+    if _rules_signal(q):
+        return "rules_in_force"
+    if _checking_signal(q):
+        return "checking_results"
+    if _standing_signal(q):
+        return "standing"
     return None
 
 
@@ -408,6 +560,29 @@ def _scope_words(q: str) -> tuple[str | None, str | None]:
     return module, (ym.group(1) if ym else None)
 
 
+def _fraction_words(below: int, total: int) -> str:
+    """A simple fraction for a share, when one sits close —
+    "about one in four" for seven of thirty — or nothing. A share
+    is stated as a share, never dressed as a count (beta.49)."""
+    if not total or not below:
+        return ""
+    for d in range(2, 13):
+        n = round(below * d / total)
+        if n >= 1 and abs(below / total - n / d) <= 0.035:
+            return f"about {count_words(n)} in {count_words(d)}"
+    return ""
+
+
+def _share_words(below: int, total: int) -> str:
+    """The share itself: "23% of the class" — plus the simple
+    fraction when one sits close."""
+    if not total:
+        return ""
+    out = f"{round(100 * below / total)}% of the class"
+    frac = _fraction_words(below, total)
+    return f"{out}, {frac}" if frac else out
+
+
 def _mark_line(a: dict, name: str | None = None) -> str:
     """One ranked student as a plain line for the answer card:
     'Student C — 2 of 3 right (67%)'. The card shows these lines —
@@ -417,7 +592,13 @@ def _mark_line(a: dict, name: str | None = None) -> str:
 
 
 def _rankings_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
-    module, year = _scope_words(q)
+    # beta.49: the scope is read the way a person names it — a
+    # code, a letter-only course id, or the course's own name
+    # (_named_module). Before this, "who is the topper in SCM" was
+    # answered from the overall aggregate because _scope_words
+    # only sees codes with digits.
+    module = _named_module(q)
+    _code, year = _scope_words(q)
     scope = (f" in {module}" if module else
              f" in the {year} batch" if year else " overall")
     if role == "student":
@@ -448,10 +629,19 @@ def _rankings_answer(q: str, role: str, student_id: str | None, base: dict) -> d
              f"({attempts} marked answers from {n_students} students{scope})."]
     card: list[str] = []
     if worst:
-        failing = [a for a in rows if a["pct"] < 50]
+        # The failing line is the named course's own pass line —
+        # her teacher's rule where one is live, else the built-in
+        # 50 — the same line the falling-behind answer judges by.
+        line = (teacher_rules_service.pass_mark_for(module) or 50) \
+            if module else 50
+        failing = [a for a in rows if a["pct"] < line]
         failing.sort(key=lambda a: (a["pct"], a["alias"]))
         if failing:
-            lines.append("Failing on the marked work (fewer than half right): "
+            label = ("Failing on the marked work (fewer than half right): "
+                     if not module else
+                     f"Failing on the marked work in {module} (under the "
+                     f"pass mark of {line:g}%): ")
+            lines.append(label
                          + "; ".join(f"{a['alias']} — {a['correct']} of {a['attempts']} "
                                      f"right ({a['pct']}%)" for a in failing[:6]) + ".")
             card = [_mark_line(a) for a in failing[:6]]
@@ -560,10 +750,26 @@ def _clash_group_line(g: dict) -> str:
             f"{listing}{more}.")
 
 
+def _world_filter(role: str, student_id: str | None,
+                  rows: list[dict]) -> list[dict]:
+    """The beta.45 visibility law, applied to deadline-shaped
+    answers (beta.49): a scoped seat's planner and clash answers
+    are built from its own world's courses only — before this, a
+    teacher asking what was coming up was read the whole
+    department's deadlines, other teachers' courses and their
+    students' names included."""
+    if role == "student":
+        return rows
+    world = _seat_world(role, student_id)
+    if world is None:
+        return rows
+    return [d for d in rows if d["module"] in world]
+
+
 def _clashes_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
     mine = _resolve_student_id(student_id) if role == "student" else None
     _module, year = _scope_words(q)
-    future = _future_deadlines(mine, year)
+    future = _world_filter(role, student_id, _future_deadlines(mine, year))
     pairs: list[dict] = []
     by_student: dict[str, list[dict]] = {}
     for d in future:
@@ -638,7 +844,7 @@ def _clashes_answer(q: str, role: str, student_id: str | None, base: dict) -> di
 def _planner_answer(q: str, role: str, student_id: str | None, base: dict) -> dict:
     mine = _resolve_student_id(student_id) if role == "student" else None
     _module, year = _scope_words(q)
-    future = _future_deadlines(mine, year)
+    future = _world_filter(role, student_id, _future_deadlines(mine, year))
     if not future:
         who = "your" if role == "student" else "the"
         return {**base, "intent": "planner",
@@ -845,6 +1051,447 @@ def _course_status_answer(q: str, role: str, student_id: str | None,
             "summary": "\n".join(lines)}
 
 
+def _failing_count_answer(q: str, role: str, student_id: str | None,
+                          base: dict) -> dict:
+    """How many are under the pass mark — the count itself
+    (beta.49), scoped by the seat's world exactly as the
+    falling-behind answer is: the real count in words, the names
+    only when asked for, and the share stated as a share when a
+    percentage is asked for — never a rate dressed as a count.
+    The pass line is the course teacher's live rule where one
+    exists (beta.46), else the built-in line. A student seat hears
+    their own standing only."""
+    module = _named_module(q)
+    with db.conn() as c:
+        mods = [dict(r) for r in c.execute(
+            "SELECT id, name FROM modules ORDER BY id").fetchall()]
+    world = _seat_world(role, student_id)
+    if module and world is not None and module not in world:
+        return _not_your_course(module, world, base, "failing_count")
+    if module:
+        mods = [m for m in mods if m["id"] == module]
+    elif world is not None:
+        mods = [m for m in mods if m["id"] in world]
+    if role == "student":
+        sid = _resolve_student_id(student_id)
+        mine = []
+        for m in mods:
+            line = teacher_rules_service.pass_mark_for(m["id"]) or 50
+            for a in _marks(m["id"]):
+                if a["student_id"] == sid:
+                    mine.append((m, a, line))
+        if not mine:
+            return {**base, "intent": "failing_count",
+                    "results": {"courses": [], "lines": []},
+                    "summary": "The record holds no marked work of yours "
+                               "yet, so there is no failing count for "
+                               "you — when a question of yours is "
+                               "marked, it lands here. ZeroTape does not "
+                               "share the class's counts or other "
+                               "students' marks with students — your "
+                               "record is yours."}
+        parts = []
+        for m, a, line in mine:
+            standing = ("under the pass mark" if a["pct"] < line
+                        else "over the pass mark")
+            parts.append(f"{m['id']} — {a['correct']} of {a['attempts']} "
+                         f"right ({a['pct']}%), {standing}")
+        return {**base, "intent": "failing_count",
+                "results": {"courses": [
+                    {"module": m["id"], "name": m["name"]} for m, _a, _l in mine],
+                    "lines": [f"{m['id']} — {_mark_line(a, 'You')}"
+                              for m, a, _l in mine]},
+                "summary": "Your own standing, from the record: "
+                           + "; ".join(parts)
+                           + ". ZeroTape does not share the class's "
+                             "failing count or other students' marks "
+                             "with students — your record is yours."}
+    wants_pct = bool(re.search(r"percent|percentage|share|rate", q))
+    wants_names = bool(re.search(r"\bwho\b|\bnames?\b|\bwhich students\b", q))
+    per = []
+    for m in mods:
+        rows = _marks(m["id"])
+        line = teacher_rules_service.pass_mark_for(m["id"]) or 50
+        below = sorted((a for a in rows if a["pct"] < line),
+                       key=lambda a: (a["pct"], a["alias"]))
+        per.append({"module": m["id"], "name": m["name"],
+                    "below": len(below), "total": len(rows),
+                    "students": below, "pass_mark": line})
+    if not per or all(p["total"] == 0 for p in per):
+        return {**base, "intent": "failing_count",
+                "results": {"courses": [], "lines": []},
+                "summary": "The record holds no marked work yet, so "
+                           "there is no failing count to give — when "
+                           "questions are marked, the marks land in "
+                           "the record and the count is worked out "
+                           "from them."}
+    lines = ["Worked out from the record — how many are under the "
+             "pass mark:"]
+    card: list[str] = []
+    for p in per:
+        seg = (f"- {p['module']} ({p['name']}): "
+               f"{count_words(p['below'])} of {count_words(p['total'])} "
+               "students are under the pass mark")
+        if wants_pct and p["total"]:
+            seg += f" — {_share_words(p['below'], p['total'])}"
+        if wants_names and p["students"]:
+            names = ", ".join(a["alias"] for a in p["students"][:8])
+            more = (f", and {count_words(len(p['students']) - 8)} more"
+                    if len(p["students"]) > 8 else "")
+            seg += f" — {names}{more}"
+        lines.append(seg + ".")
+        card.append(f"{p['module']} — {count_words(p['below'])} of "
+                    f"{count_words(p['total'])} under the pass mark")
+    return {**base, "intent": "failing_count",
+            "results": {"courses": [
+                {"module": p["module"], "name": p["name"],
+                 "below": p["below"], "total": p["total"],
+                 "pass_mark": p["pass_mark"]} for p in per],
+                "lines": card},
+            "summary": "\n".join(lines)}
+
+
+def _name_join(names: list[str]) -> str:
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]}"
+    return ", ".join(names[:-1]) + f" and {names[-1]}"
+
+
+def _top_scorer_answer(q: str, role: str, student_id: str | None,
+                       base: dict) -> dict:
+    """Who is scoring the most (beta.49) — the highest current
+    score in the asker's world, per subject, ties named together
+    (the demo record has four students tied at the top of SCM —
+    picking one would be inventing a winner). A student seat
+    hears their own best only."""
+    module = _named_module(q)
+    with db.conn() as c:
+        mods = [dict(r) for r in c.execute(
+            "SELECT id, name FROM modules ORDER BY id").fetchall()]
+    world = _seat_world(role, student_id)
+    if module and world is not None and module not in world:
+        return _not_your_course(module, world, base, "top_scorer")
+    if module:
+        mods = [m for m in mods if m["id"] == module]
+    elif world is not None:
+        mods = [m for m in mods if m["id"] in world]
+    if role == "student":
+        sid = _resolve_student_id(student_id)
+        best = None
+        for m in mods:
+            for a in _marks(m["id"]):
+                if a["student_id"] == sid and (
+                        best is None or a["pct"] > best[1]["pct"]):
+                    best = (m, a)
+        if best is None:
+            return {**base, "intent": "top_scorer",
+                    "results": {"courses": [], "lines": []},
+                    "summary": "The record holds no marked work of yours "
+                               "yet — when a question of yours is "
+                               "marked, your scores land here. ZeroTape "
+                               "does not rank students for other "
+                               "students — your record is yours."}
+        m, a = best
+        return {**base, "intent": "top_scorer",
+                "results": {"courses": [
+                    {"module": m["id"], "name": m["name"]}],
+                    "lines": [f"{m['id']} — {_mark_line(a, 'You')}"]},
+                "summary": f"Your own best, from the record: in "
+                           f"{m['id']} you have {a['correct']} of "
+                           f"{a['attempts']} right ({a['pct']}%) — your "
+                           "highest score so far. ZeroTape does not "
+                           "rank students for other students — your "
+                           "record is yours."}
+    per = []
+    for m in mods:
+        rows = _marks(m["id"])
+        if not rows:
+            continue
+        ranked = sorted(rows, key=lambda a: (-a["pct"], -a["correct"],
+                                             a["alias"]))
+        top = ranked[0]
+        tied = [a for a in ranked
+                if a["pct"] == top["pct"] and a["correct"] == top["correct"]]
+        per.append({"module": m["id"], "name": m["name"], "top": tied})
+    if not per:
+        return {**base, "intent": "top_scorer",
+                "results": {"courses": [], "lines": []},
+                "summary": "The record holds no marked work yet, so "
+                           "nobody can be named — when questions are "
+                           "marked, the marks land in the record and "
+                           "the top score is worked out from them."}
+    lines = ["Worked out from the record — who is scoring the most:"]
+    card: list[str] = []
+    for p in per:
+        t = p["top"][0]
+        names = _name_join([a["alias"] for a in p["top"]])
+        if len(p["top"]) == 1:
+            seg = (f"- {p['module']} ({p['name']}): {names} is scoring "
+                   f"the most — {t['correct']} of {t['attempts']} right "
+                   f"({t['pct']}%).")
+        else:
+            seg = (f"- {p['module']} ({p['name']}): {names} are tied at "
+                   f"the top — {t['correct']} of {t['attempts']} right "
+                   f"({t['pct']}%) each.")
+        lines.append(seg)
+        card.append(f"{p['module']} — {_mark_line(t, names)}")
+    return {**base, "intent": "top_scorer",
+            "results": {"courses": [
+                {"module": p["module"], "name": p["name"],
+                 "top": [a["alias"] for a in p["top"]]} for p in per],
+                "lines": card},
+            "summary": "\n".join(lines)}
+
+
+def _rules_answer(q: str, role: str, student_id: str | None,
+                  base: dict) -> dict:
+    """The rules in force (beta.49) — the pass mark first: the
+    class teacher's live rule where one binds (her exact words),
+    else the built-in line; then her other live rules for the
+    course, word for word. Scoped by the seat's world."""
+    module = _named_module(q)
+    with db.conn() as c:
+        mods = [dict(r) for r in c.execute(
+            "SELECT id, name FROM modules ORDER BY id").fetchall()]
+    world = _seat_world(role, student_id)
+    if module and world is not None and module not in world:
+        return _not_your_course(module, world, base, "rules_in_force")
+    if module:
+        mods = [m for m in mods if m["id"] == module]
+    elif world is not None:
+        mods = [m for m in mods if m["id"] in world]
+    if not mods:
+        return {**base, "intent": "rules_in_force",
+                "results": {"courses": [], "lines": []},
+                "summary": "The record holds no courses yet, so no "
+                           "rules are in force anywhere."}
+    lines = ["From the record — the rules in force:"]
+    card: list[str] = []
+    out_rows = []
+    for m in mods:
+        pm = teacher_rules_service.pass_mark_for(m["id"])
+        texts = teacher_rules_service.live_texts_for_module(m["id"])
+        if pm is not None:
+            head = (f"- {m['id']} ({m['name']}): the pass mark is "
+                    f"{pm:g}%, set by the class teacher's rule.")
+        else:
+            head = (f"- {m['id']} ({m['name']}): the pass mark is the "
+                    "built-in 50% — no teacher rule sets one for this "
+                    "course.")
+        lines.append(head)
+        card.append(head[2:])
+        for t in texts:
+            lines.append(f"  The class teacher's rule, word for word: "
+                         f"“{t['text']}” (by {t['teacher_name']}).")
+        out_rows.append({"module": m["id"], "name": m["name"],
+                         "pass_mark": pm,
+                         "rules": [t["text"] for t in texts]})
+    lines.append("The full rule book, with who set each rule and "
+                 "when, is on the Rules page.")
+    return {**base, "intent": "rules_in_force",
+            "results": {"courses": out_rows, "lines": card},
+            "summary": "\n".join(lines)}
+
+
+_DONE_JOB_STATES = {"DONE", "BOOKED", "CLOSED", "DECLINED",
+                    "CANCELLED", "COMPLETED"}
+
+
+def _jobs_answer(q: str, role: str, student_id: str | None,
+                 base: dict) -> dict:
+    """The asker's own jobs (beta.49), grouped the way the Jobs
+    page groups them — Needs you / Waiting / Done — from the job
+    spine's own list, which already holds only the asker's jobs
+    (theirs as owner or as counterpart, never anyone else's)."""
+    from . import meets as meets_service
+    ident = meets_service.identity_for(role, student_id)
+    jobs = meets_service.jobs_for(ident)
+    if not jobs:
+        return {**base, "intent": "jobs",
+                "results": {"jobs": [], "lines": []},
+                "summary": "You have no jobs on the record yet — when "
+                           "you give ZeroTape a job, or one is given "
+                           "to you, it lands here and on your Jobs "
+                           "page, and your own ZeroTape owns it until "
+                           "it is done."}
+    needs, waiting, done = [], [], []
+    for j in jobs:
+        st = (j.get("status") or "").upper()
+        if st in _DONE_JOB_STATES:
+            done.append(j)
+        elif j.get("counterpart_key") == ident["key"]:
+            needs.append(j)
+        else:
+            waiting.append(j)
+
+    def _group(label: str, rows: list[dict]) -> str | None:
+        if not rows:
+            return None
+        titles = "; ".join((j.get("title") or "a job") for j in rows[:3])
+        more = (f", and {count_words(len(rows) - 3)} more"
+                if len(rows) > 3 else "")
+        return (f"{label}: {count_words(len(rows))} — {titles}{more}.")
+
+    parts = ["Your jobs, from the record:"]
+    for seg in (_group("Needs you", needs), _group("Waiting", waiting),
+                _group("Done", done)):
+        if seg:
+            parts.append(seg)
+    card = [f"{j.get('title') or 'A job'} — {(j.get('status') or '').lower()}"
+            for j in (needs + waiting + done)[:6]]
+    return {**base, "intent": "jobs",
+            "results": {"jobs": [
+                {"title": j.get("title"), "status": j.get("status"),
+                 "kind": j.get("kind")} for j in jobs],
+                "lines": card},
+            "summary": "\n".join(parts)}
+
+
+def _checking_answer(q: str, role: str, student_id: str | None,
+                     base: dict) -> dict | None:
+    """A student's own confirmed checking results (beta.49) —
+    the same list the Check work page shows the student: final
+    marks a teacher confirmed, never a suggestion. Other seats
+    are not claimed: their checking lives on the Check work page."""
+    if role != "student":
+        return None
+    from . import checking as checking_service
+    sid = _resolve_student_id(student_id)
+    rows = checking_service.results_for_student(sid)
+    if not rows:
+        return {**base, "intent": "checking_results",
+                "results": {"results": [], "lines": []},
+                "summary": "None of your work has a confirmed checking "
+                           "result yet — when a teacher checks your "
+                           "work and confirms the mark, it lands here. "
+                           "A suggestion is never shown to you; only "
+                           "the confirmed mark is."}
+    lines = ["Your confirmed checking results, from the record:"]
+    card: list[str] = []
+    for r in rows[:8]:
+        seg = (f"- {r['assessment']}"
+               + (f" ({r['module']})" if r.get("module") else "")
+               + f": final mark {r['final_mark']:g}.")
+        lines.append(seg)
+        card.append(seg[2:])
+    if len(rows) > 8:
+        lines.append(f"…and {count_words(len(rows) - 8)} more after those.")
+    return {**base, "intent": "checking_results",
+            "results": {"results": rows, "lines": card},
+            "summary": "\n".join(lines)}
+
+
+def _standing_answer(q: str, role: str, student_id: str | None,
+                     base: dict) -> dict:
+    """A student's own standing (beta.49) — their marked work,
+    course by course, over or under each course's pass line.
+    Another student's name in the question earns the privacy
+    line, never the record: one student's marks are never
+    another's to hear. Staff have no marked work of their own —
+    the answer says so and offers the closest real questions."""
+    module = _named_module(q)
+    world = _seat_world(role, student_id)
+    if module and world is not None and module not in world:
+        return _not_your_course(module, world, base, "standing")
+    with db.conn() as c:
+        students = [dict(r) for r in c.execute(
+            "SELECT id, alias FROM students").fetchall()]
+        all_mods = [dict(r) for r in c.execute(
+            "SELECT id, name FROM modules ORDER BY id").fetchall()]
+    named = None
+    if re.search(r"\b(score|marks?|result|got|grade)\b", q):
+        for s in students:
+            alias = s["alias"].lower()
+            first = alias.split()[0] if alias.split() else ""
+            if alias in q or (len(first) >= 4
+                              and re.search(rf"\b{re.escape(first)}\b", q)):
+                named = s
+                break
+    if role != "student":
+        if named is None:
+            return {**base, "intent": "standing",
+                    "results": {"courses": [], "lines": []},
+                    "summary": "Marks in the record belong to students — "
+                               "you have no marked work of your own. Ask "
+                               "me how a course is doing, or who is "
+                               "falling behind in it, and I will answer "
+                               "from the record."}
+        # A named student's marks, in the asker's own world only —
+        # her marks in another teacher's course are that teacher's
+        # record, exactly as everywhere else (beta.45).
+        mods = [m for m in all_mods
+                if (module and m["id"] == module)
+                or (not module and (world is None or m["id"] in world))]
+        rows = []
+        for m in mods:
+            line = teacher_rules_service.pass_mark_for(m["id"]) or 50
+            for a in _marks(m["id"]):
+                if a["student_id"] == named["id"]:
+                    standing = ("under the pass mark" if a["pct"] < line
+                                else "over the pass mark")
+                    rows.append(f"- {m['id']} ({m['name']}): "
+                                f"{a['correct']} of {a['attempts']} right "
+                                f"({a['pct']}%) — {standing}.")
+        if not rows:
+            return {**base, "intent": "standing",
+                    "results": {"courses": [], "lines": []},
+                    "summary": f"The record holds no marked work of "
+                               f"{named['alias']}'s in your courses yet."}
+        return {**base, "intent": "standing",
+                "results": {"courses": [], "lines": rows},
+                "summary": f"{named['alias']}'s marked work, from the "
+                           "record:\n" + "\n".join(rows)}
+    sid = _resolve_student_id(student_id)
+    mods = all_mods
+    me = next((s["alias"] for s in students if s["id"] == sid), None)
+    other = named["alias"] if named and named["id"] != sid else None
+    if module:
+        mods = [m for m in mods if m["id"] == module]
+    elif world is not None:
+        mods = [m for m in mods if m["id"] in world]
+    mine = []
+    for m in mods:
+        line = teacher_rules_service.pass_mark_for(m["id"]) or 50
+        for a in _marks(m["id"]):
+            if a["student_id"] == sid:
+                mine.append((m, a, line))
+    own_lines: list[str] = []
+    card: list[str] = []
+    for m, a, line in mine:
+        standing = ("under the pass mark" if a["pct"] < line
+                    else "over the pass mark")
+        own_lines.append(f"- {m['id']} ({m['name']}): {a['correct']} of "
+                         f"{a['attempts']} right ({a['pct']}%) — "
+                         f"{standing}.")
+        card.append(f"{m['id']} — {_mark_line(a, 'You')}")
+    if other:
+        head = (f"That is {other}'s record, not yours — ZeroTape "
+                "does not share one student's marks with another.")
+        if own_lines:
+            return {**base, "intent": "standing",
+                    "results": {"courses": [], "lines": card},
+                    "summary": head + " Your own standing, from the "
+                                       "record:\n" + "\n".join(own_lines)}
+        return {**base, "intent": "standing",
+                "results": {"courses": [], "lines": []},
+                "summary": head + " The record holds no marked work "
+                                   "of yours yet."}
+    if not mine:
+        return {**base, "intent": "standing",
+                "results": {"courses": [], "lines": []},
+                "summary": "The record holds no marked work of yours "
+                           "yet — when a question of yours is marked, "
+                           "your standing lands here."}
+    return {**base, "intent": "standing",
+            "results": {"courses": [
+                {"module": m["id"], "name": m["name"]} for m, _a, _l in mine],
+                "lines": card},
+            "summary": "Your own standing, from the record:\n"
+                       + "\n".join(own_lines)}
+
+
 def _meet_card_line(meet: dict) -> str:
     """One meet as a plain line for the answer card: the topic and
     where it stands — never the raw row."""
@@ -911,18 +1558,30 @@ def _record_intent_answer(q: str, role: str, student_id: str | None,
     deterministic router (fixed_answer) so /ask and the Centre share
     them, and never the conversation path."""
     sig = record_signals(q)
+    if sig == "top_scorer":
+        return _top_scorer_answer(q, role, student_id, base)
     if sig == "rankings":
         return _rankings_answer(q, role, student_id, base)
     if sig == "date_clashes":
         return _clashes_answer(q, role, student_id, base)
     if sig == "falling_behind":
         return _falling_behind_answer(q, role, student_id, base)
+    if sig == "failing_count":
+        return _failing_count_answer(q, role, student_id, base)
     if sig == "course_status":
         return _course_status_answer(q, role, student_id, base)
     if sig == "meetings":
         return _meetings_answer(q, role, student_id, base)
     if sig == "planner":
         return _planner_answer(q, role, student_id, base)
+    if sig == "jobs":
+        return _jobs_answer(q, role, student_id, base)
+    if sig == "rules_in_force":
+        return _rules_answer(q, role, student_id, base)
+    if sig == "checking_results":
+        return _checking_answer(q, role, student_id, base)
+    if sig == "standing":
+        return _standing_answer(q, role, student_id, base)
     return None
 
 
@@ -1026,7 +1685,8 @@ def _meet_status_answer(q: str, role: str, student_id: str | None,
                 r"teaching assistant|exam|case|proposal|decision|"
                 r"rule|directive|plan)\b|\b[a-z]{2,4}\s?\d{3,4}\b", q)):
         return None
-    if not any(w in q for w in _MEET_STATE_WORDS):
+    if not any(w in q for w in _MEET_STATE_WORDS) \
+            and not re.search(r"\bagree", q):
         return None
     # A request to make a meeting names the making, not the outcome.
     if re.search(r"\b(set up|schedule|arrange|organise|organize|book|"
@@ -1084,7 +1744,12 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
                             + ("We're fixing each one — its case on the Decisions page shows what happened and what happens next." if vetoed else "Nothing has been caught so far."))}
 
     agent_hit = next((a for a in AGENTS if a.lower() in q), None)
-    if agent_hit and ("contract" in q or "decision" in q or "propos" in q or "suggest" in q or "show" in q or "list" in q):
+    # beta.49: the agent branch yields to a record intent that owns
+    # the question — "list the students failing in my class" names
+    # the Student agent and the word "list", and was answered "The
+    # Student agent has suggested 0 decision(s)". A record signal
+    # owning the question is the stronger claim.
+    if agent_hit and record_signals(q) is None and ("contract" in q or "decision" in q or "propos" in q or "suggest" in q or "show" in q or "list" in q):
         mine = [{"contract_id": c["contract_id"], "action": c["action"], "status": c["status"]} for c in _contracts() if c["proposer"] == agent_hit]
         return {**base, "intent": "contracts_by_agent", "agent": agent_hit,
                 "results": {"contracts": mine},
@@ -1108,14 +1773,41 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
     if meet_ans is not None:
         return meet_ans
 
-    if "risk" in q:
+    if "risk" in q or ("workload" in q and re.search(
+            r"\b(who|which|what|how many|whose)\b", q)):
         rows = _at_risk()
+        if role == "student":
+            # A student hears about their own workload only — never
+            # the list of classmates at risk (beta.49).
+            sid = _resolve_student_id(student_id)
+            mine = [r for r in rows if r["student_id"] == sid]
+            if mine:
+                return {**base, "intent": "at_risk", "results": {"at_risk": mine},
+                        "summary": "You are on the at-risk list yourself, "
+                                   "going by the workload score — your own "
+                                   "record is the only one ZeroTape shares "
+                                   "with you."}
+            return {**base, "intent": "at_risk", "results": {"at_risk": []},
+                    "summary": "You are not on the at-risk list — going by "
+                               "the workload score, your own work is not "
+                               "piling up. ZeroTape does not share other "
+                               "students' standing with students."}
         names = ", ".join(r["alias"] for r in rows) or "none"
         return {**base, "intent": "at_risk", "results": {"at_risk": rows},
                 "summary": f"{len(rows)} student(s) look at risk of falling behind, going by the workload score: {names}. Students who asked not to be counted are left out."}
 
     if "collision" in q or "deadline" in q and "clash" in q or "piling" in q:
         rows = _collisions()
+        if role == "student":
+            sid = _resolve_student_id(student_id)
+            rows = [r for r in rows if r["student_id"] == sid]
+            return {**base, "intent": "collisions", "results": {"collisions": rows},
+                    "summary": ("Your deadlines are piling up (3 or more "
+                                "within 7 days) in the next 21 days — that "
+                                "is on your own record." if rows else
+                                "Your own deadlines are not piling up in "
+                                "the next 21 days — nothing on your record "
+                                "has 3 or more deadlines within 7 days.")}
         return {**base, "intent": "collisions", "results": {"collisions": rows},
                 "summary": f"{len(rows)} student(s) have deadlines piling up (3 or more within 7 days) in the next 21 days."}
 
@@ -1126,27 +1818,47 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
                 "summary": "Agents ranked by how many of their suggestions were approved: "
                            + ", ".join(f"{a['agent']} ({a['pct_committed']}%)" if a["pct_committed"] is not None else f"{a['agent']} (no suggestions yet)" for a in ranked) + "."}
 
-    if "cost" in q or "spend" in q or "token" in q:
+    if "cost" in q or "spend" in q or "spent" in q or "token" in q:
         t = trust_service.agent_trust()
         per = {a["agent"]: a["total_cost_usd"] for a in t["agents"]}
         return {**base, "intent": "cost_so_far", "results": {"per_agent_usd": per, "global": t["global"]},
                 "summary": f"Total AI cost so far is ${t['global']['total_cost_usd']} (worked out from how much the AI was used; the built-in rules and free plans cost $0) across {t['global']['total_ai_calls']} AI calls. The AI fell back to the built-in rules {t['global']['total_fallback_events']} time(s)."}
 
-    if "audit" in q and ("verify" in q or "chain" in q or "intact" in q) or "changed" in q and ("record" in q or "audit" in q):
+    if ("chain" in q and ("intact" in q or "verify" in q or "audit" in q)) or ("audit" in q and ("verify" in q or "chain" in q or "intact" in q)) or "changed" in q and ("record" in q or "audit" in q):
         ok, broken = db.audit_verify()
         return {**base, "intent": "audit_verify", "results": {"ok": ok, "first_broken_seq": broken, "records": len(db.audit_list())},
                 "summary": "The record chain checks out — nothing has been changed." if ok else f"The record chain is BROKEN at record {broken} — something was changed."}
 
     # Decision counts — never for a meeting question (the beta.33 meet
     # intent above owns those; this is the second lock, so a reworded
-    # meeting question can never fall back to counts).
-    if "meet" not in q and "meeting" not in q and ("how many" in q or "count" in q or "committed" in q or "rejected" in q or "escalated" in q or "approved" in q or "turned down" in q):
-        counts: dict[str, int] = {}
-        for c in _contracts():
-            counts[c["status"]] = counts.get(c["status"], 0) + 1
-        from ..core.plain import status_word
-        return {**base, "intent": "contract_counts", "results": {"counts_by_status": counts},
-                "summary": "Decisions so far: " + ", ".join(f"{v} {status_word(k)}" for k, v in sorted(counts.items())) + "."}
+    # meeting question can never fall back to counts). Beta.49 adds
+    # the third lock: this branch owns a question only when the
+    # question is about the decision world — it names decisions,
+    # proposals, contracts, cases or votes, or it uses a decision
+    # status word without naming another world. A bare "how many"
+    # about anything else (students failing, teachers on leave) is
+    # not a decision count, and an empty count is a plain sentence,
+    # never the fragment "Decisions so far: .".
+    if "meet" not in q and "meeting" not in q:
+        _decision_object = re.search(
+            r"\b(decisions?|proposals?|contracts?|cases?|votes?)\b", q)
+        _status_word = any(w in q for w in
+                           ("committed", "rejected", "escalated",
+                            "approved", "turned down"))
+        _other_world = re.search(
+            r"\b(students?|teachers?|marks?|scores?|failing|failed|"
+            r"class|courses?|subjects?|leave)\b", q)
+        if _decision_object or (_status_word and not _other_world):
+            counts: dict[str, int] = {}
+            for c in _contracts():
+                counts[c["status"]] = counts.get(c["status"], 0) + 1
+            from ..core.plain import status_word
+            if not counts:
+                return {**base, "intent": "contract_counts",
+                        "results": {"counts_by_status": counts},
+                        "summary": "No decisions have been recorded yet."}
+            return {**base, "intent": "contract_counts", "results": {"counts_by_status": counts},
+                    "summary": "Decisions so far: " + ", ".join(f"{v} {status_word(k)}" for k, v in sorted(counts.items())) + "."}
 
     # Who-does-what questions never reach the adviser (Part D).
     auth = _authority_answer(q, role, base)
