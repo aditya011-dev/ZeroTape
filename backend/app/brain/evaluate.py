@@ -59,7 +59,9 @@ def run_episodes(choose, episodes: int, seed: int, profile: dict,
     totals = {k: 0 for k in brain_env.COMPONENTS}
     by_course: dict = {}
     by_role: dict = {}
+    by_kind: dict = {}
     arrived = open_end = 0
+    bursts = rule_events = 0
     agree = steps = 0
     for _ in range(episodes):
         ep_seed = master.randrange(1 << 30)
@@ -80,8 +82,11 @@ def run_episodes(choose, episodes: int, seed: int, profile: dict,
             totals[k] += st["components"][k]
         _merge_slices(by_course, st["by_course"])
         _merge_slices(by_role, st["by_role"])
+        _merge_slices(by_kind, st.get("by_kind") or {})
         arrived += st["arrived"]
         open_end += st["open_at_end"]
+        bursts += st.get("bursts") or 0
+        rule_events += len(st.get("rule_events") or [])
     return {"totals": totals,
             "per_episode": {k: round(totals[k] / episodes, 3)
                             for k in brain_env.COMPONENTS},
@@ -89,9 +94,56 @@ def run_episodes(choose, episodes: int, seed: int, profile: dict,
             "open_at_end_per_episode": round(open_end / episodes, 2),
             "by_course": _slice_rates(by_course),
             "by_role": _slice_rates(by_role),
+            "by_kind": _slice_rates(by_kind),
+            "sync_bursts_per_episode": round(bursts / episodes, 2),
+            "rule_events_per_episode": round(rule_events / episodes, 2),
             "agreement_with_baseline": (round(agree / steps, 3)
                                         if track_agreement and steps
                                         else None)}
+
+
+def _rule_replays(policy: TabularPolicy, profile: dict, seed: int,
+                  horizon: int = brain_env.HORIZON,
+                  want: int = 3, scan: int = 40) -> list[dict]:
+    """Named held-out episodes where a teacher rule changed the
+    world mid-episode (Report Card v2): what the rule event was,
+    and how the policy's choices in the twelve steps after it
+    differed from the baseline's on the SAME episode seed. The
+    honest evidence for 'the policy's choices changed because of
+    a teacher rule' — replays, not adjectives."""
+    from collections import Counter
+    master = random.Random(seed + 777)
+    out: list[dict] = []
+    for _ in range(scan):
+        if len(out) >= want:
+            break
+        ep_seed = master.randrange(1 << 30)
+        runs = {}
+        events = None
+        for who, choose in (
+                ("policy", lambda s, a: policy.greedy(s, a)),
+                ("baseline", lambda s, a: brain_env.rules_action(s))):
+            episode = brain_env.Episode(random.Random(ep_seed), profile,
+                                        horizon=horizon)
+            done = False
+            while not done:
+                state = episode.features()
+                action = choose(state, brain_env.allowed_actions(state))
+                _r, _d, done = episode.step(action)
+            st = episode.stats()
+            if st["rule_events"]:
+                events = st["rule_events"]
+                first = events[0]["step"]
+                window = [a for (s, a) in episode.log
+                          if first <= s < first + 12]
+                runs[who] = {"actions_after_first_event": dict(Counter(window)),
+                             "resolved": st["components"]["jobs_resolved"],
+                             "escalations": st["components"]["escalations"]}
+        if events and len(runs) == 2:
+            out.append({"episode_seed": ep_seed, "events": events,
+                        "policy": runs["policy"],
+                        "baseline": runs["baseline"]})
+    return out
 
 
 def report_card(policy: TabularPolicy, episodes: int = EVAL_EPISODES,
@@ -112,6 +164,20 @@ def report_card(policy: TabularPolicy, episodes: int = EVAL_EPISODES,
         "components": list(brain_env.COMPONENTS),
         "policy": pol, "baseline": base,
         "agreement_with_baseline": pol["agreement_with_baseline"],
+        # Twin v2 (beta.47): the world this card was earned in —
+        # per-teacher pass marks, the checking kinds on the spine,
+        # rule events and sync bursts — and the named replays where
+        # a teacher rule changed the policy's choices.
+        "world": {
+            "pass_marks": {m["id"]: m.get("pass_mark")
+                           for m in profile["modules"]},
+            "item_kinds": list(brain_env.ITEM_KINDS),
+            "rule_events": ("teacher rules go provisionally live "
+                            "and retire mid-episode"),
+            "sync_bursts": ("D2L-shaped batches land at once, a "
+                            "few times an episode"),
+        },
+        "rule_replays": _rule_replays(policy, profile, seed, horizon),
         "promotion": PROMOTION_NOTE,
     }
 

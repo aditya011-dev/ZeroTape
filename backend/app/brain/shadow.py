@@ -70,10 +70,29 @@ def current_situation() -> dict:
     needs = counters + asks
     hour_local = now.astimezone(_LOCAL_TZ).hour
     time_bucket = 0 if hour_local < 12 else 1 if hour_local < 17 else 2
+    # Twin v2 features, read from the live teacher-rule tier the
+    # same aggregate way: the highest pass mark any live teacher
+    # rule sets right now, and whether any teacher rule is live.
+    # Course-level facts — never a person's record.
+    pass_mark_max = brain_env.BUILTIN_PASS_MARK
+    rule_live = 0
+    try:
+        from ..services import teacher_rules as _tr
+        live = _tr.list_rules()
+        live = [r for r in live if r["status"] == "live"]
+        rule_live = 1 if live else 0
+        marks = [float(r["mapped"]["pass_mark_pct"])
+                 for r in live if "pass_mark_pct" in (r["mapped"] or {})]
+        if marks:
+            pass_mark_max = max(marks)
+    except Exception:
+        pass
     counts = {"open_jobs": len(jobs), "longest_wait_steps": longest_steps,
               "deadlines_48h": dl, "courses_past_line": hot,
               "needs_you": needs, "time_bucket": time_bucket,
-              "focal_nudges": int(nudges)}
+              "focal_nudges": int(nudges),
+              "teacher_pass_mark_max": pass_mark_max,
+              "teacher_rule_live": rule_live}
     wait_words = ("nothing is waiting" if longest_steps is None else
                   f"the oldest has waited about {longest_steps * brain_env.STEP_HOURS} hours")
     words = (f"{counts['open_jobs']} open job(s) on the spine · {wait_words} · "
@@ -94,7 +113,16 @@ def preview() -> dict:
         situation["focal_nudges"],
         # focal_escalated: no open job on the live spine carries an
         # escalation flag today, so 0 is the honest value.
-        0)
+        0,
+        # Twin v2: the live teacher-rule tier's highest pass mark
+        # and whether any teacher rule is live (aggregate, above).
+        # focal_kind: the live spine's oldest job is a follow-up
+        # shape today — checking jobs are worked from the Check
+        # work page, not the spine — so 0 is the honest value.
+        focal_pass_mark=situation.get("teacher_pass_mark_max",
+                                      brain_env.BUILTIN_PASS_MARK),
+        focal_rule_live=situation.get("teacher_rule_live", 0),
+        focal_kind=0)
     allowed = brain_env.allowed_actions(features)
     baseline = brain_env.rules_action(features)
     try:

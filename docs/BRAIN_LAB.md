@@ -45,7 +45,7 @@ beyond recording the card.
 | `backend/app/brain/evaluate.py` | The Report Card: policy vs rules baseline on held-out twin episodes, components separately, fairness slices. |
 | `backend/app/brain/shadow.py` | The shadow observer: builds the current situation from the live record's aggregates, records both actions into the `brain_shadow` table. Writes nothing else, ever (pinned by test). |
 | `backend/run_brain_lab.py` | The training CLI: profile → train → evaluate → write the artifacts. |
-| `backend/app/brain/artifacts/` | The shipped run's `policy-v1.json` (the learned weights), `training-manifest.json` (provenance), `report-card.json` (the stored card the console shows). |
+| `backend/app/brain/artifacts/` | The shipped run's `policy-v2.json` (the learned weights), `training-manifest.json` (provenance), `report-card.json` (the stored card the console shows). |
 | `notebooks/brain_lab/` | The owner's working surface: `01_training.ipynb`, `02_report_card.ipynb` (see below). |
 
 No new dependencies: the backend requirements are unchanged. The
@@ -54,9 +54,10 @@ plot.
 
 ## State — aggregate, fairness-safe, nothing else
 
-The policy sees eight bucketed features, computed from **aggregate
-counts only**. No names, no per-student content, no free text — and
-none of the Fairness Firewall's banned traits (`race, ethnicity,
+The policy sees eleven bucketed features (eight in twin v1; twin
+v2 — beta.47 — appended three), computed from **aggregate counts
+only**. No names, no per-student content, no free text — and none
+of the Fairness Firewall's banned traits (`race, ethnicity,
 religion, mental_health, zip, gender, disability, caste,
 nationality, sexual_orientation`) can ever be a feature: the
 feature list is fixed in code and a test pins it.
@@ -71,6 +72,9 @@ feature list is fixed in code and a test pins it.
 | `time_of_day` | 0 / 1 / 2 | Third of the day (the routine rhythm) |
 | `focal_nudges` | 0 / 1 / 2 | Nudges already sent on the oldest open job |
 | `focal_escalated` | 0 / 1 | Whether that job has already been escalated |
+| `focal_pass_mark` | built-in / raised / high | **(v2)** The focal course's teacher pass mark (≤50 / ≤65 / above) |
+| `focal_rule_live` | 0 / 1 | **(v2)** Whether a teacher rule is live on the focal course |
+| `focal_kind` | follow-up / checking-waiting / checking-confirmation / unreadable | **(v2)** The focal item's kind on the spine |
 
 ## Actions — only what the authority table allows, masked
 
@@ -114,6 +118,44 @@ their deadline are missed. The rules baseline the policy is judged
 against is the deterministic follow-up logic the system already
 follows (answer counters first, escalate a long wait, nudge a
 mid-length wait, otherwise wait).
+
+### Twin v2 — the new world (beta.47, 2026-12-08)
+
+The owner's reason, in his words: "train the brain that way so in
+future ZeroTape D2L integration we get smoothness." The twin now
+practises in the world the last three betas built, so that when
+D2L later feeds real submissions, marks and deadlines, the policy
+has already learned how to move around them:
+
+- **Per-teacher pass marks.** Every course carries its teacher's
+  pass mark — the built-in 50 line, 60 and 75 across simulated
+  teachers (a live teacher rule's mark wins when the real record
+  holds one). A higher bar puts more of the class under the line,
+  so the course's arrival pressure scales with it
+  (`pressure = fail_rate × pass_mark/50`, capped at 0.95 — a
+  stated model, not a measurement).
+- **Teacher-rule events.** Zero to two times an episode, a rule
+  goes provisionally live on a course (its pass mark rises to 60,
+  65 or 75) or is retired (back to the built-in line) — the way
+  beta.46 rules actually arrive and end.
+- **Checking jobs on the spine.** Arrivals now include work
+  waiting to be checked, work checked and waiting on the teacher's
+  confirmation, and — about one arrival in ten — an **unreadable
+  page**: no nudge, suggestion or wait can ever resolve it (the
+  brain must never learn to guess at work nobody can read); only
+  escalation, the hand to a person, closes it, after which the
+  senior-person process can finish it.
+- **D2L-shaped sync bursts.** Two to three times an episode, a
+  batch of two to four items lands at once, mostly fresh
+  unchecked work — the queue jumps, the rewards don't change, and
+  the lesson is calm sequencing instead of nudge-storming the
+  batch.
+
+The baseline plays by the same world: it sees the same eleven
+features, answers a high pass mark a step earlier, and never
+nudges or suggests at an unreadable page (it escalates it at the
+first rung the ladder allows). The race stays about timing and
+restraint — never about who obeys the teacher's rules.
 
 ### Tuning disclosure (2026-11-25, declared, not hidden)
 
@@ -188,12 +230,55 @@ profile's shape — one hot course, the same role mix — which the two
 profiles share; what changes is which courses and roles the slices
 name, and what the policy learns.)
 
+**Run 3 — 2026-12-08, twin v2 (beta.47)** — seed 20261208, 40,000
+episodes, the seed-university profile with scenario pass marks
+(CS201 75, CS102 50, CS205 60, MA101 50); 18,680 states visited;
+the learning curve climbed steadily (mean return per block 54.8 →
+113.7). These are the artifacts that now ship in the tree
+(`policy-v2.json`):
+
+| Component | Rules baseline | Learned policy |
+|---|---|---|
+| Jobs resolved | 19.32 | **19.81** |
+| Misses avoided | 4.80 | **5.35** |
+| Extra nudges (fatigue) | 0.00 | 0.91 |
+| Escalations | 15.05 | **5.36** |
+| Missed deadlines | 7.06 | **6.52** |
+
+Agreement with the baseline: 44%. Per-kind resolved rates (policy
+vs baseline): follow-ups 62.8% vs 60.7%, checking-waiting 64.0%
+vs 61.3%, checking-confirmation 64.2% vs 59.1%, **unreadable pages
+64.6% vs 58.6%** — the policy learned the honest hand-off. Sync
+bursts averaged 2.42 an episode; teacher-rule events 0.97.
+
+Where a teacher rule changed the policy's choices — the card
+carries three named replays; in episode seed 669869700, two rules
+went live (MA101 at 60, CS102 at 60) and in the twelve steps after
+the first, the baseline escalated **five** times while the policy
+escalated **zero**, working the queue with seven nudges and three
+suggestions — and resolved 24 jobs to the baseline's 20.
+
+The honest reading of run 3: in the busier v2 world the baseline
+climbs the ladder constantly (15 escalations an episode — every
+unreadable page and long wait goes up), while the policy resolves
+slightly more, avoids more misses and misses fewer deadlines with
+a third of the escalations. The one component that got worse is
+notification fatigue: 0.91 extra nudges an episode against the
+baseline's zero — the policy buys its calm at the ladder with a
+little more knocking. Stated plainly, as always; the gate below
+decides what that is worth.
+
 ## Shadow mode
 
 `POST /brain-lab/shadow/run` (Developer only) takes one observation
 of the live record: open spine jobs by status, the oldest wait,
 distinct deadlines within 48 hours, courses past the failing line,
-needs-you count — the same eight features, from aggregates only.
+needs-you count — the same features, from aggregates only. Twin v2
+adds the live teacher-rule tier read the same aggregate way (the
+highest pass mark any live teacher rule sets, and whether any is
+live); the focal kind reads 0 (follow-up) because checking jobs
+are worked from the Check work page, not the spine — the honest
+value, recorded as such.
 It stores the situation, the baseline's action and the policy's
 would-be action in `brain_shadow`, and **nothing else changes**:
 no job moves, no mail is composed, the policy artifact is

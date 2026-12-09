@@ -1,6 +1,7 @@
 import { Printer } from 'lucide-react'
 import { useApi } from '../hooks'
 import { ChunkBar, Panel, PanelState } from './ui'
+import { countWords } from '../convo/sentences'
 
 // The weekly digest — designed as a report card for a busy teacher, the
 // easiest thing in the product to read (~20 seconds):
@@ -104,13 +105,17 @@ export default function DigestPanel({ kicker }) {
                 {slippingRows.map(([code, n]) => {
                   const m = moduleById[code]
                   const failPct = m ? Math.round((m.fail_rate <= 1 ? m.fail_rate * 100 : m.fail_rate)) : null
+                  // Counts in words, never a rate dressed as "out of 100".
+                  const failBelow = m && m.students != null
+                    ? Math.round((m.fail_rate <= 1 ? m.fail_rate : m.fail_rate / 100) * m.students)
+                    : null
                   return (
                     <li key={code}>
                       <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] text-slate-200">
                         <span className="font-mono font-semibold text-zt-teal">{code}</span>
                         <span>
                           {n} student{n === 1 ? '' : 's'} slipping
-                          {failPct !== null && <> · {failPct} out of 100 students in the class are failing overall</>}
+                          {failBelow !== null && <> · {countWords(failBelow)} of {countWords(m.students)} students in the class are failing overall</>}
                         </span>
                       </p>
                       <div className="mt-1.5">

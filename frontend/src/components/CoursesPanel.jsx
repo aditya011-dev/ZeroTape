@@ -3,6 +3,7 @@ import { PencilLine, Plus, X } from 'lucide-react'
 import { api, getRole } from '../api'
 import { useApi } from '../hooks'
 import { ActionButton, ChunkBar, Panel, PanelState, fmtNum } from './ui'
+import { countWords, shareWords } from '../convo/sentences'
 
 // Courses & Subjects (GET/POST/PATCH /modules). The module id IS the course
 // code. Staff roles (dean, assistant, teacher, mentor, developer) can add a
@@ -74,6 +75,10 @@ function CourseRow({ m, canEdit, asPct, onSaved }) {
   const [editing, setEditing] = useState(false)
   const pct = asPct(m.fail_rate)
   const thr = asPct(m.threshold)
+  // Counts in words, never a rate dressed up as "out of 100" (plain.py law):
+  // the failing count is the real count of students under the pass mark.
+  const below = Math.round((m.fail_rate || 0) * (m.students || 0))
+  const helpLine = shareWords(m.threshold)
   return (
     <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
@@ -86,9 +91,9 @@ function CourseRow({ m, canEdit, asPct, onSaved }) {
         </span>
         <span className="ml-auto text-slate-400">
           <span className={`text-base font-semibold ${m.alert ? 'text-zt-rose' : 'text-slate-100'}`}>
-            {Math.round(pct)} out of 100
+            {countWords(below)} of {countWords(m.students)}
           </span>{' '}
-          failing · {fmtNum(m.students)} students
+          students failing
         </span>
         {canEdit && (
           <button
@@ -102,15 +107,15 @@ function CourseRow({ m, canEdit, asPct, onSaved }) {
       <div
         className="mt-2"
         role="img"
-        aria-label={`${m.name}: ${Math.round(pct)} out of 100 students failing, help line at ${Math.round(thr)} out of 100`}
+        aria-label={`${m.name}: ${countWords(below)} of ${countWords(m.students)} students failing${helpLine ? `, help line at more than ${helpLine} of the class failing` : ''}`}
       >
         <ChunkBar pct={pct} tone={m.alert ? 'rose' : 'lime'} tickPct={thr} />
       </div>
       <p className="mt-1.5 text-[11px] text-slate-500">
         {m.alert ? (
-          <span className="text-zt-rose">Past the help line ({Math.round(thr)} out of 100 failing) — needs attention.</span>
+          <span className="text-zt-rose">Past the help line — needs attention.</span>
         ) : (
-          <>Help line: {Math.round(thr)} out of 100</>
+          <>Help line: {helpLine ? `more than ${helpLine} of the class failing` : 'set for this course'}</>
         )}
         {(m.teacher || m.mentor) && (
           <>
@@ -199,7 +204,7 @@ function EditCourseForm({ m, onDone }) {
           <input value={f.mentor} onChange={set('mentor')} placeholder="mentor-1" className={inputCls} />
         </label>
         <label className="block sm:col-span-2">
-          <span className={labelCls}>Help line — how many out of 100 students failing triggers help (0.2 means 20)</span>
+          <span className={labelCls}>Help line — the share of the class failing that triggers help (0.2 means one in five)</span>
           <input type="number" min="0" max="1" step="0.05" value={f.threshold} onChange={set('threshold')} className={inputCls} />
         </label>
         <label className="block sm:col-span-2">
@@ -287,7 +292,7 @@ function AddCourseForm({ onDone }) {
           <input type="number" min="0" step="0.5" value={f.credits} onChange={set('credits')} className={inputCls} />
         </label>
         <label className="block">
-          <span className={labelCls}>Help line (0 to 1 — 0.2 means 20 out of 100)</span>
+          <span className={labelCls}>Help line (0 to 1 — 0.2 means one in five)</span>
           <input type="number" min="0" max="1" step="0.05" value={f.threshold} onChange={set('threshold')} className={inputCls} />
         </label>
         <label className="block">

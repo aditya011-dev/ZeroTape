@@ -9,7 +9,7 @@ Reproducibility is a hard rule: one master random stream seeded by
 the run's seed drives episode generation AND exploration, so the
 same seed always produces the same policy, byte for byte. The run
 writes three artifacts into app/brain/artifacts/:
-  - policy-v1.json        the learned Q table (the policy artifact)
+  - policy-v2.json        the learned Q table (the policy artifact)
   - training-manifest.json provenance: synthetic twin episodes only,
                           the seed, the episode count, the profile
                           the twin was shaped by, and the state /
@@ -27,7 +27,7 @@ from . import env as brain_env
 from .policy import TabularPolicy
 
 ARTIFACT_DIR = Path(__file__).resolve().parent / "artifacts"
-POLICY_PATH = ARTIFACT_DIR / "policy-v1.json"
+POLICY_PATH = ARTIFACT_DIR / "policy-v2.json"
 MANIFEST_PATH = ARTIFACT_DIR / "training-manifest.json"
 REPORT_CARD_PATH = ARTIFACT_DIR / "report-card.json"
 
@@ -91,7 +91,8 @@ def train(seed: int = DEFAULT_SEED, episodes: int = DEFAULT_EPISODES,
         "reward_weights": dict(brain_env.REWARD_WEIGHTS),
         "profile_source": profile["source"],
         "profile_modules": [{"id": m["id"], "fail_rate": m["fail_rate"],
-                             "threshold": m["threshold"]}
+                             "threshold": m["threshold"],
+                             "pass_mark": m.get("pass_mark")}
                             for m in profile["modules"]],
         "states_visited": len(policy.q),
     }

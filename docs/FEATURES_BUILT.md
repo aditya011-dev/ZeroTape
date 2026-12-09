@@ -946,3 +946,59 @@ must score 75% to pass" as a first-class compiled rule kind.
   Dean's home where the status sentence and the proposal card
   both read "twenty of thirty" under Preeti's 75% line, beside
   her notice card.
+
+### 33. Brain Lab twin v2 — the brain retrains on the new world (v2.0.0-beta.47, 2026-12-08)
+
+The owner's order: "train the brain that way so in future
+ZeroTape D2L integration we get smoothness." The RL policy
+retrained in the digital twin on the world beta.44–46 built, so
+D2L-fed real data later meets a policy that already knows how to
+move around it. The policy stays in SHADOW — no promotion, no
+live behaviour change; the report ends, as always, with the
+standing line that promotion is the owner's call.
+
+- **Twin v2 scenarios** (`app/brain/env.py`, definitions
+  brain-lab-v2). Per-teacher pass marks on every course (the
+  built-in 50 line, 60, 75 across simulated teachers; a live
+  teacher rule's mark wins when the record holds one), with
+  arrival pressure scaling by the mark (a stated model:
+  pressure = fail_rate × pass_mark/50, capped). Teacher-rule
+  events land and retire mid-episode. Checking jobs ride the
+  spine in three shapes — waiting to be checked, checked and
+  waiting on confirmation, and an unreadable page that no
+  contact or waiting can ever resolve (only the escalation hand
+  to a person closes it; the brain cannot learn to guess).
+  D2L-shaped sync bursts land two to three times an episode.
+- **State stays lawful.** Three appended features, all
+  aggregate: the focal course's pass-mark bucket, whether a
+  teacher rule is live on it, and the focal item's kind. The
+  banned-trait pins keep passing (the feature list is pinned
+  against the Firewall, and the new pins cover the new features);
+  shadow reads the two rule-tier features from the live tier in
+  the same aggregate way, and records focal_kind honestly as the
+  follow-up shape (checking jobs are worked from the Check work
+  page, not the spine).
+- **A fair race.** The twin-v2 baseline sees the same state and
+  respects teacher pass marks too — it answers a high bar a step
+  earlier and never contacts an unreadable page. Same reward
+  components, reported separately; same discipline: 40,000
+  episodes, new seed 20261208, held-out evaluation (seed 987654,
+  300 episodes) against the baseline, fairness slices per course
+  plus new per-kind slices.
+- **Report Card v2** (`policy-v2.json` ships; 18,680 states
+  visited; learning curve 54.8 → 113.7 mean return per block).
+  Policy vs baseline per episode: resolved 19.81 vs 19.32,
+  misses avoided 5.35 vs 4.80, missed deadlines 6.52 vs 7.06,
+  escalations 5.36 vs 15.05 — and the one worse component,
+  notification fatigue 0.91 vs 0.00, stated plainly. The card
+  carries named rule replays: in episode seed 669869700, after
+  two teacher rules went live, the baseline escalated five times
+  in twelve steps; the policy escalated zero times and resolved
+  24 jobs to the baseline's 20. Full card and reading in
+  `docs/BRAIN_LAB.md` (Run 3).
+- 9 tests in `tests/test_brain_v2.py` (features lawful, pressure
+  model, rule events land/retire, bursts land, the unreadable
+  page's honest path, baseline pass-mark respect, card v2 shape,
+  shadow's v2 state); the two shape-bound v1 pins were extended
+  to the longer state with their assertions untouched. 501
+  pytest green in both trees.

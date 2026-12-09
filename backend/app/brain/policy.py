@@ -18,7 +18,7 @@ import random
 from .env import ACTIONS
 
 ARTIFACT_FORMAT = "zerotape-brain-policy"
-POLICY_VERSION = "brain-policy-v1"
+POLICY_VERSION = "brain-policy-v2"
 
 
 def _key(state: tuple) -> str:

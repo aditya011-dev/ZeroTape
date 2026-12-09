@@ -38,7 +38,7 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **492 pytest tests, all passing · 168 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **501 pytest tests, all passing · 168 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
 - **Frontend: v2.0.0-beta.46** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
@@ -193,6 +193,33 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.47 (2026-12-08) — Brain Lab twin v2: the brain retrains
+  on the new world.** The owner's reason: train the brain this way
+  so a future D2L integration gets smoothness. The twin now
+  practises with per-teacher pass marks (the built-in line, 60,
+  75 — a higher bar raises a course's follow-up pressure),
+  teacher-rule events landing and retiring mid-episode,
+  assessment-checking jobs on the spine (waiting to be checked,
+  waiting on the teacher's confirmation, and an unreadable page
+  that no nudge can ever resolve — only the hand to a person
+  closes it), and D2L-shaped sync bursts landing a few times an
+  episode. Three new lawful features (the focal course's
+  pass-mark bucket, whether a teacher rule is live on it, the
+  focal item's kind); the baseline plays by the same world, so
+  the race stays about timing and restraint. Run 3 (seed
+  20261208, 40,000 episodes, 18,680 states): policy resolves
+  19.81 against the baseline's 19.32, avoids more misses (5.35
+  vs 4.80), misses fewer deadlines (6.52 vs 7.06) and escalates a
+  third as often (5.36 vs 15.05) — at the cost of 0.91 extra
+  nudges an episode, the one worse component, stated plainly on
+  the card. The card names replayed episodes where a teacher
+  rule changed the policy's choices (in one, the baseline
+  escalated five times after a rule landed; the policy zero,
+  and resolved more). **The policy stays in SHADOW — no
+  promotion, no live behaviour change; promotion remains the
+  owner's call.** 501 pytest green in both trees (9 new in
+  `tests/test_brain_v2.py`); `docs/BRAIN_LAB.md` carries the
+  full card.
 - **beta.46 (2026-12-08) — Teacher rules: a scoped tier, literally
   enforced.** Two tiers, kept apart: CORE rules (changeable only
   by the Dean or the Developer, exactly as before) and TEACHER

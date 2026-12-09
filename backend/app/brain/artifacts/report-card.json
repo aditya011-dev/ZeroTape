@@ -1,88 +1,113 @@
 {
- "agreement_with_baseline": 0.432,
+ "agreement_with_baseline": 0.442,
  "baseline": {
   "agreement_with_baseline": null,
-  "arrived_per_episode": 24.14,
+  "arrived_per_episode": 31.97,
   "by_course": {
-   "DCA": {
-    "arrived": 1533,
-    "missed": 207,
-    "missed_rate": 0.135,
-    "resolved": 1075,
-    "resolved_rate": 0.701
+   "CS102": {
+    "arrived": 1387,
+    "missed": 318,
+    "missed_rate": 0.229,
+    "resolved": 814,
+    "resolved_rate": 0.587
    },
-   "EVS": {
-    "arrived": 962,
-    "missed": 140,
-    "missed_rate": 0.146,
-    "resolved": 656,
-    "resolved_rate": 0.682
+   "CS201": {
+    "arrived": 4777,
+    "missed": 1005,
+    "missed_rate": 0.21,
+    "resolved": 2950,
+    "resolved_rate": 0.618
    },
-   "PHY": {
-    "arrived": 1246,
-    "missed": 155,
-    "missed_rate": 0.124,
-    "resolved": 912,
-    "resolved_rate": 0.732
+   "CS205": {
+    "arrived": 2234,
+    "missed": 511,
+    "missed_rate": 0.229,
+    "resolved": 1329,
+    "resolved_rate": 0.595
    },
-   "PY": {
-    "arrived": 1218,
-    "missed": 178,
-    "missed_rate": 0.146,
-    "resolved": 855,
-    "resolved_rate": 0.702
+   "MA101": {
+    "arrived": 1192,
+    "missed": 284,
+    "missed_rate": 0.238,
+    "resolved": 703,
+    "resolved_rate": 0.59
+   }
+  },
+  "by_kind": {
+   "checking_confirm": {
+    "arrived": 1311,
+    "missed": 294,
+    "missed_rate": 0.224,
+    "resolved": 775,
+    "resolved_rate": 0.591
    },
-   "SCM": {
-    "arrived": 2284,
-    "missed": 330,
-    "missed_rate": 0.144,
-    "resolved": 1625,
-    "resolved_rate": 0.711
+   "checking_unreadable": {
+    "arrived": 744,
+    "missed": 150,
+    "missed_rate": 0.202,
+    "resolved": 436,
+    "resolved_rate": 0.586
+   },
+   "checking_wait": {
+    "arrived": 2220,
+    "missed": 535,
+    "missed_rate": 0.241,
+    "resolved": 1360,
+    "resolved_rate": 0.613
+   },
+   "follow_up": {
+    "arrived": 5315,
+    "missed": 1139,
+    "missed_rate": 0.214,
+    "resolved": 3225,
+    "resolved_rate": 0.607
    }
   },
   "by_role": {
    "assistant": {
-    "arrived": 1475,
-    "missed": 194,
-    "missed_rate": 0.132,
-    "resolved": 1073,
-    "resolved_rate": 0.727
+    "arrived": 1949,
+    "missed": 431,
+    "missed_rate": 0.221,
+    "resolved": 1168,
+    "resolved_rate": 0.599
    },
    "dean": {
-    "arrived": 680,
-    "missed": 85,
-    "missed_rate": 0.125,
-    "resolved": 497,
-    "resolved_rate": 0.731
+    "arrived": 947,
+    "missed": 221,
+    "missed_rate": 0.233,
+    "resolved": 576,
+    "resolved_rate": 0.608
    },
    "mentor": {
-    "arrived": 2226,
-    "missed": 299,
-    "missed_rate": 0.134,
-    "resolved": 1572,
-    "resolved_rate": 0.706
+    "arrived": 2896,
+    "missed": 641,
+    "missed_rate": 0.221,
+    "resolved": 1727,
+    "resolved_rate": 0.596
    },
    "teacher": {
-    "arrived": 2862,
-    "missed": 432,
-    "missed_rate": 0.151,
-    "resolved": 1981,
-    "resolved_rate": 0.692
+    "arrived": 3798,
+    "missed": 825,
+    "missed_rate": 0.217,
+    "resolved": 2325,
+    "resolved_rate": 0.612
    }
   },
-  "open_at_end_per_episode": 3.7,
+  "open_at_end_per_episode": 5.59,
   "per_episode": {
-   "escalations": 9.547,
-   "jobs_resolved": 17.077,
-   "missed_deadlines": 3.367,
-   "misses_avoided": 4.42,
+   "escalations": 15.047,
+   "jobs_resolved": 19.32,
+   "missed_deadlines": 7.06,
+   "misses_avoided": 4.803,
    "notification_fatigue": 0.0
   },
+  "rule_events_per_episode": 0.97,
+  "sync_bursts_per_episode": 2.42,
   "totals": {
-   "escalations": 2864,
-   "jobs_resolved": 5123,
-   "missed_deadlines": 1010,
-   "misses_avoided": 1326,
+   "escalations": 4514,
+   "jobs_resolved": 5796,
+   "missed_deadlines": 2118,
+   "misses_avoided": 1441,
    "notification_fatigue": 0
   }
  },
@@ -93,105 +118,255 @@
   "escalations",
   "missed_deadlines"
  ],
- "definitions_version": "brain-lab-v1",
+ "definitions_version": "brain-lab-v2",
  "episodes": 300,
  "eval_seed": 987654,
  "horizon": 48,
  "kind": "brain_lab_report_card",
  "policy": {
-  "agreement_with_baseline": 0.432,
-  "arrived_per_episode": 24.15,
+  "agreement_with_baseline": 0.442,
+  "arrived_per_episode": 31.25,
   "by_course": {
-   "DCA": {
-    "arrived": 1493,
-    "missed": 202,
-    "missed_rate": 0.135,
-    "resolved": 1058,
-    "resolved_rate": 0.709
-   },
-   "EVS": {
-    "arrived": 969,
-    "missed": 147,
-    "missed_rate": 0.152,
-    "resolved": 676,
-    "resolved_rate": 0.698
-   },
-   "PHY": {
-    "arrived": 1245,
-    "missed": 178,
-    "missed_rate": 0.143,
-    "resolved": 884,
-    "resolved_rate": 0.71
-   },
-   "PY": {
-    "arrived": 1222,
-    "missed": 171,
-    "missed_rate": 0.14,
+   "CS102": {
+    "arrived": 1409,
+    "missed": 288,
+    "missed_rate": 0.204,
     "resolved": 886,
-    "resolved_rate": 0.725
+    "resolved_rate": 0.629
    },
-   "SCM": {
-    "arrived": 2317,
-    "missed": 337,
-    "missed_rate": 0.145,
-    "resolved": 1668,
-    "resolved_rate": 0.72
+   "CS201": {
+    "arrived": 4562,
+    "missed": 927,
+    "missed_rate": 0.203,
+    "resolved": 2914,
+    "resolved_rate": 0.639
+   },
+   "CS205": {
+    "arrived": 2189,
+    "missed": 478,
+    "missed_rate": 0.218,
+    "resolved": 1371,
+    "resolved_rate": 0.626
+   },
+   "MA101": {
+    "arrived": 1215,
+    "missed": 264,
+    "missed_rate": 0.217,
+    "resolved": 772,
+    "resolved_rate": 0.635
+   }
+  },
+  "by_kind": {
+   "checking_confirm": {
+    "arrived": 1321,
+    "missed": 277,
+    "missed_rate": 0.21,
+    "resolved": 848,
+    "resolved_rate": 0.642
+   },
+   "checking_unreadable": {
+    "arrived": 684,
+    "missed": 123,
+    "missed_rate": 0.18,
+    "resolved": 442,
+    "resolved_rate": 0.646
+   },
+   "checking_wait": {
+    "arrived": 2255,
+    "missed": 538,
+    "missed_rate": 0.239,
+    "resolved": 1443,
+    "resolved_rate": 0.64
+   },
+   "follow_up": {
+    "arrived": 5115,
+    "missed": 1019,
+    "missed_rate": 0.199,
+    "resolved": 3210,
+    "resolved_rate": 0.628
    }
   },
   "by_role": {
    "assistant": {
-    "arrived": 1477,
-    "missed": 194,
-    "missed_rate": 0.131,
-    "resolved": 1075,
-    "resolved_rate": 0.728
+    "arrived": 1889,
+    "missed": 402,
+    "missed_rate": 0.213,
+    "resolved": 1157,
+    "resolved_rate": 0.612
    },
    "dean": {
-    "arrived": 691,
-    "missed": 95,
-    "missed_rate": 0.137,
-    "resolved": 503,
-    "resolved_rate": 0.728
+    "arrived": 988,
+    "missed": 211,
+    "missed_rate": 0.214,
+    "resolved": 621,
+    "resolved_rate": 0.629
    },
    "mentor": {
-    "arrived": 2179,
-    "missed": 323,
-    "missed_rate": 0.148,
-    "resolved": 1540,
-    "resolved_rate": 0.707
+    "arrived": 2804,
+    "missed": 580,
+    "missed_rate": 0.207,
+    "resolved": 1788,
+    "resolved_rate": 0.638
    },
    "teacher": {
-    "arrived": 2899,
-    "missed": 423,
-    "missed_rate": 0.146,
-    "resolved": 2054,
-    "resolved_rate": 0.709
+    "arrived": 3694,
+    "missed": 764,
+    "missed_rate": 0.207,
+    "resolved": 2377,
+    "resolved_rate": 0.643
    }
   },
-  "open_at_end_per_episode": 3.46,
+  "open_at_end_per_episode": 4.92,
   "per_episode": {
-   "escalations": 2.6,
-   "jobs_resolved": 17.24,
-   "missed_deadlines": 3.45,
-   "misses_avoided": 4.113,
-   "notification_fatigue": 3.23
+   "escalations": 5.363,
+   "jobs_resolved": 19.81,
+   "missed_deadlines": 6.523,
+   "misses_avoided": 5.347,
+   "notification_fatigue": 0.907
   },
+  "rule_events_per_episode": 0.97,
+  "sync_bursts_per_episode": 2.42,
   "totals": {
-   "escalations": 780,
-   "jobs_resolved": 5172,
-   "missed_deadlines": 1035,
-   "misses_avoided": 1234,
-   "notification_fatigue": 969
+   "escalations": 1609,
+   "jobs_resolved": 5943,
+   "missed_deadlines": 1957,
+   "misses_avoided": 1604,
+   "notification_fatigue": 272
   }
  },
- "policy_version": "brain-policy-v1",
+ "policy_version": "brain-policy-v2",
  "profile_modules": [
-  "DCA",
-  "EVS",
-  "PHY",
-  "PY",
-  "SCM"
+  "CS102",
+  "CS201",
+  "CS205",
+  "MA101"
  ],
  "profile_source": "database",
- "promotion": "Not promoted \u2014 this policy runs in shadow only. Promotion needs the owner's review of this card; nothing here promotes automatically, and the deterministic rules keep deciding live work."
+ "promotion": "Not promoted \u2014 this policy runs in shadow only. Promotion needs the owner's review of this card; nothing here promotes automatically, and the deterministic rules keep deciding live work.",
+ "rule_replays": [
+  {
+   "baseline": {
+    "actions_after_first_event": {
+     "ESCALATE": 4,
+     "NUDGE": 5,
+     "SUGGEST": 2,
+     "WAIT": 1
+    },
+    "escalations": 14,
+    "resolved": 16
+   },
+   "episode_seed": 145997076,
+   "events": [
+    {
+     "event": "rule_live",
+     "module": "MA101",
+     "pass_mark": 60.0,
+     "step": 8
+    },
+    {
+     "event": "rule_live",
+     "module": "CS205",
+     "pass_mark": 75.0,
+     "step": 23
+    }
+   ],
+   "policy": {
+    "actions_after_first_event": {
+     "NUDGE": 5,
+     "SUGGEST": 3,
+     "WAIT": 4
+    },
+    "escalations": 3,
+    "resolved": 16
+   }
+  },
+  {
+   "baseline": {
+    "actions_after_first_event": {
+     "ESCALATE": 5,
+     "NUDGE": 1,
+     "WAIT": 6
+    },
+    "escalations": 17,
+    "resolved": 20
+   },
+   "episode_seed": 669869700,
+   "events": [
+    {
+     "event": "rule_live",
+     "module": "MA101",
+     "pass_mark": 60.0,
+     "step": 11
+    },
+    {
+     "event": "rule_live",
+     "module": "CS102",
+     "pass_mark": 60.0,
+     "step": 37
+    }
+   ],
+   "policy": {
+    "actions_after_first_event": {
+     "NUDGE": 7,
+     "SUGGEST": 3,
+     "WAIT": 2
+    },
+    "escalations": 5,
+    "resolved": 24
+   }
+  },
+  {
+   "baseline": {
+    "actions_after_first_event": {
+     "ESCALATE": 2,
+     "NUDGE": 2,
+     "SUGGEST": 1,
+     "WAIT": 7
+    },
+    "escalations": 18,
+    "resolved": 20
+   },
+   "episode_seed": 913394483,
+   "events": [
+    {
+     "event": "rule_live",
+     "module": "CS102",
+     "pass_mark": 60.0,
+     "step": 22
+    },
+    {
+     "event": "rule_live",
+     "module": "CS205",
+     "pass_mark": 60.0,
+     "step": 23
+    }
+   ],
+   "policy": {
+    "actions_after_first_event": {
+     "ESCALATE": 1,
+     "NUDGE": 4,
+     "SUGGEST": 2,
+     "WAIT": 5
+    },
+    "escalations": 4,
+    "resolved": 20
+   }
+  }
+ ],
+ "world": {
+  "item_kinds": [
+   "follow_up",
+   "checking_wait",
+   "checking_confirm",
+   "checking_unreadable"
+  ],
+  "pass_marks": {
+   "CS102": 50.0,
+   "CS201": 75.0,
+   "CS205": 60.0,
+   "MA101": 50.0
+  },
+  "rule_events": "teacher rules go provisionally live and retire mid-episode",
+  "sync_bursts": "D2L-shaped batches land at once, a few times an episode"
+ }
 }

@@ -82,8 +82,13 @@ def test_episode_states_are_aggregate_ints():
 # ------------------------------------------------------------ action mask
 
 def _features(open_b=1, wait_b=0, dl=0, hot=0, needs=0, tod=0,
-              nudges=0, escalated=0):
-    return (open_b, wait_b, dl, hot, needs, tod, nudges, escalated)
+              nudges=0, escalated=0, pass_b=0, rule_live=0, kind=0):
+    # Twin v2 (beta.47): three features appended — the focal
+    # course's pass-mark bucket, whether a teacher rule is live on
+    # it, and the focal item's kind. The mask laws below are the
+    # same laws, read over the longer state.
+    return (open_b, wait_b, dl, hot, needs, tod, nudges, escalated,
+            pass_b, rule_live, kind)
 
 
 def test_mask_blocks_unauthorised_moves():
@@ -107,7 +112,8 @@ def test_mask_blocks_unauthorised_moves():
 def test_policy_never_selects_a_masked_action():
     policy = brain_evaluate.load_policy()
     ranges = [(0, 1, 2, 3), (0, 1, 2, 3), (0, 1, 2), (0, 1, 2),
-              (0, 1, 2), (0, 1, 2), (0, 1, 2), (0, 1)]
+              (0, 1, 2), (0, 1, 2), (0, 1, 2), (0, 1),
+              (0, 1, 2), (0, 1), (0, 1, 2, 3)]
     for state in itertools.product(*ranges):
         allowed = brain_env.allowed_actions(state)
         assert policy.greedy(state, allowed) in allowed, state

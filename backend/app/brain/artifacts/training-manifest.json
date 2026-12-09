@@ -6,7 +6,7 @@
   "ESCALATE"
  ],
  "alpha": 0.1,
- "definitions_version": "brain-lab-v1",
+ "definitions_version": "brain-lab-v2",
  "episodes": 40000,
  "epsilon_end": 0.05,
  "epsilon_start": 1.0,
@@ -14,28 +14,27 @@
  "horizon": 48,
  "profile_modules": [
   {
-   "fail_rate": 0.133,
-   "id": "DCA",
+   "fail_rate": 0.11,
+   "id": "CS102",
+   "pass_mark": 50.0,
    "threshold": 0.2
   },
   {
-   "fail_rate": 0.067,
-   "id": "EVS",
+   "fail_rate": 0.34,
+   "id": "CS201",
+   "pass_mark": 75.0,
    "threshold": 0.2
   },
   {
-   "fail_rate": 0.1,
-   "id": "PHY",
+   "fail_rate": 0.18,
+   "id": "CS205",
+   "pass_mark": 60.0,
    "threshold": 0.2
   },
   {
-   "fail_rate": 0.1,
-   "id": "PY",
-   "threshold": 0.2
-  },
-  {
-   "fail_rate": 0.233,
-   "id": "SCM",
+   "fail_rate": 0.09,
+   "id": "MA101",
+   "pass_mark": 50.0,
    "threshold": 0.2
   }
  ],
@@ -48,7 +47,7 @@
   "misses_avoided": 4.0,
   "notification_fatigue": -2.0
  },
- "seed": 20261125,
+ "seed": 20261208,
  "state_features": [
   "open_jobs",
   "longest_wait",
@@ -57,8 +56,11 @@
   "needs_you",
   "time_of_day",
   "focal_nudges",
-  "focal_escalated"
+  "focal_escalated",
+  "focal_pass_mark",
+  "focal_rule_live",
+  "focal_kind"
  ],
- "states_visited": 1018,
- "trained_at": "2026-11-25T15:50:09.023100+00:00"
+ "states_visited": 18680,
+ "trained_at": "2026-12-08T16:48:27.308477+00:00"
 }
