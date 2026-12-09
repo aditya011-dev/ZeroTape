@@ -1162,3 +1162,71 @@ at the class level in `services/ask.py` and `services/centre.py`:
   report-card test inherited its world from the previous test
   file's leftover database — it now pins its own world
   through its fixture. 603 pytest green in both trees.
+
+### 36. Understanding-first — the AI reads, the tools answer (v2.0.0-beta.50, 2026-12-09)
+
+The owner's architecture order: "We don't want it this way, we
+need the verdict" — the pattern-matching gatekeeper as the
+first reader of a question is rejected — and, minutes later,
+"and proper fluency of ai, like you obv." Built as
+`backend/app/services/understand.py`, hooked into both
+question routes (`ask.answer` and the Centre's
+`_routed_question_turns`, via `ask.routed_answer`) BEFORE the
+deterministic router.
+
+- **Selection.** With a live provider configured, the model
+  receives the question and the tool list and replies with
+  strict JSON tool choices (tool, course, person — capped at
+  three). The registry holds 25 tools: the beta.43.1/49 signal
+  families (dispatched through `_record_intent_answer` with a
+  forced signal) plus the builders factored out of
+  `fixed_answer` (decision counts, at-risk, collisions,
+  vetoes, contracts by agent, agent trust, cost, audit chain,
+  who-does-what, meet status, triage, check). A supplied
+  course/person the text does not name is appended to the
+  effective question so the builders' own scoping sees it —
+  no builder changed its computation, and every tool result
+  is seat-scoped by the beta.45 world exactly as the pattern
+  path scopes it.
+- **Composition.** A second call writes the answer from the
+  tool facts alone, under the voice laws: fluent connected
+  sentences; names, numbers and verdicts verbatim; plainest
+  English, no short forms; counts in words; a share stated
+  as a share. The composer may change wording, order and
+  flow — never a fact.
+- **The grounding check.** Before a composed answer is
+  shown, every number (digit or word form), every full name
+  (capitalised sequences) and every course code in it must
+  trace to the tool-returned facts (summaries + results).
+  Anything untraceable rejects the composition and the
+  tools' own deterministic rendering is shown instead. The
+  answer's results carry `tools_used`, `tool_answers` and
+  `rendering` ("ai composed" / "deterministic"), and the
+  console's grounding card shows them — the exchange is
+  audit-chained as every question turn is.
+- **Degradation, never invention.** Local provider → the
+  layer returns None immediately (the offline floor is the
+  beta.49 net). Provider error, malformed selection JSON, an
+  empty selection, or every chosen tool returning nothing →
+  None, and the deterministic path answers as before. An
+  order in the Centre never reaches this layer (pinned).
+  Negotiation and decisions are untouched — B8 stands.
+- **Tests.** `tests/test_beta50.py` (21): the owner's two
+  questions through the AI-led path (scripted double) and
+  through the offline floor, on both routes; traps — an
+  untraceable number rejected, an untraceable name rejected,
+  a tool aimed outside the teacher's world returning only
+  the refusal, a student-seat composition naming the class
+  topper rejected; malformed selection and provider failure
+  degrading to the pattern path; a nine-case battery across
+  families and seats through the double; parser and
+  grounding-check units. Two pre-existing tests that pinned
+  the old architecture literally (the adviser "never
+  called", the free-form pack as call one) were restated to
+  the new architecture with their protective intent intact
+  (`test_ask_freeform.py`, `test_centre_conversation.py`).
+  624 pytest green in both trees. Frames
+  `.shotwork/beta50/` show the two questions answered in the
+  console through a scripted-double provider (labelled:
+  test-double driven; live composition runs on the owner's
+  Mac with his keys).

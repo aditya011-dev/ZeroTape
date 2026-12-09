@@ -70,6 +70,12 @@ class FakeProvider:
         self.calls.append((system, user))
         if "understanding step" in system:
             return '{"action": null}'
+        if "tool-selection step" in system:
+            # beta.50: this double models a provider whose
+            # understanding step chooses no record tool, so the
+            # deterministic floor answers — the case the test
+            # below pins.
+            return '{"tools": []}'
         if "answer voice" in system:
             return GROUNDED_REPLY
         if "open conversation" in system:
@@ -197,7 +203,13 @@ def test_record_question_still_grounded_through_the_centre(fake, client):
 def test_fixed_record_intent_still_wins_over_conversation(fake, client):
     out = _centre(client, "who is at risk?", TEACHER)
     assert out["turns"][0]["answer"]["intent"] == "at_risk"
-    assert fake.calls == [], "a fixed intent never reaches any chat path"
+    # beta.50 restated: the AI reads the question first, but when
+    # it chooses no tool the deterministic intent answers — the
+    # record answer never comes from the conversation or the
+    # free-form adviser paths.
+    assert all("open conversation" not in s and "answer voice" not in s
+               for s, _u in fake.calls), \
+        "the fixed intent's answer is not a chat-composed one"
 
 
 def test_status_question_is_a_short_human_summary(client):

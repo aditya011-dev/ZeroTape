@@ -1764,8 +1764,12 @@ def _routed_question_turns(text: str, role: str, student_id: str | None,
     law): a fixed record intent answers deterministically; a
     record-bound question goes to the grounded adviser; anything else
     is general conversation — answered from general knowledge and
-    labelled as such, never refused for not being in the record."""
-    fixed = ask_service.fixed_answer(text, role=role, student_id=student_id)
+    labelled as such, never refused for not being in the record.
+    beta.50: the router is understanding-first — with a live
+    provider the AI reads the question and answers through the
+    record tools (ask.routed_answer); the deterministic intents
+    are the floor beneath it, unchanged."""
+    fixed = ask_service.routed_answer(text, role=role, student_id=student_id)
     if fixed is not None:
         _record(role, utterance, "question", "answered",
                 intent=fixed.get("intent"))
@@ -2941,8 +2945,8 @@ def handle(text: str, role: str, student_id: str | None = None,
         # fragment the fixed record router owns — "decisions by the
         # dean" — is still answered by the router first.)
         joined = " ".join(leftovers)
-        fixed = ask_service.fixed_answer(joined, role=role,
-                                         student_id=student_id)
+        fixed = ask_service.routed_answer(joined, role=role,
+                                          student_id=student_id)
         if fixed is not None:
             _record(role, text, "question", "answered",
                     intent=fixed.get("intent"))

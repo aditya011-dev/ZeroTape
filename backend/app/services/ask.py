@@ -1553,11 +1553,14 @@ def _meetings_answer(q: str, role: str, student_id: str | None,
 
 
 def _record_intent_answer(q: str, role: str, student_id: str | None,
-                          base: dict) -> dict | None:
+                          base: dict, sig: str | None = None) -> dict | None:
     """The record intents, in one place — called by the
     deterministic router (fixed_answer) so /ask and the Centre share
-    them, and never the conversation path."""
-    sig = record_signals(q)
+    them, and never the conversation path. beta.50: the
+    understanding layer may FORCE a signal (sig) — the AI chose the
+    tool; the builder still computes every fact from the record and
+    still scopes by the seat's world."""
+    sig = sig or record_signals(q)
     if sig == "top_scorer":
         return _top_scorer_answer(q, role, student_id, base)
     if sig == "rankings":
@@ -1712,6 +1715,105 @@ def _meet_status_answer(q: str, role: str, student_id: str | None,
             "summary": say}
 
 
+# ------------------------------------------------- record tool builders
+# beta.50: the fixed branches below live as named builders so the
+# understanding layer (services/understand.py) can call the SAME
+# computations as tools when the AI selects them. The builders
+# compute; the gates that decide whether a question belongs to a
+# branch stay in fixed_answer (and, on the AI path, in the AI's
+# tool choice — the builder still scopes by the seat's world).
+
+def _vetoed_answer(base: dict) -> dict:
+    from ..core.plain import veto_happened
+    vetoed = [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],
+               "status": c["status"],
+               "reasons": [veto_happened(o["reason"]) for o in c["objections"] if o.get("hard_veto")]}
+              for c in _contracts() if any(o.get("hard_veto") for o in c["objections"])]
+    return {**base, "intent": "vetoed_contracts", "results": {"vetoed": vetoed},
+            "summary": (f"{len(vetoed)} proposal(s) were caught by the fairness rules before any vote. "
+                        + ("We're fixing each one — its case on the Decisions page shows what happened and what happens next." if vetoed else "Nothing has been caught so far."))}
+
+
+def _by_agent_answer(agent_hit: str, base: dict) -> dict:
+    mine = [{"contract_id": c["contract_id"], "action": c["action"], "status": c["status"]} for c in _contracts() if c["proposer"] == agent_hit]
+    return {**base, "intent": "contracts_by_agent", "agent": agent_hit,
+            "results": {"contracts": mine},
+            "summary": f"The {agent_hit} agent has suggested {len(mine)} decision(s)."}
+
+
+def _at_risk_answer(role: str, student_id: str | None, base: dict) -> dict:
+    rows = _at_risk()
+    if role == "student":
+        # A student hears about their own workload only — never
+        # the list of classmates at risk (beta.49).
+        sid = _resolve_student_id(student_id)
+        mine = [r for r in rows if r["student_id"] == sid]
+        if mine:
+            return {**base, "intent": "at_risk", "results": {"at_risk": mine},
+                    "summary": "You are on the at-risk list yourself, "
+                               "going by the workload score — your own "
+                               "record is the only one ZeroTape shares "
+                               "with you."}
+        return {**base, "intent": "at_risk", "results": {"at_risk": []},
+                "summary": "You are not on the at-risk list — going by "
+                           "the workload score, your own work is not "
+                           "piling up. ZeroTape does not share other "
+                           "students' standing with students."}
+    names = ", ".join(r["alias"] for r in rows) or "none"
+    return {**base, "intent": "at_risk", "results": {"at_risk": rows},
+            "summary": f"{len(rows)} student(s) look at risk of falling behind, going by the workload score: {names}. Students who asked not to be counted are left out."}
+
+
+def _collisions_answer(role: str, student_id: str | None, base: dict) -> dict:
+    rows = _collisions()
+    if role == "student":
+        sid = _resolve_student_id(student_id)
+        rows = [r for r in rows if r["student_id"] == sid]
+        return {**base, "intent": "collisions", "results": {"collisions": rows},
+                "summary": ("Your deadlines are piling up (3 or more "
+                            "within 7 days) in the next 21 days — that "
+                            "is on your own record." if rows else
+                            "Your own deadlines are not piling up in "
+                            "the next 21 days — nothing on your record "
+                            "has 3 or more deadlines within 7 days.")}
+    return {**base, "intent": "collisions", "results": {"collisions": rows},
+            "summary": f"{len(rows)} student(s) have deadlines piling up (3 or more within 7 days) in the next 21 days."}
+
+
+def _trust_answer(base: dict) -> dict:
+    t = trust_service.agent_trust()
+    ranked = sorted(t["agents"], key=lambda a: (-(a["pct_committed"] if a["pct_committed"] is not None else -1), a["agent"]))
+    return {**base, "intent": "trust_ranking", "results": {"ranking": ranked},
+            "summary": "Agents ranked by how many of their suggestions were approved: "
+                       + ", ".join(f"{a['agent']} ({a['pct_committed']}%)" if a["pct_committed"] is not None else f"{a['agent']} (no suggestions yet)" for a in ranked) + "."}
+
+
+def _cost_answer(base: dict) -> dict:
+    t = trust_service.agent_trust()
+    per = {a["agent"]: a["total_cost_usd"] for a in t["agents"]}
+    return {**base, "intent": "cost_so_far", "results": {"per_agent_usd": per, "global": t["global"]},
+            "summary": f"Total AI cost so far is ${t['global']['total_cost_usd']} (worked out from how much the AI was used; the built-in rules and free plans cost $0) across {t['global']['total_ai_calls']} AI calls. The AI fell back to the built-in rules {t['global']['total_fallback_events']} time(s)."}
+
+
+def _audit_answer(base: dict) -> dict:
+    ok, broken = db.audit_verify()
+    return {**base, "intent": "audit_verify", "results": {"ok": ok, "first_broken_seq": broken, "records": len(db.audit_list())},
+            "summary": "The record chain checks out — nothing has been changed." if ok else f"The record chain is BROKEN at record {broken} — something was changed."}
+
+
+def _counts_answer(base: dict) -> dict:
+    counts: dict[str, int] = {}
+    for c in _contracts():
+        counts[c["status"]] = counts.get(c["status"], 0) + 1
+    from ..core.plain import status_word
+    if not counts:
+        return {**base, "intent": "contract_counts",
+                "results": {"counts_by_status": counts},
+                "summary": "No decisions have been recorded yet."}
+    return {**base, "intent": "contract_counts", "results": {"counts_by_status": counts},
+            "summary": "Decisions so far: " + ", ".join(f"{v} {status_word(k)}" for k, v in sorted(counts.items())) + "."}
+
+
 def fixed_answer(question: str, role: str | None = None, student_id: str | None = None) -> dict | None:
     """Pass 1 only: the deterministic intent router plus the truth-table
     answers. Returns the answer dict, or None when no fixed intent owns
@@ -1734,14 +1836,7 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
         return briefing_service.check_answer(q, role, student_id, base)
 
     if "veto" in q or "block" in q:
-        from ..core.plain import veto_happened
-        vetoed = [{"contract_id": c["contract_id"], "proposer": c["proposer"], "action": c["action"],
-                   "status": c["status"],
-                   "reasons": [veto_happened(o["reason"]) for o in c["objections"] if o.get("hard_veto")]}
-                  for c in _contracts() if any(o.get("hard_veto") for o in c["objections"])]
-        return {**base, "intent": "vetoed_contracts", "results": {"vetoed": vetoed},
-                "summary": (f"{len(vetoed)} proposal(s) were caught by the fairness rules before any vote. "
-                            + ("We're fixing each one — its case on the Decisions page shows what happened and what happens next." if vetoed else "Nothing has been caught so far."))}
+        return _vetoed_answer(base)
 
     agent_hit = next((a for a in AGENTS if a.lower() in q), None)
     # beta.49: the agent branch yields to a record intent that owns
@@ -1750,10 +1845,7 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
     # Student agent has suggested 0 decision(s)". A record signal
     # owning the question is the stronger claim.
     if agent_hit and record_signals(q) is None and ("contract" in q or "decision" in q or "propos" in q or "suggest" in q or "show" in q or "list" in q):
-        mine = [{"contract_id": c["contract_id"], "action": c["action"], "status": c["status"]} for c in _contracts() if c["proposer"] == agent_hit]
-        return {**base, "intent": "contracts_by_agent", "agent": agent_hit,
-                "results": {"contracts": mine},
-                "summary": f"The {agent_hit} agent has suggested {len(mine)} decision(s)."}
+        return _by_agent_answer(agent_hit, base)
 
     # The beta.29.1 record intents — rankings, date clashes, what is
     # coming. They run before the older keyword branches on purpose:
@@ -1775,59 +1867,19 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
 
     if "risk" in q or ("workload" in q and re.search(
             r"\b(who|which|what|how many|whose)\b", q)):
-        rows = _at_risk()
-        if role == "student":
-            # A student hears about their own workload only — never
-            # the list of classmates at risk (beta.49).
-            sid = _resolve_student_id(student_id)
-            mine = [r for r in rows if r["student_id"] == sid]
-            if mine:
-                return {**base, "intent": "at_risk", "results": {"at_risk": mine},
-                        "summary": "You are on the at-risk list yourself, "
-                                   "going by the workload score — your own "
-                                   "record is the only one ZeroTape shares "
-                                   "with you."}
-            return {**base, "intent": "at_risk", "results": {"at_risk": []},
-                    "summary": "You are not on the at-risk list — going by "
-                               "the workload score, your own work is not "
-                               "piling up. ZeroTape does not share other "
-                               "students' standing with students."}
-        names = ", ".join(r["alias"] for r in rows) or "none"
-        return {**base, "intent": "at_risk", "results": {"at_risk": rows},
-                "summary": f"{len(rows)} student(s) look at risk of falling behind, going by the workload score: {names}. Students who asked not to be counted are left out."}
+        return _at_risk_answer(role, student_id, base)
 
     if "collision" in q or "deadline" in q and "clash" in q or "piling" in q:
-        rows = _collisions()
-        if role == "student":
-            sid = _resolve_student_id(student_id)
-            rows = [r for r in rows if r["student_id"] == sid]
-            return {**base, "intent": "collisions", "results": {"collisions": rows},
-                    "summary": ("Your deadlines are piling up (3 or more "
-                                "within 7 days) in the next 21 days — that "
-                                "is on your own record." if rows else
-                                "Your own deadlines are not piling up in "
-                                "the next 21 days — nothing on your record "
-                                "has 3 or more deadlines within 7 days.")}
-        return {**base, "intent": "collisions", "results": {"collisions": rows},
-                "summary": f"{len(rows)} student(s) have deadlines piling up (3 or more within 7 days) in the next 21 days."}
+        return _collisions_answer(role, student_id, base)
 
     if "trust" in q or "best agent" in q or "rank" in q:
-        t = trust_service.agent_trust()
-        ranked = sorted(t["agents"], key=lambda a: (-(a["pct_committed"] if a["pct_committed"] is not None else -1), a["agent"]))
-        return {**base, "intent": "trust_ranking", "results": {"ranking": ranked},
-                "summary": "Agents ranked by how many of their suggestions were approved: "
-                           + ", ".join(f"{a['agent']} ({a['pct_committed']}%)" if a["pct_committed"] is not None else f"{a['agent']} (no suggestions yet)" for a in ranked) + "."}
+        return _trust_answer(base)
 
     if "cost" in q or "spend" in q or "spent" in q or "token" in q:
-        t = trust_service.agent_trust()
-        per = {a["agent"]: a["total_cost_usd"] for a in t["agents"]}
-        return {**base, "intent": "cost_so_far", "results": {"per_agent_usd": per, "global": t["global"]},
-                "summary": f"Total AI cost so far is ${t['global']['total_cost_usd']} (worked out from how much the AI was used; the built-in rules and free plans cost $0) across {t['global']['total_ai_calls']} AI calls. The AI fell back to the built-in rules {t['global']['total_fallback_events']} time(s)."}
+        return _cost_answer(base)
 
     if ("chain" in q and ("intact" in q or "verify" in q or "audit" in q)) or ("audit" in q and ("verify" in q or "chain" in q or "intact" in q)) or "changed" in q and ("record" in q or "audit" in q):
-        ok, broken = db.audit_verify()
-        return {**base, "intent": "audit_verify", "results": {"ok": ok, "first_broken_seq": broken, "records": len(db.audit_list())},
-                "summary": "The record chain checks out — nothing has been changed." if ok else f"The record chain is BROKEN at record {broken} — something was changed."}
+        return _audit_answer(base)
 
     # Decision counts — never for a meeting question (the beta.33 meet
     # intent above owns those; this is the second lock, so a reworded
@@ -1849,16 +1901,7 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
             r"\b(students?|teachers?|marks?|scores?|failing|failed|"
             r"class|courses?|subjects?|leave)\b", q)
         if _decision_object or (_status_word and not _other_world):
-            counts: dict[str, int] = {}
-            for c in _contracts():
-                counts[c["status"]] = counts.get(c["status"], 0) + 1
-            from ..core.plain import status_word
-            if not counts:
-                return {**base, "intent": "contract_counts",
-                        "results": {"counts_by_status": counts},
-                        "summary": "No decisions have been recorded yet."}
-            return {**base, "intent": "contract_counts", "results": {"counts_by_status": counts},
-                    "summary": "Decisions so far: " + ", ".join(f"{v} {status_word(k)}" for k, v in sorted(counts.items())) + "."}
+            return _counts_answer(base)
 
     # Who-does-what questions never reach the adviser (Part D).
     auth = _authority_answer(q, role, base)
@@ -1869,10 +1912,27 @@ def fixed_answer(question: str, role: str | None = None, student_id: str | None 
     return None
 
 
+def routed_answer(question: str, role: str | None = None,
+                  student_id: str | None = None) -> dict | None:
+    """The question router the Centre uses (beta.50): with a live
+    provider, the understanding layer reads the question first and
+    answers through the record tools; without one — or when it
+    declines or degrades — the deterministic router answers,
+    exactly as before. Returns None when neither owns the
+    question (the Centre's conversation path takes it)."""
+    from . import understand as understand_service
+    out = understand_service.understanding_answer(
+        question, role=role, student_id=student_id)
+    if out is not None:
+        return out
+    return fixed_answer(question, role=role, student_id=student_id)
+
+
 def answer(question: str, role: str | None = None, student_id: str | None = None) -> dict:
-    """Ask's public face, unchanged: the deterministic router first,
-    the general answerer for everything else."""
-    out = fixed_answer(question, role=role, student_id=student_id)
+    """Ask's public face: the understanding layer first when a live
+    provider is configured (beta.50), then the deterministic
+    router, then the general answerer for everything else."""
+    out = routed_answer(question, role=role, student_id=student_id)
     if out is not None:
         return out
     role = (role or "developer").lower()

@@ -38,9 +38,16 @@ class FakeProvider:
     def __init__(self, reply=CANNED):
         self.reply = reply
         self.calls = []
+        # beta.50: the understanding layer reads the question first.
+        # The fake answers its tool-selection step with no tools by
+        # default (a "why" question owns no record tool), so the
+        # free-form path below is what these tests exercise.
+        self.selection = '{"tools": []}'
 
     def chat(self, system, user):
         self.calls.append((system, user))
+        if "tool-selection step" in system:
+            return self.selection
         return self.reply
 
 
@@ -70,15 +77,27 @@ def test_freeform_staff_answer_grounded(fake, client):
     assert a["summary"] == CANNED
     assert "decisions" in a["sources"] and "courses" in a["sources"]
     # the adviser was handed a pack built from real records, incl. CS201
-    assert len(fake.calls) == 1
-    _system, user = fake.calls[0]
+    # (beta.50: call one is the tool-selection step, which chose no
+    # tool for this question; the pack rides in the free-form call)
+    assert len(fake.calls) == 2
+    _system, user = fake.calls[-1]
     assert "CS201" in user and "34 out of 100" in user
 
 
 def test_fixed_intents_still_win_with_adviser_on(fake, client):
+    # beta.50 restated: the AI reads first and selects the at-risk
+    # tool; the answer is still the deterministic intent's own —
+    # same intent, same facts, computed from the record. (The
+    # canned composition mentions numbers no tool returned, so
+    # the grounding check rejects it and the tool's own rendering
+    # is what is shown.)
+    fake.selection = ('{"tools": [{"tool": "at_risk", "course": null,'
+                      ' "person": null}]}')
     a = client.post("/ask", json={"question": "Who is at risk?"}, headers=DEAN).json()
     assert a["intent"] == "at_risk"
-    assert fake.calls == []  # the router answered; the adviser was never called
+    assert a["results"]["tools_used"] == ["at_risk"]
+    assert "look at risk of falling behind" in a["summary"]
+    assert a["results"]["rendering"] == "deterministic"
 
 
 def test_freeform_student_pack_contains_only_that_student(fake, client):
@@ -86,7 +105,7 @@ def test_freeform_student_pack_contains_only_that_student(fake, client):
     a = client.post("/ask", json={"question": "How is everyone else in my class doing this week?"},
                     headers=STUDENT).json()
     assert a["intent"] == "free_form"
-    _system, pack = fake.calls[0]
+    _system, pack = fake.calls[-1]
     # own world is present (demo identity = first seeded student)
     assert "Student A" in pack
     # nothing about any other student may reach the model
@@ -99,7 +118,7 @@ def test_freeform_student_pack_contains_only_that_student(fake, client):
 def test_freeform_student_pack_follows_student_header(fake, client):
     headers = {**STUDENT, "X-ZT-Student-Id": "s-003"}
     client.post("/ask", json={"question": "How does my own week look?"}, headers=headers).json()
-    _system, pack = fake.calls[0]
+    _system, pack = fake.calls[-1]
     assert "Student C" in pack
     assert "Student A" not in pack and "Student B" not in pack
 

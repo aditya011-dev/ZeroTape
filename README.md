@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **603 pytest tests, all passing · 170 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.49** — the official frontend lives in `frontend/`:
+- **624 pytest tests, all passing · 170 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.50** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -193,6 +193,58 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.50 (2026-12-09) — understanding-first: the AI reads
+  the question, the record tools answer it.** The owner's
+  architecture order: "We don't want it this way, we need the
+  verdict" — the pattern-matching gatekeeper as the FIRST
+  reader of a question is rejected, and his follow-up: "and
+  proper fluency of ai, like you obv." Built as
+  `services/understand.py`. When a live provider is configured,
+  the AI interprets the ask (any phrasing) and selects which
+  record tools answer it — the beta.43.1/49 deterministic
+  families (failing count, top scorer, falling behind, course
+  status, standing, rankings, deadlines, clashes, meetings and
+  their status, decision counts, vetoes, workload, rules in
+  force, jobs, checking results, agents, cost, the audit chain,
+  who does what, triage, check) become tools the AI calls with
+  parameters (course, person). The tools compute every fact
+  from the database exactly as before and are seat-scoped by
+  the beta.45 world exactly as before — the AI cannot widen a
+  seat's world by asking; a tool asked about a course outside
+  the asker's world returns the not-your-course answer, and
+  that is the only fact the composer ever sees. The AI then
+  composes the final answer ONLY from tool-returned facts —
+  fluent, natural, connected sentences; names, numbers and
+  verdicts verbatim; fluency lives in the connective language
+  only — under the product voice laws (plainest English, no
+  short forms, counts in words, shares stated as shares). A
+  GROUNDING CHECK verifies the composition before it is shown:
+  every number, every full name and every course code in it
+  must trace to a tool-returned fact; anything untraceable is
+  rejected and the tools' own deterministic rendering is shown
+  instead (the answer's grounding card names the tools used
+  and which rendering was shown). Hard guardrails: the AI may
+  never state a record fact no tool returned — if the tools
+  return nothing, the honest not-in-the-record path answers as
+  before; a malformed or unavailable tool choice degrades to
+  the deterministic pattern path, never to invention;
+  negotiation and decisions are UNTOUCHED — B8 stands, this
+  changes question-answering only, and an order in the Centre
+  still goes through the governed order flows, never through
+  this layer. Offline floor: with the local provider the layer
+  steps aside entirely and behaviour is the widened
+  deterministic net (beta.49) — never worse than before. The
+  AI-led path is proven on this machine through the in-repo
+  test-double provider (scripted tool choices and
+  compositions, including the trap compositions the grounding
+  check must catch): 21 tests in `tests/test_beta50.py`, the
+  owner's two questions answered through both paths on both
+  routes; frames in `.shotwork/beta50/` are test-double
+  driven and labelled as such. Two older tests that pinned
+  the superseded architecture literally ("the adviser was
+  never called") were restated to the new one with their
+  protective intent intact, and the decisions log records it.
+  624 pytest green in both trees.
 - **beta.49 (2026-12-09) — the record-answering sweep: every
   question family cross-verified, the failure classes fixed.**
   The owner's live test put two questions to the Teacher seat on
