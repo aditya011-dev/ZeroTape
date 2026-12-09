@@ -5,7 +5,7 @@ import logoLightUrl from './zerotape-logo-light.png'
 import SquareCursor from './components/SquareCursor'
 import ThemeToggle from './components/ThemeToggle'
 import Login from './components/Login'
-import { setStoredRole } from '../api.js'
+import Console from '../console/Console.jsx'
 
 // ZeroTape console login + working console — React conversion of the
 // exported prototype zerotape-console-prototype.html (current live version).
@@ -21,32 +21,6 @@ import { setStoredRole } from '../api.js'
 // never flashes the wrong theme on load. The toggle flips it and adds a
 // 0.45s .theme-anim cross-fade, removed after 520ms.
 
-// beta.40 — the door's destination changed, nothing else. This login
-// (screens, Google/email flow, seat picker) stays exactly as built,
-// but ENTER now hands over to the glass console — ConsoleRoot in
-// src/App.jsx, the console of record the owner approved (beta.36,
-// carried through beta.39) — instead of the prototype console in
-// src/console/, which stays in the tree, unmounted at this door.
-// The picked seat is written to the glass console's own seat store
-// (localStorage 'zt-role', see src/api.js), the door flag is set,
-// and the page reloads: src/main-app.jsx then boots the console
-// alone. The reload is deliberate — this login's stylesheet styles
-// bare header/h1 elements, and the console's shell is built from
-// the same elements, so the two pages can never share a document
-// without deforming each other; each stands alone, as shipped.
-// The Red-Team Auditor has no seat in the glass console either (it
-// is an agent, never a seat), so its veto-view link lands on the
-// Developer seat, where the referees and the audit record live.
-const SEAT_IDS = {
-  Dean: 'dean',
-  Teacher: 'teacher',
-  Mentor: 'mentor',
-  Student: 'student',
-  Assistant: 'assistant',
-  Developer: 'developer',
-  Auditor: 'developer',
-}
-
 const THEME_KEY = 'zerotape-theme'
 
 function initialTheme() {
@@ -61,6 +35,7 @@ function initialTheme() {
 
 export default function ConsoleLogin() {
   const [theme, setTheme] = useState(initialTheme)
+  const [role, setRole] = useState(null) // null = on the login screen
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -77,15 +52,9 @@ export default function ConsoleLogin() {
     window.setTimeout(() => document.documentElement.classList.remove('theme-anim'), 520)
   }
 
-  function enter(pickedRole) {
-    const seatId = SEAT_IDS[pickedRole]
-    try {
-      if (seatId) setStoredRole(seatId)
-      window.sessionStorage.setItem('zt-door', 'glass')
-    } catch {
-      // A blocked store just means the console opens on its own seat.
-    }
-    window.location.reload()
+  function signOut() {
+    setRole(null)
+    window.scrollTo(0, 0)
   }
 
   return (
@@ -99,7 +68,11 @@ export default function ConsoleLogin() {
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </header>
 
-      <Login onEnter={enter} />
+      {role === null ? (
+        <Login onEnter={(pickedRole) => { setRole(pickedRole); window.scrollTo(0, 0) }} />
+      ) : (
+        <Console role={role} onSignOut={signOut} />
+      )}
     </>
   )
 }

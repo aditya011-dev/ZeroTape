@@ -364,6 +364,7 @@ export default function Experience({ onHome }) {
   const agentListRef = useRef(null)
   const railRef = useRef(null)
   const scrimRef = useRef(null)
+  const heroScrimRef = useRef(null)
   const ctaRef = useRef(null)
   const prevF = useRef(0)
   const sigRef = useRef('')
@@ -441,6 +442,15 @@ export default function Experience({ onHome }) {
       }
       if (scrimRef.current) {
         scrimRef.current.style.opacity = (0.92 * ss(f, 15.55, 16.1)).toFixed(3)
+      }
+      if (heroScrimRef.current) {
+        // Hero scrim: at beat 0 the centred words sit directly on the
+        // brightest part of the brain — dense scanlines and a glowing
+        // core cross "your semester." and the kicker. This soft cream
+        // wash sits behind the words only (same pattern as the CTA
+        // scrim below), full at the hero and gone by beat 1, when the
+        // text moves left and the brain gets the right side to itself.
+        heroScrimRef.current.style.opacity = (0.88 * (1 - ss(f, 0.3, 0.85))).toFixed(3)
       }
       if (ctaRef.current) {
         ctaRef.current.style.pointerEvents = blockOpacity(f, BEAT_COUNT - 1) > 0.5 ? 'auto' : 'none'
@@ -520,6 +530,20 @@ export default function Experience({ onHome }) {
           opacity: 0,
           background:
             'radial-gradient(ellipse 76% 62% at 50% 50%, rgba(253,248,232,0.88) 0%, rgba(253,248,232,0.55) 52%, transparent 78%)',
+        }}
+      />
+      {/* Hero scrim — a soft cream wash behind the opening words only.
+          Same cream as the page (#F5E9CB), centred where the centred
+          hero text sits (50% 46%), so the brain's bright strands and
+          cores stop crossing the words. The brain stays bright at the
+          edges, and the wash is fully gone by beat 1. */}
+      <div
+        ref={heroScrimRef}
+        className="pointer-events-none fixed inset-0 z-[3]"
+        style={{
+          opacity: 0.88,
+          background:
+            'radial-gradient(ellipse 72% 58% at 50% 46%, rgba(245,233,203,0.94) 0%, rgba(245,233,203,0.72) 48%, rgba(245,233,203,0.28) 68%, transparent 82%)',
         }}
       />
 
