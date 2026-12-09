@@ -1,8 +1,11 @@
 """beta.44 — assessment checking: teacher-uploaded work (text, code,
-photographed handwritten pages, PDFs) checked against the teacher's
-answer key, cross-checked across the class set, and evaluated by the
-AI provider — advisory only. The teacher's confirmation is the only
-door through which a final mark enters the record.
+photographed handwritten pages, PDFs) checked against the questions,
+cross-checked across the class set, and evaluated by the AI
+provider — advisory only. The teacher's confirmation is the only
+door through which a final mark enters the record. (Since beta.48
+there is no answer key: the KEY constant below is the question
+paper — the questions with their marks — and the jobs are created
+through the keyless door.)
 
 Honesty pins, all under the LOCAL provider (this machine holds no
 live key): a handwritten page is recorded as COULD NOT BE READ with
@@ -59,7 +62,7 @@ def client():
 
 def _job(client, subs, headers=TEACHER, **kw):
     body = {"created_by": "teacher-1", "title": kw.get("title", "Biology test 1"),
-            "module": kw.get("module", "BIO101"), "answer_key": kw.get("key", KEY),
+            "module": kw.get("module", "BIO101"), "questions": kw.get("key", KEY),
             "criteria": kw.get("criteria", ""), "submissions": subs}
     return client.post("/checking/jobs", json=body, headers=headers)
 

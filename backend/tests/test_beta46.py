@@ -148,7 +148,7 @@ def _job(client, module, monkeypatch):
     monkeypatch.setattr(checking, "get_provider", lambda: _Double())
     r = client.post("/checking/jobs", json={
         "title": f"{module} class test", "module": module,
-        "answer_key": "Q1 (10 marks): the definition.",
+        "questions": "Q1. What is the definition? (10 marks)",
         "submissions": [{"student_alias": "Aditya Sharma",
                          "filename": "a.txt", "kind": "text",
                          "content": "Q1: the definition, written out."}]},
@@ -186,7 +186,7 @@ def test_literal_rule_carried_word_for_word(client, monkeypatch):
     monkeypatch.setattr(checking, "get_provider", lambda: _Cap())
     r = client.post("/checking/jobs", json={
         "title": "SCM test", "module": "SCM",
-        "answer_key": "Q1 (10 marks): the definition.",
+        "questions": "Q1. What is the definition? (10 marks)",
         "submissions": [{"student_alias": "Aditya Sharma",
                          "filename": "a.txt", "kind": "text",
                          "content": "Q1: the definition, written out."}]},

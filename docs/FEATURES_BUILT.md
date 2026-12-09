@@ -1002,3 +1002,87 @@ standing line that promotion is the owner's call.
   shadow's v2 state); the two shape-bound v1 pins were extended
   to the longer state with their assertions untouched. 501
   pytest green in both trees.
+
+### 34. Checking without an answer key — and a correction memory (v2.0.0-beta.48, 2026-12-09)
+
+The owner's order, over a screenshot of the beta.44 Check work
+form: "NO answer keys — then what will be the use case to fasten
+everything. Use AI brain top class to check the sheets yourself,
+and if teacher finds some problem in the assignment then
+ZeroTape remembers it and applies for further checking."
+
+- **No key anywhere.** The answer-key field is gone from the
+  form and from the job door. A job is created from the
+  assessment name, the course, the QUESTIONS, optional marking
+  notes and the students' files. The questions come three ways:
+  pasted as the question paper, uploaded as a file (read like a
+  submission — text directly, a photograph through the provider's
+  vision, a PDF by best-effort extraction), or not supplied at
+  all, in which case the evaluation reads them from the sheets
+  themselves, since the questions are commonly printed on them.
+  A paper that cannot be read falls back to the sheets with a
+  plain note on the job — never a silent swap. The old
+  `answer_key` column stays in the table for rows written before
+  beta.48; it is never surfaced as a key again.
+- **Marks from the paper, or proposed.** Where the paper prints
+  per-question marks ("Q1 (10 marks)"), the split is read from
+  it. Where it prints none, the evaluation proposes the split
+  and the report shows it labelled as proposed — the teacher
+  sees it before confirming. The teacher's marks-per-question
+  rule (beta.44's template) still binds as the stated source
+  when one is live.
+- **The AI checks on its own.** The evaluation judges each
+  answer against the question, the model's own knowledge, the
+  marking notes, the teacher's live rules in her exact words
+  (beta.46, unchanged) and her earlier corrections. Every report
+  carries the judged-against line — "Checked against the
+  questions …, your marking notes, your rules, and your earlier
+  corrections — no answer key was used" — with each part present
+  only when it truly took part. Findings the model marks unsure
+  are carried through and shown as "Needs your eye" rather than
+  stated flatly. The Master Spec laws are unchanged: suggested
+  marks only, teacher confirmation records the final mark, late
+  deductions by code, similarity evidence never a verdict,
+  unreadable pages never guessed; under the local provider the
+  deterministic parts run and the evaluation says honestly it
+  is waiting for a live provider.
+- **The correction memory (the heart).** `checking_lessons`:
+  when a teacher, while confirming, writes a correction in
+  words, marks a finding wrong, or changes a suggested mark, a
+  lesson is stored — teacher (the job's creator), course, her
+  words (or a plain statement of the mark change / wrong
+  finding), what it attached to, timestamp — and audit-chained
+  (`checking_lesson`). A new lesson immediately re-runs the
+  still-unconfirmed reports in the same batch with the lesson
+  included; a report whose suggestion actually changed is
+  marked "adjusted by your correction" (`checking_lesson_applied`
+  in the chain, with the count). Lessons ride into every future
+  job for that teacher + course as explicit instructions and are
+  cited in each report ("Applied from your earlier correction:
+  …"). The Check work page lists her lessons with a retire
+  control; retiring stops a lesson applying and is chained
+  (`checking_lesson_retired`). Scope is strict: the teacher who
+  taught it, that course only (a job with no course chosen is
+  its own scope — its lessons apply to her later course-less
+  jobs and nowhere else) — mentor parity on every door,
+  students get 403, a non-owner retire reads as not-found, and
+  lesson text never reaches a student's own results.
+- **Pins.** `tests/test_beta48.py` (18): the three question
+  modes with their judged-against lines, the unreadable-paper
+  fallback note, marks read from the paper, the proposed split
+  shown as proposed, unsure findings carried through, the
+  correction heart end to end (batch adjustment + future-job
+  citation + chain), retire, teacher/course scoping, the
+  mark-change and wrong-finding lessons, and the student-leak
+  guard. Four neighbouring-case pins ride along (the
+  sweep the owner ordered the same morning): an empty batch is
+  refused in plain words, a whole batch of unreadable pages
+  stays honest, a lesson cannot move what code decides (the
+  late deduction and the pass line), and a lesson that
+  contradicts a live rule is surfaced to the evaluation beside
+  the rule — never silently resolved. The beta.44 suite was
+  adapted to the questions door with its pins intact. 519
+  pytest green in both trees; frames
+  in `.shotwork/beta48/`. Live checking runs on the owner's Mac
+  with his keys; on this machine the flow is proven against the
+  in-repo test double, as everywhere in the suite.

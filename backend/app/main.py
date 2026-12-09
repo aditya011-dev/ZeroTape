@@ -1819,7 +1819,11 @@ class CheckingIn(BaseModel):
     created_by: str = "teacher-1"
     title: str
     module: str | None = None
-    answer_key: str
+    # beta.48: there is no answer key. The questions come pasted,
+    # or as an uploaded question paper, or not at all — then they
+    # are read from the students' sheets themselves.
+    questions: str = ""
+    questions_file: CheckingSubmission | None = None
     criteria: str = ""
     submissions: list[CheckingSubmission] = []
 
@@ -1827,17 +1831,28 @@ class CheckingConfirmIn(BaseModel):
     student_alias: str
     final_mark: float
     confirmed_by: str = "teacher-1"
+    # beta.48: the teaching moment — a correction in the teacher's
+    # words, and/or the question whose finding was wrong. Either
+    # one (or a changed mark) becomes a remembered lesson.
+    correction: str = ""
+    wrong_question: str | None = None
+
+class CheckingLessonRetireIn(BaseModel):
+    teacher: str
 
 @app.post("/checking/jobs")
 def checking_create(body: CheckingIn, x_zt_role: str | None = Header(default=None)):
-    """Create a checking job: one assessment, the teacher's answer
-    key, and the class's submissions (text/code as today, plus
-    photographed pages and PDFs). Teacher/mentor only — parity."""
+    """Create a checking job: one assessment, its questions (pasted,
+    uploaded as the question paper, or read from the sheets), and
+    the class's submissions (text/code as today, plus photographed
+    pages and PDFs). No answer key — the AI checks against the
+    questions themselves. Teacher/mentor only — parity."""
     role = require(x_zt_role, {"teacher", "mentor"}, "assessment checking")
     try:
         return checking_service.create_job(
-            body.created_by, body.title, body.module, body.answer_key,
-            body.criteria, [s.model_dump() for s in body.submissions])
+            body.created_by, body.title, body.module, body.questions,
+            body.criteria, [s.model_dump() for s in body.submissions],
+            body.questions_file.model_dump() if body.questions_file else None)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -1857,11 +1872,31 @@ def checking_get(jid: str, x_zt_role: str | None = Header(default=None)):
 def checking_confirm(jid: str, body: CheckingConfirmIn,
                      x_zt_role: str | None = Header(default=None)):
     """The teacher's own confirmation — the only door through which
-    a final mark enters the record. Teacher/mentor only."""
+    a final mark enters the record. A correction given with it is
+    remembered as a lesson (beta.48). Teacher/mentor only."""
     require(x_zt_role, {"teacher", "mentor"}, "confirming marks")
     try:
-        return checking_service.confirm_mark(jid, body.student_alias,
-                                             body.final_mark, body.confirmed_by)
+        return checking_service.confirm_mark(
+            jid, body.student_alias, body.final_mark, body.confirmed_by,
+            correction=body.correction, wrong_question=body.wrong_question)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+@app.get("/checking/lessons")
+def checking_lessons(teacher: str, x_zt_role: str | None = Header(default=None)):
+    """One teacher's remembered corrections — hers alone. A mentor
+    reads her own the same way (parity)."""
+    require(x_zt_role, {"teacher", "mentor"}, "your remembered corrections")
+    return {"lessons": checking_service.list_lessons(teacher)}
+
+@app.post("/checking/lessons/{lid}/retire")
+def checking_lesson_retire(lid: str, body: CheckingLessonRetireIn,
+                           x_zt_role: str | None = Header(default=None)):
+    """Retire one of your own lessons — it stops applying from
+    this moment, and the retirement enters the record."""
+    require(x_zt_role, {"teacher", "mentor"}, "retiring a correction")
+    try:
+        return checking_service.retire_lesson(lid, body.teacher)
     except ValueError as e:
         raise HTTPException(404, str(e))
 

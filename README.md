@@ -38,8 +38,8 @@ decision takes minutes, and can be proved later.
   precedent-aware negotiations, learning digest.
 - **Paraphrase Shield verified LIVE 19/19 (100%), 0 false positives** —
   Groq judging 19 disguised-bias rationales, 2026-10-28 (see `docs/decisions.md`).
-- **501 pytest tests, all passing · 168 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
-- **Frontend: v2.0.0-beta.46** — the official frontend lives in `frontend/`:
+- **519 pytest tests, all passing · 170 API endpoints (path and method pairs, counted from the running app)** (`docs/api-contract.md`).
+- **Frontend: v2.0.0-beta.48** — the official frontend lives in `frontend/`:
   a public front door built to our own top standard (Ink & Signal identity, the exact final
   ring mark, slowly rotating, live brain data) plus a separate
   scroll-driven Experience — a real scanned brain (Science Museum Group,
@@ -193,6 +193,45 @@ decision takes minutes, and can be proved later.
   against a promising provider double); frontend build green in
   both trees. NOT pushed alone — on the owner's word it ships
   together with beta.30, below.
+- **beta.48 (2026-12-09) — checking without an answer key, and a
+  correction memory.** The owner's order, over a screenshot of the
+  beta.44 form: "NO answer keys — then what will be the use case
+  to fasten everything. Use AI brain top class to check the sheets
+  yourself, and if teacher finds some problem in the assignment
+  then ZeroTape remembers it and applies for further checking."
+  The key is gone end to end: a job is created from the assessment
+  name, the course, the QUESTIONS (pasted, uploaded as the
+  question paper, or — when not supplied — read from the sheets
+  themselves, since the questions are commonly printed on them),
+  optional marking notes, and the students' files. Marks per
+  question are read from the paper where printed; where none are
+  printed, the evaluation proposes a split and the report shows
+  it as proposed before the teacher confirms. The AI judges each
+  answer against the question, its own knowledge, the marking
+  notes, the teacher's live rules in her exact words, and her
+  earlier corrections; every report states what it judged against,
+  ending "no answer key was used", and findings the AI is unsure
+  of are marked as needing the teacher's eye rather than stated
+  flatly. The heart of the build is the CORRECTION MEMORY: when a
+  teacher, while confirming, changes a suggested mark, marks a
+  finding as wrong, or writes a correction in words ("a labelled
+  diagram earns the mark"), it is stored as a checking lesson —
+  teacher, course, her words, what it attached to — and
+  audit-chained. Lessons re-run the still-unconfirmed reports in
+  the same batch (a report changed by one is marked "adjusted by
+  your correction"), ride into every future job for that teacher
+  and course as explicit instructions and are cited in the
+  report, and are listed on the Check work page with a retire
+  control (retired stops them applying, chained). A lesson belongs
+  to the teacher who taught it — mentor parity, never another
+  teacher, never another course; a job with no course chosen is
+  its own scope, remembered for her later course-less jobs. Master Spec laws unchanged:
+  suggested marks only, teacher confirmation records the final
+  mark, late deductions by code, no plagiarism verdict, unreadable
+  pages never guessed; the local provider runs the deterministic
+  parts and the AI evaluation waits honestly. 519 pytest green in
+  both trees (18 new in `tests/test_beta48.py`); frames in
+  `.shotwork/beta48/`.
 - **beta.47 (2026-12-08) — Brain Lab twin v2: the brain retrains
   on the new world.** The owner's reason: train the brain this way
   so a future D2L integration gets smoothness. The twin now

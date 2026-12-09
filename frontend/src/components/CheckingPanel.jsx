@@ -5,14 +5,18 @@ import { useApi } from '../hooks'
 import { ActionButton, Panel } from './ui'
 import { countWords, numWord } from '../convo/sentences'
 
-// Assessment checking (beta.44) — the teacher's side. One assessment:
-// the answer key, the marking notes, and the class's work — written
-// files, photographed handwritten pages, or PDFs. ZeroTape reads
-// what it can (and says plainly what it could not read, and why),
-// checks each piece against the key, compares the class's work with
-// each other, and — where a live AI key is set — suggests a mark per
-// student with its reasoning. Every mark here is a suggestion: only
-// the teacher's own confirmation records a final mark.
+// Assessment checking (beta.44; keyless since beta.48) — the
+// teacher's side. One assessment: the questions (pasted, uploaded
+// as the question paper, or read from the sheets themselves —
+// there is no answer key), the marking notes, and the class's
+// work — written files, photographed handwritten pages, or PDFs.
+// ZeroTape reads what it can (and says plainly what it could not
+// read, and why), checks each piece against the questions,
+// compares the class's work with each other, and — where a live
+// AI key is set — suggests a mark per student with its reasoning.
+// Every mark here is a suggestion: only the teacher's own
+// confirmation records a final mark. And a correction given while
+// confirming is remembered, and applied to later checking.
 
 const KIND_BY_EXT = {
   py: 'code', ipynb: 'notebook', txt: 'text', md: 'text',
@@ -53,22 +57,33 @@ function summaryLine(s) {
 
 function ReportCard({ rep, jobId, onConfirmed }) {
   const [mark, setMark] = useState(rep.suggested_mark ?? '')
+  const [correction, setCorrection] = useState('')
+  const [wrongFor, setWrongFor] = useState('')
   const [busy, setBusy] = useState(false)
   const [fail, setFail] = useState(null)
   const r = rep.report || {}
   const ev = r.evaluation || {}
+  const split = r.marks_split || {}
+  const wrongOptions = [
+    ...new Set([
+      ...(Array.isArray(r.questions) ? r.questions.map((q) => q.label) : []),
+      ...(Array.isArray(ev.per_question) ? ev.per_question.map((q) => q.question) : []),
+    ]),
+  ]
 
   async function confirm() {
     if (mark === '' || Number.isNaN(Number(mark))) return
     setBusy(true)
     setFail(null)
     try {
-      await api.post(`/checking/jobs/${jobId}/confirm`, {
+      const out = await api.post(`/checking/jobs/${jobId}/confirm`, {
         student_alias: rep.student_alias,
         final_mark: Number(mark),
         confirmed_by: getRole(),
+        correction: correction.trim(),
+        wrong_question: wrongFor || null,
       })
-      onConfirmed?.()
+      onConfirmed?.(out)
     } catch (e) {
       setFail(e.message)
     } finally {
@@ -86,6 +101,31 @@ function ReportCard({ rep, jobId, onConfirmed }) {
         </p>
       </div>
       <p className="mt-1 text-xs leading-relaxed text-slate-500">{rep.read_note}</p>
+
+      {r.judged_against && (
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">{r.judged_against}</p>
+      )}
+
+      {split.source && Array.isArray(split.per_question) && split.per_question.length > 0 && (
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
+          {split.source === 'proposed by the AI evaluation' ? (
+            <span className="text-zt-yellow">
+              The marks split was proposed by the AI evaluation — check it before
+              you confirm:{' '}
+            </span>
+          ) : (
+            <span>Marks from {split.source}: </span>
+          )}
+          {split.per_question.map((p) => `${p.label} — ${p.marks} marks`).join(' · ')}
+          {split.total != null ? ` (${split.total} in all)` : ''}
+        </p>
+      )}
+
+      {r.adjusted_by_correction && (
+        <p className="mt-1.5 text-sm font-medium leading-relaxed text-zt-teal">
+          Adjusted by your correction: &ldquo;{r.adjusted_by_correction}&rdquo;
+        </p>
+      )}
 
       {Array.isArray(r.questions) && r.questions.length > 0 && (
         <ul className="mt-2.5 space-y-1">
@@ -129,7 +169,10 @@ function ReportCard({ rep, jobId, onConfirmed }) {
           </p>
           {Array.isArray(ev.per_question) && ev.per_question.map((q, i) => (
             <p key={i} className="mt-1 text-sm leading-relaxed text-slate-300">
-              {q.question} — {q.finding}
+              {q.question} —{' '}
+              {q.unsure && <span className="text-zt-yellow">Needs your eye — </span>}
+              {q.finding}
+              {q.mark != null && q.out_of != null ? ` (${q.mark} of ${q.out_of})` : ''}
             </p>
           ))}
           {ev.suggested_mark != null && (
@@ -149,6 +192,10 @@ function ReportCard({ rep, jobId, onConfirmed }) {
         <p key={i} className="mt-1.5 text-sm leading-relaxed text-zt-teal">{line}</p>
       ))}
 
+      {Array.isArray(r.lessons_applied) && r.lessons_applied.map((line, i) => (
+        <p key={i} className="mt-1.5 text-sm leading-relaxed text-zt-teal">{line}</p>
+      ))}
+
       {r.pass_line && (
         <p className="mt-1.5 text-sm leading-relaxed text-slate-200">
           Pass mark {r.pass_line.pass_mark_pct}% — this work&rsquo;s mark (
@@ -163,24 +210,51 @@ function ReportCard({ rep, jobId, onConfirmed }) {
             Final mark: {rep.final_mark} — confirmed by the teacher and on the record.
           </p>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="text-sm text-slate-300" htmlFor={`mark-${rep.report_id}`}>
-              Final mark
-            </label>
-            <input
-              id={`mark-${rep.report_id}`}
-              type="number"
-              step="any"
-              value={mark}
-              onChange={(e) => setMark(e.target.value)}
-              className="w-24 rounded-md border border-line bg-ink px-2.5 py-1.5 text-sm text-slate-100"
-            />
-            <ActionButton busy={busy} onClick={confirm}>
-              Confirm this mark
-            </ActionButton>
-            <span className="text-xs text-slate-500">
-              Your number is the one that goes on the record — the suggestion is only advice.
-            </span>
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-sm text-slate-300" htmlFor={`mark-${rep.report_id}`}>
+                Final mark
+              </label>
+              <input
+                id={`mark-${rep.report_id}`}
+                type="number"
+                step="any"
+                value={mark}
+                onChange={(e) => setMark(e.target.value)}
+                className="w-24 rounded-md border border-line bg-ink px-2.5 py-1.5 text-sm text-slate-100"
+              />
+              <ActionButton busy={busy} onClick={confirm}>
+                Confirm this mark
+              </ActionButton>
+              <span className="text-xs text-slate-500">
+                Your number is the one that goes on the record — the suggestion is only advice.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-start gap-2">
+              <textarea
+                value={correction}
+                onChange={(e) => setCorrection(e.target.value)}
+                placeholder="Tell ZeroTape what to remember (not required) — a correction in your words, e.g. a labelled diagram earns the mark. It is kept, and applied to your later checking for this course."
+                rows={2}
+                aria-label="A correction for ZeroTape to remember"
+                className="w-full max-w-xl rounded-md border border-line bg-ink px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-500"
+              />
+              {wrongOptions.length > 0 && (
+                <label className="text-xs leading-relaxed text-slate-500">
+                  A finding is wrong for (not required){' '}
+                  <select
+                    value={wrongFor}
+                    onChange={(e) => setWrongFor(e.target.value)}
+                    className="ml-1 rounded-md border border-line bg-ink px-2 py-1 text-sm text-slate-100"
+                  >
+                    <option value="">None</option>
+                    {wrongOptions.map((label) => (
+                      <option key={label} value={label}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
           </div>
         )}
         {fail && <p className="mt-2 text-sm text-zt-rose">{fail}</p>}
@@ -189,18 +263,27 @@ function ReportCard({ rep, jobId, onConfirmed }) {
   )
 }
 
+const LESSON_KIND_WORDS = {
+  words: 'in your words',
+  mark: 'a mark you changed',
+  finding: 'a finding you marked wrong',
+}
+
 export default function CheckingPanel({ kicker }) {
   const modulesQ = useApi('/modules')
   const modules = modulesQ.data?.modules || modulesQ.data || []
   const [title, setTitle] = useState('')
   const [moduleId, setModuleId] = useState('')
-  const [answerKey, setAnswerKey] = useState('')
+  const [questions, setQuestions] = useState('')
+  const [paperFile, setPaperFile] = useState(null)
   const [criteria, setCriteria] = useState('')
   const [files, setFiles] = useState([])
   const [busy, setBusy] = useState(false)
   const [fail, setFail] = useState(null)
   const [jobs, setJobs] = useState([])
   const [openJob, setOpenJob] = useState(null)
+  const [lessons, setLessons] = useState([])
+  const [batchNote, setBatchNote] = useState(null)
 
   const refreshJobs = useCallback(async () => {
     try {
@@ -211,6 +294,26 @@ export default function CheckingPanel({ kicker }) {
     }
   }, [])
   useEffect(() => { refreshJobs() }, [refreshJobs])
+
+  const refreshLessons = useCallback(async () => {
+    try {
+      const out = await api.get(
+        `/checking/lessons?teacher=${encodeURIComponent(getRole())}`)
+      setLessons(out.lessons || [])
+    } catch {
+      setLessons([])
+    }
+  }, [])
+  useEffect(() => { refreshLessons() }, [refreshLessons])
+
+  async function retireLesson(id) {
+    try {
+      await api.post(`/checking/lessons/${id}/retire`, { teacher: getRole() })
+      refreshLessons()
+    } catch (e) {
+      setFail(e.message)
+    }
+  }
 
   async function openJobById(jid) {
     try {
@@ -231,38 +334,41 @@ export default function CheckingPanel({ kicker }) {
     setFiles((prev) => [...prev, ...incoming])
   }
 
+  async function readPayload(f, alias) {
+    const base = { student_alias: alias, kind: f.kind, filename: f.name }
+    if (f.kind === 'image' || f.kind === 'pdf') {
+      const url = await readAsDataUrl(f.file)
+      return { ...base, content_b64: url.split(',')[1] || '', media_type: f.file.type || '' }
+    }
+    return { ...base, content: await f.file.text() }
+  }
+
   async function submit(e) {
     e.preventDefault()
     const usable = files.filter((f) => f.kind && f.alias.trim())
-    if (!title.trim() || !answerKey.trim() || usable.length === 0) return
+    if (!title.trim() || usable.length === 0) return
     setBusy(true)
     setFail(null)
     try {
-      const submissions = await Promise.all(usable.map(async (f) => {
-        const base = {
-          student_alias: f.alias.trim(),
-          kind: f.kind,
-          filename: f.name,
-          days_late: Number(f.daysLate) || 0,
-        }
-        if (f.kind === 'image' || f.kind === 'pdf') {
-          const url = await readAsDataUrl(f.file)
-          return { ...base, content_b64: url.split(',')[1] || '', media_type: f.file.type || '' }
-        }
-        return { ...base, content: await f.file.text() }
-      }))
+      const submissions = await Promise.all(usable.map(async (f) => ({
+        ...(await readPayload(f, f.alias.trim())),
+        days_late: Number(f.daysLate) || 0,
+      })))
       const out = await api.post('/checking/jobs', {
         created_by: getRole(),
         title: title.trim(),
         module: moduleId || null,
-        answer_key: answerKey,
+        questions,
+        questions_file: paperFile ? await readPayload(paperFile, 'paper') : null,
         criteria,
         submissions,
       })
       setOpenJob(out)
+      setBatchNote(null)
       setFiles([])
       setTitle('')
-      setAnswerKey('')
+      setQuestions('')
+      setPaperFile(null)
       setCriteria('')
       refreshJobs()
     } catch (err) {
@@ -272,6 +378,19 @@ export default function CheckingPanel({ kicker }) {
     }
   }
 
+  function onConfirmed(resp) {
+    if (resp && resp.lesson) {
+      const bits = [`Remembered: \u201C${resp.lesson.text}\u201D — it will shape your later checking for this course from now on.`]
+      if (resp.adjusted_in_batch > 0) {
+        bits.push(`It also adjusted ${numWord(resp.adjusted_in_batch)} other report${resp.adjusted_in_batch === 1 ? '' : 's'} still waiting in this batch.`)
+      }
+      setBatchNote(bits.join(' '))
+      refreshLessons()
+    }
+    if (openJob) openJobById(openJob.job_id)
+    refreshJobs()
+  }
+
   const inputCls =
     'block w-full rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500'
 
@@ -279,12 +398,15 @@ export default function CheckingPanel({ kicker }) {
     <>
       <Panel title="Check an assessment" kicker={kicker}>
         <p className="mb-3 text-xs leading-relaxed text-slate-500">
-          Send in one assessment: your answer key and the class&rsquo;s work — written files,
-          photographed pages, or a PDF. ZeroTape reads what it can and says plainly what it
-          could not read. Each piece is checked against your key, the class&rsquo;s work is
-          compared with each other, and where a live AI key is set, a mark is suggested with
-          its reasoning. <span className="text-slate-300">You confirm every mark — nothing is
-          final until you do.</span>
+          Send in one assessment: the questions and the class&rsquo;s work — written files,
+          photographed pages, or a PDF. There is no answer key: the AI checks each piece
+          against the questions and its own knowledge of the subject, under your marking
+          notes and your rules. ZeroTape reads what it can and says plainly what it could
+          not read, and the class&rsquo;s work is compared with each other.{' '}
+          <span className="text-slate-300">You confirm every mark — nothing is final until
+          you do.</span>{' '}
+          And when you correct ZeroTape while confirming, it remembers the correction and
+          applies it to your later checking.
         </p>
         <form onSubmit={submit} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -306,12 +428,42 @@ export default function CheckingPanel({ kicker }) {
             </select>
           </div>
           <textarea
-            value={answerKey}
-            onChange={(e) => setAnswerKey(e.target.value)}
-            placeholder={'Your answer key — one question after another, e.g.\nQ1. What is mitosis? (5 marks)\nMitosis is cell division…'}
-            rows={5}
+            value={questions}
+            onChange={(e) => setQuestions(e.target.value)}
+            placeholder={'The questions (not required if they are printed on the sheets) — paste the question paper, one question after another, e.g.\nQ1. What is mitosis? (5 marks)\nQ2. What is meiosis? (5 marks)'}
+            rows={4}
             className={inputCls}
           />
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-xs text-slate-500">
+              Or add the question paper as a file:
+            </span>
+            <input
+              type="file"
+              accept=".txt,.md,.jpg,.jpeg,.png,.webp,.pdf"
+              onChange={(e) => {
+                const f = e.target.files && e.target.files[0]
+                if (f) setPaperFile({ file: f, name: f.name, kind: kindOf(f.name) })
+                e.target.value = ''
+              }}
+              aria-label="The question paper as a file"
+              className="block cursor-pointer rounded-md border border-line bg-ink px-3 py-1.5 text-xs text-slate-300 file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-panel2 file:px-3 file:py-1 file:text-xs file:font-medium file:text-slate-100"
+            />
+            {paperFile && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                {paperFile.name}
+                {paperFile.kind ? '' : ' — this file kind cannot be read'}
+                <button
+                  type="button"
+                  onClick={() => setPaperFile(null)}
+                  className="text-slate-500 transition hover:text-zt-rose"
+                  aria-label="Remove the question paper file"
+                >
+                  <X size={14} />
+                </button>
+              </span>
+            )}
+          </div>
           <textarea
             value={criteria}
             onChange={(e) => setCriteria(e.target.value)}
@@ -405,16 +557,59 @@ export default function CheckingPanel({ kicker }) {
             <p className="text-sm leading-relaxed text-slate-300">
               {openJob.title} — {summaryLine(openJob.summary)}
             </p>
+            {openJob.summary && openJob.summary.questions_note && (
+              <p className="text-sm leading-relaxed text-zt-yellow">
+                {openJob.summary.questions_note}
+              </p>
+            )}
+            {batchNote && (
+              <p className="text-sm leading-relaxed text-zt-teal">{batchNote}</p>
+            )}
             {(openJob.reports || []).map((rep) => (
               <ReportCard
                 key={rep.report_id}
                 rep={rep}
                 jobId={openJob.job_id}
-                onConfirmed={() => { openJobById(openJob.job_id); refreshJobs() }}
+                onConfirmed={onConfirmed}
               />
             ))}
             <p className="text-xs leading-relaxed text-slate-500">{openJob.disclaimer}</p>
           </div>
+        )}
+      </Panel>
+
+      <Panel title="What ZeroTape remembers from your corrections" kicker={kicker}>
+        {lessons.length === 0 ? (
+          <p className="text-sm leading-relaxed text-slate-500">
+            Nothing yet. When you correct ZeroTape while confirming a mark — in
+            your words, by changing a mark, or by marking a finding wrong — the
+            correction is remembered here, and applied to your later checking
+            for that course.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {lessons.map((l) => (
+              <li key={l.id} className="rounded-[12px] bg-panel2 px-4 py-3">
+                <p className="text-sm leading-relaxed text-slate-100">
+                  &ldquo;{l.text}&rdquo;
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {l.module ? `For ${l.module} · ` : ''}
+                  {LESSON_KIND_WORDS[l.kind] || 'a correction'} ·{' '}
+                  {l.status === 'live' ? 'in use now' : 'retired — no longer applied'}
+                </p>
+                {l.status === 'live' && (
+                  <button
+                    type="button"
+                    onClick={() => retireLesson(l.id)}
+                    className="mt-1.5 text-sm font-medium text-zt-cyan transition hover:text-slate-100"
+                  >
+                    Retire this correction
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
     </>

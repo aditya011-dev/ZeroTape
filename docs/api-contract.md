@@ -24,9 +24,11 @@ Prod (Part 3): replace with Cognito/JWT role claim. Frontend is NEVER the auth s
 | GET /teacher-rules | Teacher rules: the Dean/Developer see all (the Dean's instant-notice feed reads this); a teacher/mentor sees her own | dean, developer, teacher, mentor |
 | POST /teacher-rules/{id}/retire | Retire a teacher rule — enforcement stops from that moment; audit-chained | dean, developer |
 | POST /teacher-rules/{id}/promote | Promote a teacher rule toward the core: files its text through the existing core path as the Dean's own suggestion | dean |
-| POST /checking/jobs | Assessment checking (beta.44): one assessment + answer key + submissions (text/code/notebook/image/pdf) → per-student reports: read state, per-question findings, similarity evidence, AI evaluation (advisory) | teacher, mentor |
+| POST /checking/jobs | Assessment checking (beta.44; keyless since beta.48): one assessment + questions (pasted, uploaded as the question paper, or read from the sheets themselves — no answer key) + submissions (text/code/notebook/image/pdf) → per-student reports: read state, judged-against line, marks split (from the paper, or proposed by the evaluation and shown as proposed), per-question findings (unsure ones marked), similarity evidence, AI evaluation (advisory) | teacher, mentor |
 | GET /checking/jobs, GET /checking/jobs/{id} | Checking jobs and their reports | teacher, mentor, dean (list also developer) |
-| POST /checking/jobs/{id}/confirm | The teacher's own confirmation of a final mark — the only door a final mark enters through; audit-chained | teacher, mentor |
+| POST /checking/jobs/{id}/confirm | The teacher's own confirmation of a final mark — the only door a final mark enters through; audit-chained. A correction given here (words, a wrong finding, or a changed mark) is stored as a checking lesson and applied to the batch's still-unconfirmed reports (beta.48) | teacher, mentor |
+| GET /checking/lessons?teacher= | The teacher's own checking lessons (the correction memory) | teacher, mentor |
+| POST /checking/lessons/{id}/retire | Retire one of the teacher's own lessons — it stops applying; audit-chained | teacher, mentor |
 | GET /checking/my-results | A student's own CONFIRMED checking results (suggestions are never shown to students) | student |
 | POST /feedback, POST /feedback/{id}/review | Reviewed feedback only — no auto-retraining | teacher, mentor, dean |
 | WS /ws/telemetry | thought, proposal, objection, vote, commit, fallback, error | developer, dean |

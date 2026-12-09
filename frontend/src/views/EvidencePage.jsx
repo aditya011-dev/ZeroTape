@@ -15,8 +15,8 @@ export default function EvidencePage() {
     <div>
       <PageHead
         kicker="Check work"
-        title="Work checked against the key, and by a person."
-        intro="Check an assessment against your answer key — ZeroTape suggests, you confirm every mark. Or compare pieces of work with each other, one method at a time — never one mixed “copying score”, and never a verdict."
+        title="Work checked by the AI, and confirmed by a person."
+        intro="Send in an assessment and the AI checks it against the questions — there is no answer key. ZeroTape suggests, you confirm every mark, and your corrections are remembered. Or compare pieces of work with each other, one method at a time — never one mixed “copying score”, and never a verdict."
       />
       <div className="space-y-5">
         <CheckingPanel kicker="Check work" />

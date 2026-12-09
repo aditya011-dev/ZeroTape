@@ -1,27 +1,51 @@
-"""Assessment checking (beta.44) — teacher-uploaded work, checked,
-cross-checked and evaluated, with the teacher deciding every mark.
+"""Assessment checking (beta.44, keyless since beta.48) — teacher-
+uploaded work, checked, cross-checked and evaluated, with the
+teacher deciding every mark.
 
-The owner's interim design (2026-12-08, before the D2L connection):
-a teacher uploads one assessment's submissions — code and text files
-as the evidence engine already reads them, PLUS photographed or
-scanned handwritten pages (images) and PDFs — together with the
-answer key / marking criteria. ZeroTape then works in three passes:
+The owner's design (2026-12-08, before the D2L connection; the
+answer key removed on his order of 2026-12-09): a teacher uploads
+one assessment's submissions — code and text files as the evidence
+engine already reads them, PLUS photographed or scanned handwritten
+pages (images) and PDFs — together with the QUESTIONS (pasted, or
+uploaded as the question paper, or simply printed on the sheets
+themselves, in which case the evaluation reads them from the work).
+There is NO answer key: the AI checks each piece against the
+question and its own knowledge of the subject, under the teacher's
+marking notes, her live rules, and her earlier corrections. ZeroTape
+then works in three passes:
 
   1. READ — text kinds are read directly; images are read through
      the configured AI provider's vision. With no live provider the
      page is recorded as COULD NOT BE READ, with the reason — its
-     contents are never invented. PDFs get a best-effort stdlib text
-     extraction and the same honest failure when it finds nothing.
-  2. CHECK (deterministic) — the existing similarity evidence across
-     the class set (cross-check one: work compared against each
-     other, per method, never blended, never a verdict), plus
-     per-question presence findings against the key, word counts,
-     and the checking rules code can apply itself (the late
+     contents are never invented. PDFs get a best-effort stdlib
+     text extraction and the same honest failure when it finds
+     nothing.
+  2. CHECK (deterministic) — the existing similarity evidence
+     across the class set (cross-check one: work compared against
+     each other, per method, never blended, never a verdict), plus
+     per-question presence findings against the questions, word
+     counts, and the checking rules code can apply itself (the late
      deduction, computed on the suggested mark, in the open).
   3. EVALUATE (AI, advisory) — a second, independent pass: the AI
-     provider marks each read submission against the key/criteria
-     under the teacher's approved checking rules and returns
-     per-question findings and a SUGGESTED mark with its reasoning.
+     provider marks each read submission against the questions
+     under the teacher's notes, rules and remembered corrections,
+     and returns per-question findings and a SUGGESTED mark with
+     its reasoning. A finding the AI is unsure of is marked as
+     needing the teacher's eye, never stated flatly. Where the
+     question paper prints no marks, the evaluation proposes the
+     split and the report says so, in the open.
+
+CORRECTION MEMORY (beta.48): when the teacher, while confirming,
+changes a suggested mark, marks a finding as wrong, or writes a
+correction in her own words, the correction is stored as a lesson
+— hers, for that course — and audit-chained. The lesson re-runs
+the still-unconfirmed reports in the same batch (a report it
+changes is marked "adjusted by your correction"), rides into
+every later checking job of hers for that course as an explicit
+instruction, and is cited in each report it shapes. She can retire
+a lesson at any time; a retired lesson stops applying from that
+moment, and the retirement is chained too. A lesson never reaches
+another teacher, or another of her courses.
 
 Master Spec law holds throughout: no auto final grades, no
 plagiarism verdict. A suggested mark is advice. Only the teacher's
@@ -53,7 +77,7 @@ _OCR_PROMPT = ("Transcribe this student's handwritten answer page exactly as "
 _MEDIA_BY_EXT = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                  ".png": "image/png", ".webp": "image/webp"}
 
-# ---------------------------------------------------------------- the key
+# ------------------------------------------------------------- the questions
 
 _QMARK = re.compile(r"(?im)^\s*(?:q(?:uestion)?\s*)?(\d{1,2})\s*[\.\)\:\-]\s*")
 _MARKS = re.compile(r"(\d+(?:\.\d+)?)\s*marks?\b", re.I)
@@ -61,12 +85,14 @@ _STOP = {"the", "a", "an", "of", "to", "and", "or", "in", "on", "for", "is",
          "are", "was", "were", "be", "by", "with", "as", "at", "from", "that",
          "this", "it", "its", "what", "when", "which", "who", "how", "why"}
 
-def parse_key(answer_key: str) -> list[dict]:
-    """Split an answer key into its questions: [{label, text, marks}].
-    A question starts at a line opening with Q1 / Question 2 / 3. —
-    the shapes teachers actually write. Marks are read from the
-    question's own text when it states them ("(5 marks)")."""
-    text = answer_key or ""
+def parse_questions(questions_text: str) -> list[dict]:
+    """Split a question paper into its questions: [{label, text,
+    marks}]. A question starts at a line opening with Q1 / Question
+    2 / 3. — the shapes teachers actually write. Marks are read
+    from the question's own text when it states them ("(5 marks)").
+    There is no answer key any more (beta.48): this parses the
+    questions, and only the questions."""
+    text = questions_text or ""
     starts = [m for m in _QMARK.finditer(text)]
     if not starts:
         return []
@@ -79,16 +105,19 @@ def parse_key(answer_key: str) -> list[dict]:
                     "marks": float(mk.group(1)) if mk else None})
     return out
 
+# The beta.44 name, kept for anything that still imports it.
+parse_key = parse_questions
+
 def _key_terms(text: str) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9]+", (text or "").lower())
             if len(t) >= 4 and t not in _STOP}
 
 def _question_findings(questions: list[dict], work: str) -> list[dict]:
-    """Deterministic presence findings: does the written work show an
-    answer for each question in the key? A question counts as shown
-    when its label appears in the work, or when a good share of the
-    key's own key terms for it do. This is a finding for the teacher
-    to weigh — never a mark and never a verdict."""
+    """Deterministic presence findings: does the written work show
+    an answer for each question on the paper? A question counts as
+    shown when its label appears in the work, or when a good share
+    of the question's own key terms do. This is a finding for the
+    teacher to weigh — never a mark and never a verdict."""
     low = (work or "").lower()
     work_terms = set(re.findall(r"[a-z0-9]+", low))
     out = []
@@ -220,6 +249,23 @@ def checking_rules() -> dict:
             out[k] = entry
     return out
 
+def _rules_for(module_norm: str | None) -> tuple[dict, list[dict]]:
+    """The rules binding on one checking job: the core checking
+    rules, overlaid with the course teacher's own live tier
+    (beta.46) — her compiled values bind per key, and every live
+    rule's exact words are gathered for the AI instructions and
+    the reports' citations."""
+    rules = checking_rules()
+    teacher_texts: list[dict] = []
+    if module_norm:
+        for key, entry in teacher_rules_service.compiled_for_module(
+                module_norm).items():
+            if key.startswith("checking_") or key == "pass_mark_pct":
+                rules[key] = entry
+        teacher_texts = teacher_rules_service.live_texts_for_module(
+            module_norm)
+    return rules, teacher_texts
+
 def _rule_line(entry: dict, text: str) -> str:
     exact = entry.get("exact_text")
     if exact:
@@ -227,12 +273,91 @@ def _rule_line(entry: dict, text: str) -> str:
     src = entry.get("source")
     return f"Rule applied{text} (rule from: {src})." if src else f"Rule applied{text}."
 
+# ------------------------------------------------------- correction memory
+
+def _live_lessons(teacher: str, module: str | None) -> list[dict]:
+    """The teacher's live lessons for one course — what rides into
+    her next checking job there. A lesson belongs to the teacher
+    who taught it and to that course; it never travels further.
+    A job with no course chosen is its own scope: its lessons
+    apply to her later course-less jobs, never to a coursed one
+    (and a coursed lesson never leaks into a course-less job)."""
+    if not teacher:
+        return []
+    with db.conn() as c:
+        if module:
+            rows = c.execute(
+                "SELECT * FROM checking_lessons WHERE teacher=? AND module=? "
+                "AND status='live' ORDER BY created_at",
+                (teacher, module)).fetchall()
+        else:
+            rows = c.execute(
+                "SELECT * FROM checking_lessons WHERE teacher=? "
+                "AND module IS NULL AND status='live' "
+                "ORDER BY created_at", (teacher,)).fetchall()
+    return [dict(r) for r in rows]
+
+def list_lessons(teacher: str) -> list[dict]:
+    """All of one teacher's lessons, live and retired, newest
+    first — the list she sees on the Check work page."""
+    with db.conn() as c:
+        rows = c.execute(
+            "SELECT * FROM checking_lessons WHERE teacher=? "
+            "ORDER BY created_at DESC", (teacher,)).fetchall()
+    return [dict(r) for r in rows]
+
+def _store_lesson(teacher: str, module: str | None, text: str, kind: str,
+                  attaches_to: str, job_id: str, report_id: str) -> dict:
+    lid = f"chl-{uuid.uuid4().hex[:6]}"
+    with db.conn() as c:
+        c.execute("INSERT INTO checking_lessons VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                  (lid, teacher, module, text, kind, attaches_to,
+                   job_id, report_id, "live", db.now(), None))
+    lesson = {"id": lid, "teacher": teacher, "module": module, "text": text,
+              "kind": kind, "attaches_to": attaches_to, "job_id": job_id,
+              "report_id": report_id, "status": "live"}
+    db.audit_append({"kind": "checking_lesson", "lesson_id": lid,
+                     "teacher": teacher, "module": module, "text": text,
+                     "lesson_kind": kind, "attaches_to": attaches_to,
+                     "job_id": job_id,
+                     "note": "A correction the teacher taught ZeroTape while "
+                             "confirming a mark. It applies to her later "
+                             "checking for this course until she retires it."})
+    return lesson
+
+def retire_lesson(lesson_id: str, teacher: str) -> dict:
+    """The teacher retires one of her own lessons: it stops
+    applying from this moment, and the retirement is chained.
+    Only the teacher who taught it can retire it."""
+    with db.conn() as c:
+        r = c.execute("SELECT * FROM checking_lessons WHERE id=?",
+                      (lesson_id,)).fetchone()
+        if not r:
+            raise ValueError("no such lesson")
+        if r["teacher"] != teacher:
+            raise ValueError("that lesson belongs to another teacher")
+        if r["status"] == "retired":
+            return dict(r)
+        c.execute("UPDATE checking_lessons SET status='retired', "
+                  "retired_at=? WHERE id=?", (db.now(), lesson_id))
+        r = c.execute("SELECT * FROM checking_lessons WHERE id=?",
+                      (lesson_id,)).fetchone()
+    db.audit_append({"kind": "checking_lesson_retired", "lesson_id": lesson_id,
+                     "teacher": teacher, "module": r["module"],
+                     "text": r["text"],
+                     "note": "A remembered correction was retired by the "
+                             "teacher who taught it; it no longer applies."})
+    return dict(r)
+
 # ---------------------------------------------------------------- evaluation
 
 class _EvalQuestion(BaseModel):
     question: str
     finding: str
     state: str = ""
+    unsure: bool = False
+    mark: float | None = None
+    out_of: float | None = None
 
 class _EvalOut(BaseModel):
     per_question: list[_EvalQuestion] = []
@@ -245,18 +370,28 @@ _EVAL_SYSTEM = (
     "You are an assessment evaluator inside a university admin system. "
     "You ADVISE the teacher: you never decide a final mark, and you never "
     "accuse a student of copying — similarity evidence is attached for the "
-    "teacher to weigh, and it is not part of your marking. Mark the work "
-    "against the answer key and criteria you are given, question by "
-    "question, applying the checking rules you are given. Return ONLY a "
-    "JSON object: {\"per_question\": [{\"question\": \"Q1\", \"state\": "
-    "\"matches|partly|missing|wrong\", \"finding\": \"what the work shows\"}], "
-    "\"suggested_mark\": <number>, \"out_of\": <number>, \"reasoning\": "
-    "\"short plain reasoning\", \"rules_applied\": [\"each rule you applied, "
-    "in words\"]}")
+    "teacher to weigh, and it is not part of your marking. There is NO "
+    "answer key: judge each answer against the question itself and your "
+    "own knowledge of the subject, applying the teacher's marking notes, "
+    "the checking rules, her own rules for the class, and her earlier "
+    "corrections — all exactly as written. Where the questions were not "
+    "supplied separately, read them from the student's work itself (they "
+    "are printed or written on the sheets) and judge the answers you find "
+    "there. If you are not sure about a finding, say so: set \"unsure\" to "
+    "true for that question instead of stating the finding flatly. Return "
+    "ONLY a JSON object: {\"per_question\": [{\"question\": \"Q1\", \"state\": "
+    "\"matches|partly|missing|wrong\", \"finding\": \"what the work shows\", "
+    "\"unsure\": false, \"mark\": <number or null>, \"out_of\": <number or "
+    "null>}], \"suggested_mark\": <number>, \"out_of\": <number>, "
+    "\"reasoning\": \"short plain reasoning\", \"rules_applied\": [\"each "
+    "rule or correction you applied, in words\"]}")
 
-def _evaluate(provider, *, title: str, key_text: str, criteria: str,
-              questions: list[dict], findings: list[dict], work: str,
-              rules: dict, teacher_texts: list[dict] | None = None) -> dict:
+def _evaluate(provider, *, title: str, questions_text: str,
+              questions_source: str, questions: list[dict], criteria: str,
+              findings: list[dict], work: str, rules: dict,
+              teacher_texts: list[dict] | None = None,
+              lessons: list[dict] | None = None,
+              marks_split: dict | None = None) -> dict:
     """The AI pass for one submission. Any provider failure — above
     all the local provider, which cannot do this at all — returns the
     honest waiting state; an evaluation is never fabricated."""
@@ -277,10 +412,39 @@ def _evaluate(provider, *, title: str, key_text: str, criteria: str,
         teacher_block = ("\nTEACHER'S OWN RULES FOR THIS CLASS, IN HER "
                          "EXACT WORDS — judge by them as written:\n"
                          f"{joined}\n")
-    user = (f"Assessment: {title}\n\nANSWER KEY:\n{key_text[:6000]}\n\n"
+    # beta.48: her remembered corrections ride in the same way —
+    # explicit instructions, in her own words.
+    lesson_block = ""
+    if lessons:
+        joined = "\n".join(f'- "{l["text"]}"' for l in lessons)
+        lesson_block = ("\nTEACHER'S EARLIER CORRECTIONS FOR THIS COURSE — "
+                        "she taught ZeroTape these while confirming earlier "
+                        "marks. Apply them as written:\n"
+                        f"{joined}\n")
+    if questions_text.strip():
+        questions_block = f"THE QUESTIONS:\n{questions_text[:6000]}"
+    else:
+        questions_block = ("THE QUESTIONS: none were supplied separately — "
+                           "they are printed or written on the student's "
+                           "sheets. Read them from the work below and judge "
+                           "the answers you find there.")
+    split = marks_split or {}
+    if split.get("per_question"):
+        marks_block = ("MARKS: the split is settled — "
+                       + ", ".join(f"{p['label']} is worth {p['marks']:g} marks"
+                                   for p in split["per_question"])
+                       + f" ({split.get('total'):g} in all). Give each "
+                         "question a mark inside its own marks.")
+    else:
+        marks_block = ("MARKS: no marks split was given. Propose a fair "
+                       "split yourself: give each question a mark and the "
+                       "marks it is out of, and a suggested mark out of "
+                       "the whole.")
+    user = (f"Assessment: {title}\n\n{questions_block}\n\n"
             f"MARKING NOTES FROM THE TEACHER:\n{criteria or '(none)'}\n\n"
             f"CHECKING RULES IN FORCE:\n{chr(10).join(rule_lines) or '(none)'}\n"
-            f"{teacher_block}\n"
+            f"{teacher_block}{lesson_block}\n"
+            f"{marks_block}\n\n"
             f"WHAT THE PLAIN CHECKS FOUND:\n{det or '(nothing to note)'}\n\n"
             f"THE STUDENT'S WORK, AS READ:\n{work[:12000]}")
     try:
@@ -306,15 +470,134 @@ def _evaluate(provider, *, title: str, key_text: str, criteria: str,
             "suggested_mark": out.suggested_mark, "out_of": out.out_of,
             "reasoning": out.reasoning, "rules_applied": out.rules_applied}
 
+def _judged_against(questions_source: str, criteria: str, rules: dict,
+                    teacher_texts: list[dict], lessons: list[dict]) -> str:
+    """The plain line every report carries: what this work was
+    judged against. There is no answer key — the line says what
+    stood in its place."""
+    if questions_source == "the sheets themselves":
+        parts = ["the questions printed on the sheets themselves"]
+    elif questions_source == "the uploaded question paper":
+        parts = ["the questions on the uploaded question paper"]
+    else:
+        parts = ["the questions"]
+    if (criteria or "").strip():
+        parts.append("your marking notes")
+    if rules or teacher_texts:
+        parts.append("your rules")
+    if lessons:
+        parts.append("your earlier corrections")
+    return ("Checked against " + ", ".join(parts)
+            + " — no answer key was used.")
+
+def _run_pass(provider, *, title: str, questions_text: str,
+              questions_source: str, questions: list[dict], criteria: str,
+              work: str, sub: dict, rules: dict,
+              teacher_texts: list[dict], lessons: list[dict],
+              report: dict) -> tuple[dict, float | None]:
+    """The AI pass plus everything code itself applies on top of it
+    (the late deduction, the pass line, the citations), over a
+    report whose deterministic parts are already filled. Used when
+    a job is created and again when a fresh correction re-runs a
+    batch-mate's evaluation — one path, so a re-run can never drift
+    from the original run. Returns (report, suggested_mark)."""
+    report["judged_against"] = _judged_against(
+        questions_source, criteria, rules, teacher_texts, lessons)
+    ev = _evaluate(provider, title=title, questions_text=questions_text,
+                   questions_source=questions_source, questions=questions,
+                   criteria=criteria or "",
+                   findings=report.get("questions") or [], work=work,
+                   rules=rules, teacher_texts=teacher_texts,
+                   lessons=lessons, marks_split=report.get("marks_split"))
+    report["evaluation"] = ev
+    applied: list[str] = []
+    for t in teacher_texts:
+        if ev.get("status") == "done":
+            applied.append(
+                f'Teacher\'s rule for this class: "{t["text"]}" '
+                f'(by {t["teacher_name"]}) — carried into the '
+                "AI evaluation word for word.")
+        else:
+            applied.append(
+                f'Teacher\'s rule for this class: "{t["text"]}" '
+                f'(by {t["teacher_name"]}) — will be carried '
+                "into the AI evaluation word for word when a "
+                "live AI is connected.")
+    report["lessons_applied"] = [
+        (f'Applied from your earlier correction: "{l["text"]}"'
+         if ev.get("status") == "done" else
+         f'From your earlier correction: "{l["text"]}" — it will be '
+         "carried into the AI evaluation when a live AI is connected.")
+        for l in lessons]
+    suggested = None
+    late_rule = rules.get("checking_late_deduction_pct_per_day")
+    working_rule = rules.get("checking_missing_working_deduction")
+    # The marks split the evaluation proposed, when none was settled
+    # beforehand — shown to the teacher as proposed, in the open.
+    split = report.get("marks_split") or {"source": None,
+                                          "per_question": [], "total": None}
+    if ev.get("status") == "done" and not split.get("per_question"):
+        proposed = [{"label": q["question"], "marks": q["out_of"]}
+                    for q in ev.get("per_question") or []
+                    if q.get("out_of") is not None]
+        if proposed:
+            split = {"source": "proposed by the AI evaluation",
+                     "per_question": proposed,
+                     "total": ev.get("out_of")
+                     or sum(p["marks"] for p in proposed)}
+            report["marks_split"] = split
+    if ev.get("status") == "done":
+        suggested = ev.get("suggested_mark")
+        out_of = ev.get("out_of") or split.get("total")
+        if suggested is not None:
+            days_late = int(sub.get("days_late") or 0)
+            if late_rule and days_late > 0:
+                pct = float(late_rule["value"])
+                before = float(suggested)
+                suggested = round(max(0.0, before - before * pct / 100.0 * days_late), 2)
+                applied.append(_rule_line(
+                    late_rule,
+                    f": {pct:g}% off per day late — this work was "
+                    f"{days_late} day{'s' if days_late != 1 else ''} late, "
+                    f"so the suggested mark moves from {before:g} to {suggested:g}"))
+            if working_rule:
+                applied.append(_rule_line(
+                    working_rule,
+                    f": {working_rule['value']} marks off if the working "
+                    "is not shown — applied inside the AI evaluation"))
+        report["suggested_out_of"] = out_of
+        pass_rule = rules.get("pass_mark_pct")
+        if pass_rule and suggested is not None and out_of:
+            pct = round(float(suggested) / float(out_of) * 100.0, 1)
+            mark = float(pass_rule["value"])
+            above = pct >= mark
+            report["pass_line"] = {
+                "pass_mark_pct": mark, "mark_pct": pct,
+                "standing": ("above the pass mark" if above
+                             else "below the pass mark"),
+                "based_on": "the suggested mark — the teacher's "
+                            "confirmed mark is what counts"}
+            applied.append(_rule_line(
+                pass_rule,
+                f": the pass mark is {mark:g}% — the suggested mark "
+                f"({pct:g}%) sits {'above' if above else 'below'} it"))
+    else:
+        if working_rule:
+            applied.append(_rule_line(
+                working_rule,
+                f": {working_rule['value']} marks off if the working "
+                "is not shown — it will apply when the AI evaluation runs"))
+    report["rules_applied"] = applied
+    return report, suggested
+
 # ---------------------------------------------------------------- the job
 
 def create_job(created_by: str, title: str, module: str | None,
-               answer_key: str, criteria: str, submissions: list[dict]) -> dict:
+               questions_text: str, criteria: str, submissions: list[dict],
+               questions_file: dict | None = None) -> dict:
     title = (title or "").strip()
     if not title:
         raise ValueError("the assessment needs a name")
-    if not (answer_key or "").strip():
-        raise ValueError("the answer key is needed — the checking is done against it")
     subs = [s for s in (submissions or []) if isinstance(s, dict)]
     if not subs:
         raise ValueError("send at least one piece of student work to check")
@@ -322,30 +605,50 @@ def create_job(created_by: str, title: str, module: str | None,
         if len(s.get("content") or "") > MAX_TEXT_CHARS:
             raise ValueError(f"one file is too large to check: {s.get('filename') or s.get('student_alias') or 'a submission'}")
     provider = get_provider()
-    rules = checking_rules()
-    # beta.46: the teacher tier overlays the core FOR THIS CLASS —
-    # her compiled values bind per key (pass mark included), and
-    # every live rule's exact words are gathered for the AI
-    # instructions and the reports' citations.
     module_norm = (module or "").strip().upper() or None
-    teacher_texts: list[dict] = []
-    if module_norm:
-        for key, entry in teacher_rules_service.compiled_for_module(
-                module_norm).items():
-            if key.startswith("checking_") or key == "pass_mark_pct":
-                rules[key] = entry
-        teacher_texts = teacher_rules_service.live_texts_for_module(
-            module_norm)
-    questions = parse_key(answer_key)
-    # Per-question marks: the key's own numbers win; the marks-per-
-    # question rule fills in when the key does not state them.
+    rules, teacher_texts = _rules_for(module_norm)
+    # Her remembered corrections for this course ride into the job
+    # from the first report (beta.48).
+    lessons = _live_lessons(created_by, module_norm)
+
+    # THE QUESTIONS — pasted, uploaded as the question paper, or
+    # left to the sheets themselves. No answer key exists anywhere
+    # in this flow (the owner's order, 2026-12-09).
+    questions_text = questions_text or ""
+    questions_source = "the pasted question paper"
+    questions_note = None
+    if questions_file:
+        ftext, fstatus, fnote = _read(questions_file, provider)
+        if fstatus == "read" and ftext.strip():
+            questions_text = ftext
+            questions_source = "the uploaded question paper"
+        else:
+            questions_note = ("The question paper file could not be read "
+                              "here, so the questions will be read from "
+                              "the students' sheets themselves.")
+            questions_source = "the sheets themselves"
+    if not questions_text.strip():
+        questions_source = "the sheets themselves"
+    questions = parse_questions(questions_text)
+    # Per-question marks: the paper's own numbers win; the marks-
+    # per-question rule fills in when the paper does not state them;
+    # otherwise the evaluation proposes the split and the report
+    # shows it as proposed.
     mpq = (rules.get("checking_marks_per_question") or {}).get("value")
-    out_of = None
-    if questions:
-        if all(q["marks"] is not None for q in questions):
-            out_of = sum(q["marks"] for q in questions)
-        elif mpq:
-            out_of = float(mpq) * len(questions)
+    if questions and all(q["marks"] is not None for q in questions):
+        marks_split = {"source": "the question paper",
+                       "per_question": [{"label": q["label"],
+                                          "marks": q["marks"]}
+                                         for q in questions],
+                       "total": sum(q["marks"] for q in questions)}
+    elif questions and mpq:
+        marks_split = {"source": "your marks-per-question rule",
+                       "per_question": [{"label": q["label"],
+                                          "marks": float(mpq)}
+                                         for q in questions],
+                       "total": float(mpq) * len(questions)}
+    else:
+        marks_split = {"source": None, "per_question": [], "total": None}
 
     # READ every submission first — the checks and the cross-check
     # both work on what was actually read.
@@ -378,26 +681,31 @@ def create_job(created_by: str, title: str, module: str | None,
                              "never a decision about either student."})
 
     jid = f"chk-{uuid.uuid4().hex[:6]}"
-    late_rule = rules.get("checking_late_deduction_pct_per_day")
     word_rule = rules.get("checking_word_limit")
-    working_rule = rules.get("checking_missing_working_deduction")
     reports = []
     counts = {"read": 0, "unread": 0, "evaluated": 0, "waiting": 0}
     with db.conn() as c:
-        c.execute("INSERT INTO checking_jobs VALUES(?,?,?,?,?,?,?,?,?)",
-                  (jid, created_by, title, (module or "").strip().upper() or None,
-                   answer_key, criteria or "", "open", db.now(), None))
+        c.execute("INSERT INTO checking_jobs VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (jid, created_by, title, module_norm,
+                   "", criteria or "", "open", db.now(), None,
+                   questions_text))
         for r in read_rows:
             s = r["sub"]
             alias = s.get("student_alias") or "a student"
             report: dict = {"questions": [], "findings": [], "similar_work": [],
-                            "rules_applied": [], "evaluation": None,
+                            "rules_applied": [], "lessons_applied": [],
+                            "evaluation": None, "marks_split": marks_split,
+                            "questions_source": questions_source,
+                            "days_late": int(s.get("days_late") or 0),
                             "disclaimer": DISCLAIMER}
             suggested = None
             if r["read_status"] != "read":
                 counts["unread"] += 1
                 report["evaluation"] = {"status": "waiting",
                                         "note": "There is nothing to evaluate until this work can be read."}
+                report["judged_against"] = _judged_against(
+                    questions_source, criteria or "", rules,
+                    teacher_texts, lessons)
             else:
                 counts["read"] += 1
                 work = r["text"]
@@ -410,66 +718,16 @@ def create_job(created_by: str, title: str, module: str | None,
                         f"The answer runs to about {wc} words; the rule in force "
                         f"expects at most {int(word_rule['value'])}.")
                 report["similar_work"] = similar_by_alias.get(alias, [])
-                ev = _evaluate(provider, title=title, key_text=answer_key,
-                               criteria=criteria or "", questions=questions,
-                               findings=qf, work=work, rules=rules,
-                               teacher_texts=teacher_texts)
-                report["evaluation"] = ev
-                for t in teacher_texts:
-                    if ev.get("status") == "done":
-                        report["rules_applied"].append(
-                            f'Teacher\'s rule for this class: "{t["text"]}" '
-                            f'(by {t["teacher_name"]}) — carried into the '
-                            "AI evaluation word for word.")
-                    else:
-                        report["rules_applied"].append(
-                            f'Teacher\'s rule for this class: "{t["text"]}" '
-                            f'(by {t["teacher_name"]}) — will be carried '
-                            "into the AI evaluation word for word when a "
-                            "live AI is connected.")
-                if ev.get("status") == "done":
+                report, suggested = _run_pass(
+                    provider, title=title, questions_text=questions_text,
+                    questions_source=questions_source, questions=questions,
+                    criteria=criteria or "", work=work, sub=s, rules=rules,
+                    teacher_texts=teacher_texts, lessons=lessons,
+                    report=report)
+                if (report.get("evaluation") or {}).get("status") == "done":
                     counts["evaluated"] += 1
-                    suggested = ev.get("suggested_mark")
-                    ev_out = ev.get("out_of") or out_of
-                    if suggested is not None:
-                        days_late = int(s.get("days_late") or 0)
-                        if late_rule and days_late > 0:
-                            pct = float(late_rule["value"])
-                            before = float(suggested)
-                            suggested = round(max(0.0, before - before * pct / 100.0 * days_late), 2)
-                            report["rules_applied"].append(_rule_line(
-                                late_rule,
-                                f": {pct:g}% off per day late — this work was "
-                                f"{days_late} day{'s' if days_late != 1 else ''} late, "
-                                f"so the suggested mark moves from {before:g} to {suggested:g}"))
-                        if working_rule:
-                            report["rules_applied"].append(_rule_line(
-                                working_rule,
-                                f": {working_rule['value']} marks off if the working "
-                                "is not shown — applied inside the AI evaluation"))
-                    report["suggested_out_of"] = ev_out
-                    pass_rule = rules.get("pass_mark_pct")
-                    if pass_rule and suggested is not None and ev_out:
-                        pct = round(float(suggested) / float(ev_out) * 100.0, 1)
-                        mark = float(pass_rule["value"])
-                        above = pct >= mark
-                        report["pass_line"] = {
-                            "pass_mark_pct": mark, "mark_pct": pct,
-                            "standing": ("above the pass mark" if above
-                                         else "below the pass mark"),
-                            "based_on": "the suggested mark — the teacher's "
-                                        "confirmed mark is what counts"}
-                        report["rules_applied"].append(_rule_line(
-                            pass_rule,
-                            f": the pass mark is {mark:g}% — the suggested mark "
-                            f"({pct:g}%) sits {'above' if above else 'below'} it"))
                 else:
                     counts["waiting"] += 1
-                    if working_rule:
-                        report["rules_applied"].append(_rule_line(
-                            working_rule,
-                            f": {working_rule['value']} marks off if the working "
-                            "is not shown — it will apply when the AI evaluation runs"))
             rid = f"chr-{uuid.uuid4().hex[:6]}"
             student_id = s.get("student_id") or _resolve_student_id(alias)
             c.execute("INSERT INTO checking_reports VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -483,15 +741,20 @@ def create_job(created_by: str, title: str, module: str | None,
                             "read_status": r["read_status"], "read_note": r["read_note"],
                             "report": report, "suggested_mark": suggested,
                             "final_mark": None})
-    summary = {"submissions": len(read_rows), **counts, "confirmed": 0}
+    summary = {"submissions": len(read_rows), **counts, "confirmed": 0,
+               "questions_source": questions_source}
+    if questions_note:
+        summary["questions_note"] = questions_note
     with db.conn() as c:
         c.execute("UPDATE checking_jobs SET summary=? WHERE id=?",
                   (db.jdump(summary), jid))
     db.audit_append({"kind": "checking_job", "job_id": jid, "by": created_by,
-                     "title": title, "module": (module or "").strip().upper() or None,
+                     "title": title, "module": module_norm,
+                     "questions_source": questions_source,
+                     "lessons_applied": len(lessons),
                      **counts})
     return {"job_id": jid, "status": "open", "title": title,
-            "module": (module or "").strip().upper() or None,
+            "module": module_norm,
             "summary": summary, "reports": reports,
             "rules_in_force": {k: e["value"] for k, e in rules.items()},
             "disclaimer": DISCLAIMER}
@@ -529,26 +792,101 @@ def get_job(jid: str) -> dict | None:
         reps = c.execute("SELECT * FROM checking_reports WHERE job_id=? "
                          "ORDER BY student_alias", (jid,)).fetchall()
     out = _job_row(r)
-    out["answer_key"] = r["answer_key"]
+    # beta.48: the job carries its questions, never an answer key.
+    # Rows written before beta.48 hold the old key text in the
+    # answer_key column; it is not surfaced as a key any more.
+    out["questions"] = (r["questions"] if "questions" in r.keys()
+                        else None) or ""
     out["criteria"] = r["criteria"]
     out["reports"] = [_report_row(x) for x in reps]
     out["disclaimer"] = DISCLAIMER
     return out
 
+def _apply_lesson_to_batch(jid: str, lesson: dict, provider) -> int:
+    """A fresh correction re-runs the still-unconfirmed, already-
+    evaluated reports in the same batch with the lesson included.
+    A report whose evaluation actually changes is marked as
+    adjusted by the correction. Returns how many were adjusted."""
+    with db.conn() as c:
+        job = c.execute("SELECT * FROM checking_jobs WHERE id=?",
+                        (jid,)).fetchone()
+    if not job:
+        return 0
+    module_norm = job["module"]
+    rules, teacher_texts = _rules_for(module_norm)
+    lessons = _live_lessons(job["created_by"], module_norm)
+    questions_text = (job["questions"] if "questions" in job.keys()
+                      else "") or ""
+    questions = parse_questions(questions_text)
+    summary = db.jload(job["summary"], {})
+    questions_source = summary.get("questions_source",
+                                   "the pasted question paper")
+    adjusted = 0
+    with db.conn() as c:
+        rows = c.execute(
+            "SELECT * FROM checking_reports WHERE job_id=? AND "
+            "final_mark IS NULL", (job["id"],)).fetchall()
+    for r in rows:
+        report = db.jload(r["report"], {})
+        ev = report.get("evaluation") or {}
+        if r["read_status"] != "read" or ev.get("status") != "done":
+            continue
+        before = (r["suggested_mark"],
+                  json.dumps(ev.get("per_question") or [], sort_keys=True))
+        # The re-run must reproduce the code-applied parts of the
+        # original run — above all the late deduction, which is
+        # computed from the submission's own days-late, kept on the
+        # report for exactly this.
+        sub = {"days_late": int(report.get("days_late") or 0)}
+        new_report, new_suggested = _run_pass(
+            provider, title=job["title"], questions_text=questions_text,
+            questions_source=questions_source, questions=questions,
+            criteria=job["criteria"] or "", work=r["extracted_text"] or "",
+            sub=sub, rules=rules, teacher_texts=teacher_texts,
+            lessons=lessons, report=dict(report))
+        new_ev = new_report.get("evaluation") or {}
+        after = (new_suggested,
+                 json.dumps(new_ev.get("per_question") or [], sort_keys=True))
+        if after != before:
+            new_report["adjusted_by_correction"] = lesson["text"]
+            adjusted += 1
+        with db.conn() as c:
+            c.execute("UPDATE checking_reports SET report=?, "
+                      "suggested_mark=? WHERE id=?",
+                      (db.jdump(new_report), new_suggested, r["id"]))
+    if adjusted:
+        db.audit_append({"kind": "checking_lesson_applied",
+                         "lesson_id": lesson["id"], "job_id": job["id"],
+                         "adjusted_reports": adjusted,
+                         "note": "The teacher's fresh correction re-ran "
+                                 "the unconfirmed reports in its batch; "
+                                 "these are the ones it changed."})
+    return adjusted
+
 def confirm_mark(jid: str, student_alias: str, final_mark: float,
-                 confirmed_by: str) -> dict:
+                 confirmed_by: str, correction: str = "",
+                 wrong_question: str | None = None) -> dict:
     """The ONLY way a final mark enters the record: the teacher's own
     confirmation (their number — they may keep the suggestion or
-    change it). Written into the proof chain."""
+    change it). Written into the proof chain.
+
+    A confirmation can also teach (beta.48): a correction in the
+    teacher's words, a finding marked wrong, or a changed mark is
+    stored as a lesson for her and this course, applied to the
+    batch-mates still waiting and to her later jobs there."""
+    correction = (correction or "").strip()
     with db.conn() as c:
         r = c.execute("SELECT * FROM checking_reports WHERE job_id=? AND "
                       "student_alias=?", (jid, student_alias)).fetchone()
         if not r:
             raise ValueError("no checked work for that student in this job")
+        job = c.execute("SELECT * FROM checking_jobs WHERE id=?",
+                        (jid,)).fetchone()
         # The pass line is re-judged on the mark the TEACHER confirmed
         # — that is the mark that counts.
         report = db.jload(r["report"], {})
-        pass_rule = checking_rules().get("pass_mark_pct")
+        rules, _texts = _rules_for(job["module"] if job else None)
+        pass_rule = rules.get("pass_mark_pct")
         out_of = report.get("suggested_out_of")
         if pass_rule and out_of:
             pct = round(float(final_mark) / float(out_of) * 100.0, 1)
@@ -566,8 +904,8 @@ def confirm_mark(jid: str, student_alias: str, final_mark: float,
                          "job_id=? AND final_mark IS NULL", (jid,)).fetchone()["n"]
         done = c.execute("SELECT COUNT(*) n FROM checking_reports WHERE "
                          "job_id=? AND final_mark IS NOT NULL", (jid,)).fetchone()["n"]
-        job = c.execute("SELECT summary FROM checking_jobs WHERE id=?", (jid,)).fetchone()
-        summary = db.jload(job["summary"], {}) if job else {}
+        job_row = c.execute("SELECT summary FROM checking_jobs WHERE id=?", (jid,)).fetchone()
+        summary = db.jload(job_row["summary"], {}) if job_row else {}
         summary["confirmed"] = done
         c.execute("UPDATE checking_jobs SET status=?, summary=? WHERE id=?",
                   ("marks recorded" if left == 0 else "open", db.jdump(summary), jid))
@@ -579,7 +917,35 @@ def confirm_mark(jid: str, student_alias: str, final_mark: float,
                      "text": "A final mark was recorded by the teacher's own "
                              "confirmation — the system's suggestion never "
                              "becomes a mark on its own."})
-    return _report_row(r2)
+    out = _report_row(r2)
+    # ---- the teaching moment: a correction becomes a lesson
+    lesson = None
+    suggested = r["suggested_mark"]
+    teacher = job["created_by"] if job else confirmed_by
+    module_norm = job["module"] if job else None
+    if correction:
+        lesson = _store_lesson(
+            teacher, module_norm, correction, "words",
+            wrong_question or "the whole paper", jid, r["id"])
+    elif wrong_question:
+        lesson = _store_lesson(
+            teacher, module_norm,
+            f"On the {job['title'] if job else 'assessment'} checking, the "
+            f"finding for {wrong_question} was marked wrong by the teacher.",
+            "finding", wrong_question, jid, r["id"])
+    elif suggested is not None and float(final_mark) != float(suggested):
+        lesson = _store_lesson(
+            teacher, module_norm,
+            f"On the {job['title'] if job else 'assessment'} checking, the "
+            f"suggested mark of {float(suggested):g} was changed to "
+            f"{float(final_mark):g} by the teacher.",
+            "mark", "the mark", jid, r["id"])
+    out["lesson"] = lesson
+    out["adjusted_in_batch"] = 0
+    if lesson and job:
+        out["adjusted_in_batch"] = _apply_lesson_to_batch(
+            jid, lesson, get_provider())
+    return out
 
 def results_for_student(student_id: str) -> list[dict]:
     """A student's own confirmed results — only marks a teacher has

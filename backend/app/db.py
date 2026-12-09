@@ -237,7 +237,15 @@ CREATE TABLE IF NOT EXISTS d2l_marks(id TEXT PRIMARY KEY,
   UNIQUE(org_unit_id, grade_object_id, d2l_user_id));
 CREATE TABLE IF NOT EXISTS checking_jobs(id TEXT PRIMARY KEY, created_by TEXT,
   title TEXT, module TEXT, answer_key TEXT, criteria TEXT,
-  status TEXT, created_at TEXT, summary TEXT);
+  status TEXT, created_at TEXT, summary TEXT, questions TEXT);
+-- Correction memory (beta.48): a lesson a teacher taught ZeroTape
+-- while confirming a mark — her words, or the record of a mark she
+-- changed or a finding she marked wrong. Lessons belong to one
+-- teacher and one course, ride into that teacher's later checking
+-- for that course, and stop the moment she retires them.
+CREATE TABLE IF NOT EXISTS checking_lessons(id TEXT PRIMARY KEY, teacher TEXT,
+  module TEXT, text TEXT, kind TEXT, attaches_to TEXT,
+  job_id TEXT, report_id TEXT, status TEXT, created_at TEXT, retired_at TEXT);
 CREATE TABLE IF NOT EXISTS teacher_rules(id TEXT PRIMARY KEY, teacher_id TEXT,
   teacher_name TEXT, text TEXT, modules TEXT, mapped TEXT, status TEXT,
   check_note TEXT, created_at TEXT, decided_at TEXT);
@@ -280,6 +288,12 @@ def init_db():
         for col in ("scope", "module"):
             if col not in proposal_cols:
                 c.execute(f"ALTER TABLE rule_proposals ADD COLUMN {col} TEXT")
+        # Keyless checking pack (beta.48) — a checking job gains the
+        # question paper's text (there is no answer key any more;
+        # the old answer_key column stays for rows written before).
+        job_cols = {r["name"] for r in c.execute("PRAGMA table_info(checking_jobs)")}
+        if job_cols and "questions" not in job_cols:
+            c.execute("ALTER TABLE checking_jobs ADD COLUMN questions TEXT")
         # Gmail pack (v2.0.0-beta.27) — additive columns the same way:
         # people and students gain their real email address (mail is
         # delivered through Gmail now, so an address is where a person
@@ -364,7 +378,7 @@ def reset_db():
                   "mail_threads","mail_messages","mail_outbox","mail_optouts","mail_settings","meet_requests","agent_jobs","brain_shadow",
                   "watcher_settings","watcher_log","users","role_keys","role_claims","contact_prefs",
                   "d2l_tokens","d2l_links","d2l_deadline_links","d2l_submissions","d2l_marks",
-                  "checking_jobs","checking_reports","teacher_rules"]:
+                  "checking_jobs","checking_reports","teacher_rules","checking_lessons"]:
             c.execute(f"DROP TABLE IF EXISTS {t}")
     init_db()
     # The live policy dict is process-global: a rule approved against a
