@@ -1,0 +1,10 @@
+name: Basic Project Check
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Confirm project files exist
+        run: ls
