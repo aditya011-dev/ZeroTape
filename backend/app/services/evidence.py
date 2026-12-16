@@ -34,11 +34,18 @@ def _tokens_code(content: str) -> list[str]:
     lines = [re.sub(r"#.*|//.*", "", ln) for ln in content.splitlines()]
     return re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+|==|!=|<=|>=|\+=|-=|[(){}[\]:;,.+\-*/%=<>]", " ".join(lines))
 
+# beta.51: comparison work is bounded like everything else a file
+# can feed. A huge or pathological submission must never blow the
+# parser (MemoryError: parser stack overflow) or the tokenisers.
+_MAX_COMPARE_CHARS = 120_000
+
 def _ast_tokens(content: str) -> list[str] | None:
     """AST node-type sequence for Python source; None when it does not parse."""
+    if len(content) > _MAX_COMPARE_CHARS:
+        return None
     try:
         tree = ast.parse(content)
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, MemoryError, RecursionError):
         return None
     return [type(n).__name__ for n in ast.walk(tree)]
 
@@ -84,6 +91,8 @@ def _parse_status(s: dict) -> str:
 def compare(submissions: list[dict], threshold: float = 0.30) -> dict:
     """submissions: [{student_alias, kind, content, is_starter}] -> per-method
     pair scores above threshold. Methods stay separate in every pair."""
+    submissions = [{**s, "content": (s.get("content") or "")[:_MAX_COMPARE_CHARS]}
+                   for s in submissions]
     active = [s for s in submissions if not s.get("is_starter")]
     excluded = [s.get("student_alias") for s in submissions if s.get("is_starter")]
     inventory = [{"student_alias": s.get("student_alias"), "kind": s.get("kind", "text"),

@@ -351,7 +351,8 @@ def _failing_sweep(settings: dict) -> list[dict]:
         if count <= limit:
             continue
         key = f"failing:{m['id']}:{count}"
-        detail = (f"{count} students are below the pass line in "
+        detail = (f"{count} student{'s' if count != 1 else ''} "
+                  f"{'are' if count != 1 else 'is'} below the pass line in "
                   f"{m['id']} ({m['name']}) — more than the {limit} "
                   "the watch is set to catch. The course's teacher "
                   "has been written to.")

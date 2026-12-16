@@ -118,15 +118,9 @@ export default function EvidenceIntake({ onCreated, kicker }) {
   const skipped = files.filter((f) => !f.kind)
 
   return (
-    <Panel title="Submit work for comparison — Evidence Engine" kicker={kicker}>
-      <p className="mb-3 text-xs leading-relaxed text-slate-500">
-        Teachers submit the class set; students never upload. ZeroTape reports{' '}
-        <span className="text-slate-300">how similar the work looks, one check at a time — never a
-        single “copying percentage” and never a verdict</span>. You review the evidence in the
-        queue below and decide; the usual next step is a short viva (a brief talk). Supported
-        files:{' '}
-        <span className="font-mono">.py · .ipynb · .txt · .md</span>. Submitted code is never
-        executed.
+    <Panel title="Compare work with each other" kicker={kicker}>
+      <p className="mb-3 text-sm text-slate-400">
+        How similar the work looks, one check at a time. Never a verdict — you decide.
       </p>
       <form onSubmit={submit} className="space-y-3">
         <div
@@ -150,10 +144,8 @@ export default function EvidenceIntake({ onCreated, kicker }) {
             }}
             className="block w-full cursor-pointer rounded-md border border-line bg-ink px-3 py-2 text-sm text-slate-300 file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-line file:bg-panel2 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-100"
           />
-          <p className="text-xs leading-relaxed text-slate-500">
-            Choose files — you can add more after. Hold the Command key and click to pick several
-            at once, come back and pick again to add more, or drag a whole set onto this box.
-            Every pick adds to the list below.
+          <p className="text-xs text-slate-500">
+            Code and text files. Pick several, or drag a set onto this box.
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -250,12 +242,11 @@ export default function EvidenceIntake({ onCreated, kicker }) {
         )}
         {skipped.length > 0 && (
           <p className="text-xs text-slate-500">
-            {skipped.length} file(s) use a type ZeroTape cannot read and will be skipped — the
-            same rule the safe ZIP upload applies.
+            {skipped.length} file{skipped.length === 1 ? '' : 's'} cannot be read and will be skipped.
           </p>
         )}
         <ActionButton busy={busy} className="py-2" disabled={files.filter((f) => f.kind).length === 0}>
-          <Upload size={13} /> Run the comparison
+          <Upload size={13} /> Compare
         </ActionButton>
       </form>
 

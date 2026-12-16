@@ -27,6 +27,33 @@ from ..core.policy import policy_violations, find_banned, POLICY
 class ProviderError(Exception):
     pass
 
+def plain_failure_reason(err: Exception) -> str:
+    """One short, plain sentence for why a live AI call did not
+    answer (beta.51). The provider's own error wording is machinery
+    and stays in the proof chain; the teacher gets the reason in
+    words she can act on — never a generic 'no live AI provider'
+    line when a live provider actually refused."""
+    msg = str(err).lower()
+    if ("free-form chat is not available" in msg
+            or "reading images is not available" in msg
+            or "local_deterministic" in msg):
+        return ("no live AI is connected on this machine yet")
+    if "429" in msg or "rate limit" in msg or "too many requests" in msg:
+        return ("the AI hit its free limit for now — wait a minute "
+                "and run it again")
+    if ("401" in msg or "403" in msg or "no api key" in msg
+            or "invalid api key" in msg or "api key not valid" in msg):
+        return ("the AI key was refused — check the key in "
+                "backend/.env, then run it again")
+    if "timed out" in msg or "timeout" in msg:
+        return "the AI took too long to answer — run it again"
+    if "404" in msg or "model" in msg and "not found" in msg:
+        return ("the AI model name was not found — check the model "
+                "setting in backend/.env, then run it again")
+    if "413" in msg or "too large" in msg or "payload" in msg:
+        return "the work sent to the AI was too large for it to take in"
+    return "the AI could not be reached just now — run it again in a little while"
+
 class ReviewOut(BaseModel):
     objections: list[dict] = []
     banned: list[str] = []
@@ -131,8 +158,16 @@ class _LLMProvider(AIProvider):
     """Shared JSON-mode logic for chat-style providers. Subclasses implement _chat()."""
     def __init__(self, timeout: float | None = None):
         self.timeout = timeout or float(os.environ.get("ZT_LLM_TIMEOUT", "15"))
+        # beta.51: a long free-form answer (a full marking evaluation)
+        # or a page reading must not die at the short negotiation
+        # timeout. Chat and vision get a long window in code, so no
+        # ZT_LLM_TIMEOUT line is needed in .env for checking to work.
+        self.long_timeout = max(
+            self.timeout,
+            float(os.environ.get("ZT_LLM_CHAT_TIMEOUT", "90")))
     @abstractmethod
-    def _chat(self, system: str, user: str) -> str: ...
+    def _chat(self, system: str, user: str,
+              timeout: float | None = None) -> str: ...
     def _chat_json(self, system: str, user: str):
         last_err = None
         for _attempt in range(2):  # unparseable output gets exactly one retry, then ProviderError -> fallback
@@ -171,12 +206,14 @@ class _LLMProvider(AIProvider):
         except Exception:
             return text if len(text) <= 220 else text[:217] + "..."
     def chat(self, system, user):
-        return self._chat(system, user)
-    def _vision(self, image_b64: str, media_type: str, prompt: str) -> str:
+        return self._chat(system, user, timeout=self.long_timeout)
+    def _vision(self, image_b64: str, media_type: str, prompt: str,
+                timeout: float | None = None) -> str:
         raise ProviderError(f"{self.name}: reading images is not available from this provider")
     def read_image(self, image_b64, media_type, prompt):
         started = time.perf_counter()
-        out = self._vision(image_b64, media_type, prompt)
+        out = self._vision(image_b64, media_type, prompt,
+                           timeout=self.long_timeout)
         self.last_latency_ms = round((time.perf_counter() - started) * 1000, 2)
         return out
 
@@ -201,7 +238,7 @@ class OpenAICompatibleProvider(_LLMProvider):
         self.needs_key = d["needs_key"]
         self.api_key = api_key if api_key is not None else os.environ.get("ZT_LLM_API_KEY", "")
         self._transport = transport
-    def _chat(self, system, user):
+    def _chat(self, system, user, timeout=None):
         if self.needs_key and not self.api_key:
             raise ProviderError(f"{self.name}: no API key (set ZT_LLM_API_KEY)")
         headers = {"Content-Type": "application/json"}
@@ -209,7 +246,7 @@ class OpenAICompatibleProvider(_LLMProvider):
         body = {"model": self.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                 "temperature": 0}
         try:
-            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+            with httpx.Client(timeout=timeout or self.timeout, transport=self._transport) as client:
                 r = client.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
         except httpx.HTTPError as e:
             raise ProviderError(f"{self.name}: request failed: {e}")
@@ -224,7 +261,7 @@ class OpenAICompatibleProvider(_LLMProvider):
             return data["choices"][0]["message"]["content"]
         except Exception as e:
             raise ProviderError(f"{self.name}: unexpected response shape: {e}")
-    def _vision(self, image_b64, media_type, prompt):
+    def _vision(self, image_b64, media_type, prompt, timeout=None):
         if self.needs_key and not self.api_key:
             raise ProviderError(f"{self.name}: no API key (set ZT_LLM_API_KEY)")
         headers = {"Content-Type": "application/json"}
@@ -236,7 +273,7 @@ class OpenAICompatibleProvider(_LLMProvider):
                         "url": f"data:{media_type};base64,{image_b64}"}}]}],
                 "temperature": 0}
         try:
-            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+            with httpx.Client(timeout=timeout or self.timeout, transport=self._transport) as client:
                 r = client.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
         except httpx.HTTPError as e:
             raise ProviderError(f"{self.name}: image request failed: {e}")
@@ -263,14 +300,14 @@ class GeminiProvider(_LLMProvider):
         self.model = model or os.environ.get("ZT_GEMINI_MODEL") or "gemini-3.5-flash-lite"  # Oct 2026: 2.x Flash-Lite is closed to new AI Studio projects; 3.5 Flash-Lite is the current free-tier lite model
         self._transport = transport
         self.base_url = "https://generativelanguage.googleapis.com"
-    def _chat(self, system, user):
+    def _chat(self, system, user, timeout=None):
         if not self.api_key:
             raise ProviderError("gemini: no API key (set ZT_GEMINI_API_KEY)")
         url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"parts": [{"text": user}]}], "generationConfig": {"temperature": 0}}
         try:
-            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+            with httpx.Client(timeout=timeout or self.timeout, transport=self._transport) as client:
                 r = client.post(url, json=body, headers={"X-goog-api-key": self.api_key, "Content-Type": "application/json"})
         except httpx.HTTPError as e:
             raise ProviderError(f"gemini: request failed: {e}")
@@ -285,7 +322,7 @@ class GeminiProvider(_LLMProvider):
             return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
         except Exception as e:
             raise ProviderError(f"gemini: unexpected response shape: {e}")
-    def _vision(self, image_b64, media_type, prompt):
+    def _vision(self, image_b64, media_type, prompt, timeout=None):
         if not self.api_key:
             raise ProviderError("gemini: no API key (set ZT_GEMINI_API_KEY)")
         url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
@@ -294,7 +331,7 @@ class GeminiProvider(_LLMProvider):
                     {"inlineData": {"mimeType": media_type, "data": image_b64}}]}],
                 "generationConfig": {"temperature": 0}}
         try:
-            with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+            with httpx.Client(timeout=timeout or self.timeout, transport=self._transport) as client:
                 r = client.post(url, json=body, headers={"X-goog-api-key": self.api_key, "Content-Type": "application/json"})
         except httpx.HTTPError as e:
             raise ProviderError(f"gemini: image request failed: {e}")
@@ -330,9 +367,15 @@ class FallbackProvider(AIProvider):
     """Wraps a live provider: on ANY failure (no key, HTTP error, timeout,
     unparseable output twice) it logs the fallback and answers locally.
     A negotiation must never crash because an LLM endpoint did."""
-    def __init__(self, primary: AIProvider, fallback: AIProvider | None = None):
+    def __init__(self, primary: AIProvider, fallback: AIProvider | None = None,
+                 vision_fallback: AIProvider | None = None):
         self.primary = primary
         self.fallback = fallback or LocalDeterministicProvider()
+        # beta.51: the main provider may be text-only (Groq's
+        # gpt-oss-120b cannot see pages). When a vision-capable
+        # provider is also configured (a Gemini key), page reading
+        # routes to it instead of failing.
+        self.vision_fallback = vision_fallback
         self.name = f"{primary.name}+fallback(local_deterministic)"
         self.model = getattr(primary, "model", "unknown")
         self.fallback_events: list[dict] = []
@@ -391,13 +434,28 @@ class FallbackProvider(AIProvider):
         page as unread and says why."""
         try:
             out = self.primary.read_image(image_b64, media_type, prompt)
+            src = self.primary
         except Exception as e:
+            if self.vision_fallback is None:
+                self._log_fallback("read_image", e)
+                raise ProviderError(f"{self.primary.name}: image reading unavailable ({str(e)[:200]})")
+            # beta.51: the main provider cannot see the page — hand
+            # it to the vision-capable one. Both failures are logged;
+            # the page is still never guessed at.
             self._log_fallback("read_image", e)
-            raise ProviderError(f"{self.primary.name}: image reading unavailable ({str(e)[:200]})")
-        self.last_latency_ms = getattr(self.primary, "last_latency_ms", None)
-        self.last_tokens = getattr(self.primary, "last_tokens", None)
-        self.last_prompt_tokens = getattr(self.primary, "last_prompt_tokens", None)
-        self.last_completion_tokens = getattr(self.primary, "last_completion_tokens", None)
+            try:
+                out = self.vision_fallback.read_image(
+                    image_b64, media_type, prompt)
+                src = self.vision_fallback
+            except Exception as e2:
+                self._log_fallback("read_image", e2)
+                raise ProviderError(
+                    f"{self.vision_fallback.name}: image reading "
+                    f"unavailable ({str(e2)[:200]})")
+        self.last_latency_ms = getattr(src, "last_latency_ms", None)
+        self.last_tokens = getattr(src, "last_tokens", None)
+        self.last_prompt_tokens = getattr(src, "last_prompt_tokens", None)
+        self.last_completion_tokens = getattr(src, "last_completion_tokens", None)
         return out
 
 # ---------------------------------------------------------------- selection
@@ -410,7 +468,15 @@ def get_provider() -> AIProvider:
         return local
     try:
         if choice in OPENAI_COMPATIBLE_DEFAULTS:
-            return FallbackProvider(OpenAICompatibleProvider(choice), local)
+            # beta.51: a text-only main provider (Groq) plus a
+            # configured Gemini key means page reading routes to
+            # Gemini vision; without the key it stays honest.
+            vision = (GeminiProvider()
+                      if (os.environ.get("ZT_GEMINI_API_KEY")
+                          or os.environ.get("GOOGLE_API_KEY"))
+                      else None)
+            return FallbackProvider(OpenAICompatibleProvider(choice), local,
+                                    vision_fallback=vision)
         if choice == "gemini":
             return FallbackProvider(GeminiProvider(), local)
         if choice == "bedrock":

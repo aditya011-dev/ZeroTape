@@ -252,8 +252,10 @@ deterministic core runs on its own.
 
 ## Status
 
-Current version **v2.0.0-beta.50** — checking without an answer key with
-correction memory, a full cross-verified record-answering surface, and the
-understanding-first Centre. **624 automated tests** pass across both trees;
+Current version **v2.0.0-beta.51** — checking without an answer key with
+correction memory (any file type read safely: scanned PDFs refused
+honestly, page photos read by the vision provider, real failure reasons
+in plain words), a full cross-verified record-answering surface, and the
+understanding-first Centre. **643 automated tests** pass across both trees;
 **170 API endpoints**. Detailed build history lives in
 `docs/FEATURES_BUILT.md` and `docs/decisions.md`.

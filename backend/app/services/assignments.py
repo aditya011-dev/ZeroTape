@@ -106,7 +106,9 @@ def clash_picture(assignee: dict, due_iso: str | None) -> str | None:
             "status NOT IN ('Done','Cancelled')",
             (assignee.get("role"),)).fetchone()["n"]
     if open_tasks:
-        bits.append(f"{open_tasks} pieces of work are already on their list")
+        bits.append(f"{open_tasks} piece{'s' if open_tasks != 1 else ''} of "
+                    f"work {'are' if open_tasks != 1 else 'is'} already on "
+                    "their list")
     if not bits:
         return None
     return "Heads up: " + "; ".join(bits) + "."

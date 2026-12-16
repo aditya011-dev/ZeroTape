@@ -59,7 +59,7 @@ import base64, json, re, uuid, zlib
 from pydantic import BaseModel
 
 from .. import db
-from ..ai.provider import ProviderError, get_provider
+from ..ai.provider import ProviderError, get_provider, plain_failure_reason
 from . import evidence as evidence_service
 from . import policy_compiler
 from . import teacher_rules as teacher_rules_service
@@ -70,6 +70,54 @@ DISCLAIMER = ("Every mark here is a suggestion for the teacher. ZeroTape never "
 TEXT_KINDS = {"text", "code", "notebook"}
 MAX_TEXT_CHARS = 512_000
 MAX_IMAGE_B64_CHARS = 2_800_000  # ~2 MB of image, as base64
+# beta.51: whatever a file yields, what ZeroTape stores and sends
+# onward is bounded and clean. A scanned PDF once yielded over
+# twelve million characters of extraction garbage, which was stored
+# whole and broke every AI evaluation for that job. Never again:
+# extraction is capped at read time, garbage reads as an honest
+# could-not-read, and no stored text exceeds this bound.
+MAX_EXTRACTED_CHARS = 60_000
+
+def clean_text(text: str) -> str:
+    """Text fit to store and to send to a provider: control
+    characters and lone surrogates removed (they break provider
+    calls at the encoding step), everything else untouched."""
+    if not text:
+        return ""
+    out = []
+    for ch in text:
+        o = ord(ch)
+        if ch in "\n\t":
+            out.append(ch)
+        elif o < 32 or 0x7F <= o <= 0x9F or 0xD800 <= o <= 0xDFFF:
+            continue
+        else:
+            out.append(ch)
+    return "".join(out)
+
+def _bounded(text: str) -> str:
+    return clean_text(text)[:MAX_EXTRACTED_CHARS]
+
+def _looks_like_garbage(text: str) -> bool:
+    """Is this extracted text really writing, or the noise a PDF
+    reader pulls out of scanned pages and embedded fonts? Judged
+    on a sample: real writing is mostly letters and spaces, in
+    word-sized tokens that do not repeat endlessly."""
+    sample = (text or "")[:20_000]
+    if len(sample.strip()) < 20:
+        return True
+    letters = sum(1 for ch in sample if ch.isalpha())
+    spaces = sum(1 for ch in sample if ch.isspace())
+    if (letters + spaces) / len(sample) < 0.55:
+        return True
+    tokens = sample.split()
+    if not tokens:
+        return True
+    if sum(len(t) for t in tokens) / len(tokens) > 25:
+        return True
+    if len(tokens) >= 500 and len(set(tokens)) / len(tokens) < 0.02:
+        return True
+    return False
 _OCR_PROMPT = ("Transcribe this student's handwritten answer page exactly as "
                "written, keeping the question order and any working shown. "
                "Where a word cannot be read, write [unclear]. Return only "
@@ -139,77 +187,92 @@ def _pdf_text(data: bytes) -> str | None:
     """Best-effort text from a PDF with the standard library only:
     pull the content streams (FlateDecode via zlib), read the text
     they draw. Plenty of real PDFs (scanned images, exotic fonts)
-    yield nothing — the caller records that honestly."""
+    yield nothing — or worse, megabytes of noise (beta.51: a
+    scanned paper yielded over twelve million characters of it).
+    Extraction is therefore bounded at every step, and noise is
+    refused as no text at all — the caller records that honestly
+    and the teacher is pointed at page photographs instead."""
     try:
         parts: list[str] = []
+        total = 0
         for m in re.finditer(rb"stream\r?\n(.*?)endstream", data, re.S):
+            if total >= MAX_EXTRACTED_CHARS:
+                break
             raw = m.group(1)
             try:
-                chunk = zlib.decompress(raw)
+                # Bounded decompression: a stream may not expand
+                # without limit into memory.
+                chunk = zlib.decompressobj().decompress(raw, 2_000_000)
             except Exception:
-                chunk = raw
+                chunk = raw[:2_000_000]
             for s in re.findall(rb"\((?:[^()\\]|\\.)*\)", chunk):
                 t = s[1:-1].replace(rb"\(", b"(").replace(rb"\)", b")") \
                            .replace(rb"\\", b"\\").replace(rb"\n", b" ")
-                parts.append(t.decode("latin-1", errors="replace"))
-        text = " ".join(p for p in parts if p.strip())
-        return text if len(text.strip()) >= 20 else None
+                piece = t.decode("latin-1", errors="replace")
+                parts.append(piece)
+                total += len(piece) + 1
+                if total >= MAX_EXTRACTED_CHARS:
+                    break
+        text = _bounded(" ".join(p for p in parts if p.strip()))
+        if len(text.strip()) < 20 or _looks_like_garbage(text):
+            return None
+        return text
     except Exception:
         return None
 
 def _read(sub: dict, provider) -> tuple[str, str, str]:
     """-> (extracted_text, read_status, read_note) for one submission.
-    read_status is "read" or "could not be read"; the note always says
-    plainly how the text was got, or why there is none."""
+    read_status is "read" or "could not be read". The note is short
+    (beta.51 de-slop): empty when the file simply read, one plain
+    line when it could not. Whatever the kind, the text that comes
+    back is bounded and clean — nothing stored or sent onward can
+    be megatext or encoding poison."""
     kind = sub.get("kind", "text")
     if kind in TEXT_KINDS:
         content = sub.get("content") or ""
         if kind == "notebook":
             nb = evidence_service._notebook_text(content)
             if nb is None:
-                return "", "could not be read", "The notebook file could not be read as a notebook."
-            return nb, "read", "Read from the notebook's cells."
-        return content, "read", "Read from the file as sent."
+                return "", "could not be read", "This notebook file could not be read."
+            return _bounded(nb), "read", ""
+        return _bounded(content), "read", ""
     if kind == "image":
         b64 = sub.get("content_b64") or ""
         if not b64:
-            return "", "could not be read", "No image data arrived with this page."
+            return "", "could not be read", "No photo arrived with this page."
         if len(b64) > MAX_IMAGE_B64_CHARS:
-            return "", "could not be read", "The image is larger than ZeroTape can take in (about 2 MB)."
+            return "", "could not be read", "This photo is too large (about 2 MB at most)."
         media = sub.get("media_type") or _MEDIA_BY_EXT.get(
             "." + (sub.get("filename", "").rsplit(".", 1)[-1].lower() if "." in sub.get("filename", "") else ""),
             "image/jpeg")
         try:
             text = provider.read_image(b64, media, _OCR_PROMPT)
-        except ProviderError:
-            # The provider's own error wording is machinery — it is
-            # logged in the proof chain by the provider cascade and
-            # never shown in a user view (beta.29 law).
+        except ProviderError as e:
+            # The provider's own error wording is machinery and stays
+            # in the proof chain (beta.29 law); the teacher gets the
+            # real reason in plain words (beta.51).
             return "", "could not be read", (
-                "This handwritten page could not be read here: ZeroTape's AI "
-                "reader is not live on this machine, so the page's words were "
-                "not guessed at. The page itself is kept with the job, and it "
-                "can be read once a live AI key is set.")
+                f"This page could not be read — {plain_failure_reason(e)}. "
+                "Its words were not guessed.")
         if not (text or "").strip():
-            return "", "could not be read", "The AI reader looked at this page and could make out no writing on it."
-        return text, "read", "Read from the photographed page by the AI reader. Wording is the reader's best reading of the handwriting."
+            return "", "could not be read", "No writing could be made out on this page."
+        return _bounded(text), "read", "Read from the photographed page."
     if kind == "pdf":
         b64 = sub.get("content_b64") or ""
         if not b64:
-            return "", "could not be read", "No file data arrived with this PDF."
+            return "", "could not be read", "No file arrived with this PDF."
         try:
             raw = base64.b64decode(b64, validate=True)
         except Exception:
-            return "", "could not be read", "The file that arrived is not readable as a PDF."
+            return "", "could not be read", "This file could not be read as a PDF."
         text = _pdf_text(raw)
         if text is None:
             return "", "could not be read", (
-                "No readable text could be pulled out of this PDF here — it may "
-                "be a scanned picture of pages rather than written text. It is "
-                "kept with the job; sending the pages as photographs lets the "
-                "AI reader read them once a live AI key is set.")
-        return text, "read", "The PDF's own text was pulled out and read."
-    return "", "could not be read", f"ZeroTape does not know how to read a '{kind}' submission."
+                "This PDF looks like a scanned picture of pages, so there "
+                "is no text to pull out. Send photos of the pages instead "
+                "— the AI reader can read those.")
+        return text, "read", ""
+    return "", "could not be read", f"ZeroTape cannot read a '{kind}' file yet."
 
 # ---------------------------------------------------------------- rules
 
@@ -447,14 +510,18 @@ def _evaluate(provider, *, title: str, questions_text: str,
             f"{marks_block}\n\n"
             f"WHAT THE PLAIN CHECKS FOUND:\n{det or '(nothing to note)'}\n\n"
             f"THE STUDENT'S WORK, AS READ:\n{work[:12000]}")
+    # beta.51: nothing a submission contains may break the provider
+    # call itself — the whole prompt is cleaned before it is sent.
+    user = clean_text(user)
     try:
         raw = provider.chat(_EVAL_SYSTEM, user)
-    except ProviderError:
+    except ProviderError as e:
+        # The real reason, in plain words (beta.51) — a rate limit,
+        # a refused key and a missing key are different problems
+        # with different fixes, and the report now says which.
         return {"status": "waiting",
-                "note": ("The AI evaluation has not run: no live AI provider is "
-                         "answering on this machine. The plain checks above are "
-                         "complete, and the evaluation will run where a live AI "
-                         "key is set.")}
+                "note": (f"AI evaluation waiting — {plain_failure_reason(e)}. "
+                         "The plain checks above are complete.")}
     try:
         start, end = raw.find("{"), raw.rfind("}")
         if start == -1:
@@ -462,9 +529,9 @@ def _evaluate(provider, *, title: str, questions_text: str,
         out = _EvalOut(**json.loads(raw[start:end + 1]))
     except Exception:
         return {"status": "waiting",
-                "note": ("The AI evaluation answered in a shape ZeroTape could "
-                         "not read, so nothing from it is recorded. The plain "
-                         "checks above stand.")}
+                "note": ("AI evaluation waiting — the AI answered in a shape "
+                         "ZeroTape could not read, so nothing from it is "
+                         "recorded. The plain checks above stand.")}
     return {"status": "done",
             "per_question": [q.model_dump() for q in out.per_question],
             "suggested_mark": out.suggested_mark, "out_of": out.out_of,
@@ -614,7 +681,12 @@ def create_job(created_by: str, title: str, module: str | None,
     # THE QUESTIONS — pasted, uploaded as the question paper, or
     # left to the sheets themselves. No answer key exists anywhere
     # in this flow (the owner's order, 2026-12-09).
-    questions_text = questions_text or ""
+    # beta.51: the questions are bounded and clean however they
+    # arrive — pasted, or read from an uploaded paper (a scanned
+    # paper once stored 62,441 characters of extraction noise as
+    # the questions).
+    questions_text = _bounded(questions_text or "")
+    criteria = _bounded(criteria or "")
     questions_source = "the pasted question paper"
     questions_note = None
     if questions_file:
@@ -623,9 +695,9 @@ def create_job(created_by: str, title: str, module: str | None,
             questions_text = ftext
             questions_source = "the uploaded question paper"
         else:
-            questions_note = ("The question paper file could not be read "
-                              "here, so the questions will be read from "
-                              "the students' sheets themselves.")
+            questions_note = ("The question paper could not be read, so "
+                              "the questions will be read from the "
+                              "students' sheets.")
             questions_source = "the sheets themselves"
     if not questions_text.strip():
         questions_source = "the sheets themselves"
@@ -702,7 +774,7 @@ def create_job(created_by: str, title: str, module: str | None,
             if r["read_status"] != "read":
                 counts["unread"] += 1
                 report["evaluation"] = {"status": "waiting",
-                                        "note": "There is nothing to evaluate until this work can be read."}
+                                        "note": "Nothing to evaluate until this work can be read."}
                 report["judged_against"] = _judged_against(
                     questions_source, criteria or "", rules,
                     teacher_texts, lessons)

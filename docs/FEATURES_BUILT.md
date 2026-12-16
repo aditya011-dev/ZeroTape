@@ -1230,3 +1230,38 @@ deterministic router.
   console through a scripted-double provider (labelled:
   test-double driven; live composition runs on the owner's
   Mac with his keys).
+
+### 37. Checking fix pass + Check work de-slop (v2.0.0-beta.51, 2026-12-17)
+
+From the owner's live test: a scanned student PDF yielded over
+twelve million characters of extraction garbage, stored whole,
+breaking every AI evaluation behind a generic waiting line.
+
+- **Bounded, clean extraction for every file kind** — text, code,
+  notebook, PDF, photo reading and pasted questions are capped at
+  60,000 characters and cleaned of control characters and lone
+  surrogates at read time. Nothing stored or sent onward is
+  megatext or encoding poison.
+- **Garbage extraction refused honestly** — a scanned PDF whose
+  "text" is noise reads as could-not-read with a plain pointer to
+  page photographs, which the vision provider then reads. Typed
+  PDFs read as before.
+- **Real failure reasons in plain words** — free limit, refused
+  key, timeout, missing model and no-live-AI are different notes
+  with different fixes; the generic line is gone.
+- **Vision routing** — when the main provider is text-only (Groq)
+  and a Gemini key is configured, page reading routes to Gemini.
+- **Long chat/vision timeout in code** (90 seconds); negotiation
+  calls stay brisk. No `.env` line needed for checking.
+- **Evidence comparison bounded** — a huge code file cannot blow
+  the parser; structure checking steps aside honestly.
+- **Check work de-slopped** — narration essays cut; short labels,
+  one-line job rows, findings + suggested mark + confirm +
+  correction. "One piece of work" grammar fixed class-wide.
+
+Laws untouched: no answer key, suggested marks only, the teacher
+confirms every final mark, late deductions by code, similarity
+never a plagiarism verdict, unreadable work never guessed.
+19 new tests (`tests/test_beta51.py`); 643 pytest green in both
+trees. Frames `.shotwork/beta51/` (test-double driven, labelled;
+live checking runs on the owner's Mac with his keys).
