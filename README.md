@@ -10,7 +10,7 @@
 
 ---
 
-ZeroTape is a working operating system for a university department. four
+ZeroTape is a working operating system for a university department. five
 role-specific AI agents — Dean, Student, Mentor, Dean's Assistant, Red-Team
 Auditor and Developer — watch the department's real record, detect
 administrative problems early, **negotiate a fix under a formal contract
